@@ -1,0 +1,77 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# Dependencies
+*.tsbuildinfo
+.typedoc/
+dist/
+node_modules
+.pnpm-store/
+.pnp
+.pnp.js
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Testing
+coverage
+
+# Turbo
+.turbo
+
+# Vercel
+.vercel
+
+# Build Oututs
+.next/
+out/
+build
+dist
+
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Misc
+.DS_Store
+*.pem
+
+
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.coverage
+agent_history.gif
+static/browser_history/*.gif
+
+# Virtual environments
+.venv
+
+# user conf
+conf.yaml
+
+# Agents
+.cursor
+.cursorrules
+.claude
+
+test_app
+
+# MCP-Use
+.mcp-use
+
+# Deno test artifacts
+deno-test-temp
+*.tgz
+
+# Scratch fixture copies made by the CLI tests
+.tmp

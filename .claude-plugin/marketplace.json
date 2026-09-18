@@ -1,0 +1,61 @@
+{
+  "name": "mcp-use",
+  "owner": {
+    "name": "mcp-use",
+    "email": "team@mcp-use.com"
+  },
+  "metadata": {
+    "description": "Official skills for building TypeScript MCP servers and MCP Apps with mcp-use",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "all-skills",
+      "description": "Complete collection of mcp-use skills for MCP servers, MCP Apps, and OpenAPI conversions.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/mcp-apps-builder",
+        "./skills/mcp-builder",
+        "./skills/chatgpt-app-builder",
+        "./skills/openapi-to-mcp"
+      ]
+    },
+    {
+      "name": "mcp-builder",
+      "description": "Build, modify, debug, migrate, review, or verify TypeScript MCP servers and MCP Apps with mcp-use.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/mcp-builder"
+      ]
+    },
+    {
+      "name": "chatgpt-app-builder",
+      "description": "Build, modify, debug, migrate, review, or verify TypeScript MCP servers and MCP Apps with mcp-use.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/chatgpt-app-builder"
+      ]
+    },
+    {
+      "name": "mcp-apps-builder",
+      "description": "Build, modify, debug, migrate, review, or verify TypeScript MCP servers and MCP Apps with mcp-use.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/mcp-apps-builder"
+      ]
+    },
+    {
+      "name": "openapi-to-mcp",
+      "description": "Build and deploy an MCP server from an OpenAPI or Swagger specification using mcp-use.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/openapi-to-mcp"
+      ]
+    }
+  ]
+}
