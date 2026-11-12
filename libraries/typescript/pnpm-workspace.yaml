@@ -151,6 +151,7 @@ allowBuilds:
   # sharp dependency must not run a native build in CI.
   sharp: false
   unrs-resolver: true
+  workerd: true
 
 patchedDependencies:
   "@modelcontextprotocol/server@2.5.0": patches/@modelcontextprotocol__server@2.5.0.patch
