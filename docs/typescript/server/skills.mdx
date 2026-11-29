@@ -96,6 +96,12 @@ When skills are enabled the server declares
 - `resources/read` for individual text or binary files.
 - `resources/directory/read` to inspect one directory level at a time.
 
+Responses from `skills/list`, `skills/get`, and `resources/directory/read`
+include SEP-2549 / SEP-2640 cache hints with defaults `ttlMs: 0` (treat as
+immediately stale so `mcp-use dev` reloads are picked up right away) and
+`cacheScope: "private"` (do not share cached responses across authorization
+contexts).
+
 The SDK does not inject skill text into server instructions or tool
 descriptions. Progressive disclosure and activation remain host decisions.
 

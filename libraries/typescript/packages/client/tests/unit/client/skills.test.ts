@@ -102,4 +102,34 @@ describe("Skills over MCP client operations", () => {
       cacheScope: "public",
     });
   });
+
+  it("aggregates SEP-2640 cache hints conservatively across listAllSkills pages", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        skills: [
+          { uri: "skill://one/SKILL.md", frontmatter: {}, resources: [] },
+        ],
+        nextCursor: "page-2",
+        ttlMs: 30000,
+        cacheScope: "public",
+      })
+      .mockResolvedValueOnce({
+        skills: [
+          { uri: "skill://two/SKILL.md", frontmatter: {}, resources: [] },
+        ],
+        ttlMs: 5000,
+        cacheScope: "private",
+      });
+    const connection = new MCPConnection({ request } as never);
+
+    await expect(connection.listAllSkills()).resolves.toEqual({
+      skills: [
+        { uri: "skill://one/SKILL.md", frontmatter: {}, resources: [] },
+        { uri: "skill://two/SKILL.md", frontmatter: {}, resources: [] },
+      ],
+      ttlMs: 5000,
+      cacheScope: "private",
+    });
+  });
 });

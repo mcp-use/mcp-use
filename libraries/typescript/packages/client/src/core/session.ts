@@ -650,9 +650,19 @@ export class MCPConnection {
     const skills: import("./skills.js").Skill[] = [];
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
+    let ttlMs: number | undefined;
+    let cacheScope: import("./skills.js").SkillCacheScope | undefined;
     do {
       const page = await this.listSkills(cursor, options);
       skills.push(...(Array.isArray(page.skills) ? page.skills : []));
+      if (typeof page.ttlMs === "number") {
+        ttlMs = ttlMs === undefined ? page.ttlMs : Math.min(ttlMs, page.ttlMs);
+      }
+      if (page.cacheScope === "private") {
+        cacheScope = "private";
+      } else if (page.cacheScope === "public" && cacheScope === undefined) {
+        cacheScope = "public";
+      }
       cursor = page.nextCursor;
       if (cursor !== undefined) {
         if (seenCursors.has(cursor)) {
@@ -661,7 +671,11 @@ export class MCPConnection {
         seenCursors.add(cursor);
       }
     } while (cursor !== undefined);
-    return { skills };
+    return {
+      skills,
+      ...(ttlMs !== undefined && { ttlMs }),
+      ...(cacheScope !== undefined && { cacheScope }),
+    };
   }
 
   /** Get one skill by its canonical `SKILL.md` URI. */
