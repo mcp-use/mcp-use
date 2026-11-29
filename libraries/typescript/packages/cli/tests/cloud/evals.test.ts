@@ -2382,6 +2382,10 @@ disallowedTools: [rm]
       name: "yes",
       flow: [
         { kind: "user", content: "Price: 10 # not a comment\nnext line" },
+        { kind: "user", content: "Summarize:" },
+        { kind: "user", content: "0x10" },
+        { kind: "user", content: "0o17" },
+        { kind: "user", content: "0b101" },
         {
           kind: "tool_call",
           name: "lookup",

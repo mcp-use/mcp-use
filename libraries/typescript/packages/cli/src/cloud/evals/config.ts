@@ -398,7 +398,13 @@ function scalar(value: unknown): string {
     /^(?:true|false|yes|no|on|off|null|~|[-+]?(?:\.inf|\.nan)|[-+.\d][\d._:eE+-]*)$/i.test(
       text
     ) ||
+    // YAML core schema resolves hexadecimal and octal integers, which the
+    // decimal-looking pattern above does not cover.
+    /^[-+]?0x[0-9a-f][0-9a-f_]*$/i.test(text) ||
+    /^[-+]?0o[0-7][0-7_]*$/i.test(text) ||
     /^[-?:,[\]{}#&*!|>'"%@`]/.test(text) ||
+    // A trailing colon breaks out of the plain scalar just like colon-space.
+    text.endsWith(":") ||
     // Control characters need JSON escapes to survive a round trip.
     // eslint-disable-next-line no-control-regex
     /: |\s#|[\n\t\\]|[\x00-\x1f\x7f]/.test(text);
