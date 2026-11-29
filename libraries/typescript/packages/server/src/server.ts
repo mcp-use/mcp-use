@@ -2173,10 +2173,14 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       ...(ctx.http?.authInfo !== undefined && { auth: ctx.http.authInfo }),
       state: new Map(),
     };
+    // A callback can write the same name to the shared Context after middleware
+    // deletes an overlay field (for example, the callback's projected auth).
+    const deletedOverlayKeys = new Set<string | symbol>();
     // Hono's Context keeps true #private fields, so the view must forward
     // reads to the original instance rather than inherit from it.
     return new Proxy(requestContext as object, {
       get(target, prop) {
+        if (deletedOverlayKeys.has(prop)) return undefined;
         if (Object.hasOwn(overlay, prop)) return overlay[prop];
         const value: unknown = Reflect.get(target, prop, target);
         return typeof value === "function"
@@ -2186,17 +2190,42 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       set(target, prop, value) {
         // Middleware fields (and new keys) live on the overlay; writes to
         // existing Hono members such as `res` still reach the shared Context.
-        if (Object.hasOwn(overlay, prop) || !(prop in target)) {
+        if (
+          deletedOverlayKeys.delete(prop) ||
+          Object.hasOwn(overlay, prop) ||
+          !(prop in target)
+        ) {
           overlay[prop] = value;
           return true;
         }
         return Reflect.set(target, prop, value, target);
       },
-      has: (target, prop) => Object.hasOwn(overlay, prop) || prop in target,
+      deleteProperty(target, prop) {
+        if (deletedOverlayKeys.has(prop)) return true;
+        if (!Object.hasOwn(overlay, prop)) {
+          return Reflect.deleteProperty(target, prop);
+        }
+        const own = Reflect.getOwnPropertyDescriptor(target, prop);
+        if (own && (!own.configurable || !Reflect.isExtensible(target))) {
+          return false;
+        }
+        Reflect.deleteProperty(overlay, prop);
+        deletedOverlayKeys.add(prop);
+        return true;
+      },
+      has: (target, prop) =>
+        !deletedOverlayKeys.has(prop) &&
+        (Object.hasOwn(overlay, prop) || prop in target),
       ownKeys: (target) => [
-        ...new Set([...Reflect.ownKeys(target), ...Reflect.ownKeys(overlay)]),
+        ...new Set([
+          ...Reflect.ownKeys(target).filter(
+            (key) => !deletedOverlayKeys.has(key)
+          ),
+          ...Reflect.ownKeys(overlay),
+        ]),
       ],
       getOwnPropertyDescriptor(target, prop) {
+        if (deletedOverlayKeys.has(prop)) return undefined;
         const own = Reflect.getOwnPropertyDescriptor(target, prop);
         if (Object.hasOwn(overlay, prop) && (!own || own.configurable)) {
           return {

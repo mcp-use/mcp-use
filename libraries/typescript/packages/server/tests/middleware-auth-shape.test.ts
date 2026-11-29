@@ -135,6 +135,37 @@ describe("middleware ctx.auth shape", () => {
     );
   });
 
+  it("keeps deleted middleware auth absent after the tool callback runs", async () => {
+    const server = authServer();
+    const seen: unknown[] = [];
+    server.use("mcp:tools/call", async (ctx, next) => {
+      seen.push(ctx.auth?.token, delete ctx.auth, ctx.auth);
+      const result = await next();
+      seen.push(
+        ctx.auth,
+        "auth" in ctx,
+        Object.keys(ctx).includes("auth"),
+        Object.getOwnPropertyDescriptor(ctx, "auth")
+      );
+      return result;
+    });
+    server.tool({ name: "whoami" }, async (_args, ctx) => ({
+      content: [{ type: "text" as const, text: ctx.auth.user.id }],
+    }));
+
+    const response = await server.fetch(toolCall());
+    expect(JSON.stringify(await response.json())).toContain("user-1");
+    expect(seen).toEqual([
+      "tok",
+      true,
+      undefined,
+      undefined,
+      false,
+      false,
+      undefined,
+    ]);
+  });
+
   it("forwards writes to existing Hono members instead of the overlay", async () => {
     const server = authServer();
     const replacement = new Response("replaced");
