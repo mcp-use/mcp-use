@@ -694,6 +694,7 @@ export { MCPConnection as MCPSession };
 export type { CallToolResult, MetaObject, Notification, Root, Tool };
 export type {
   Skill,
+  SkillCacheScope,
   SkillDirectoryEntry,
   SkillDirectoryReadResult,
   SkillGetResult,

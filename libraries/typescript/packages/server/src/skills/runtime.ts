@@ -70,6 +70,18 @@ function decodePathSegment(value: string): string {
 }
 
 /**
+ * Default SEP-2549 / SEP-2640 cache hints for skill catalog responses.
+ *
+ * `ttlMs: 0` keeps development reloads immediately visible while satisfying
+ * the non-negative integer contract, and `cacheScope: "private"` ensures shared
+ * intermediaries never reuse responses across authorization contexts.
+ */
+const DEFAULT_SKILLS_CACHE_HINT = {
+  ttlMs: 0,
+  cacheScope: "private",
+} as const;
+
+/**
  * Register SEP-2640 handlers and skill resources on one SDK server.
  *
  * @param server - Fresh request-scoped SDK server.
@@ -104,7 +116,10 @@ export function registerSkillsRuntime(
   server.server.setRequestHandler(
     "skills/list",
     { params: listParams, result: anyResult },
-    async () => ({ skills: snapshot.skills })
+    async () => ({
+      skills: snapshot.skills,
+      ...DEFAULT_SKILLS_CACHE_HINT,
+    })
   );
   server.server.setRequestHandler(
     "skills/get",
@@ -114,7 +129,10 @@ export function registerSkillsRuntime(
       if (skill === undefined) {
         throw new ProtocolError(INVALID_PARAMS, `Unknown skill: ${uri}`);
       }
-      return { skill };
+      return {
+        skill,
+        ...DEFAULT_SKILLS_CACHE_HINT,
+      };
     }
   );
   server.server.setRequestHandler(
@@ -164,6 +182,7 @@ export function registerSkillsRuntime(
         resources: [...children.values()].sort((left, right) =>
           left.uri.localeCompare(right.uri)
         ),
+        ...DEFAULT_SKILLS_CACHE_HINT,
       };
     }
   );

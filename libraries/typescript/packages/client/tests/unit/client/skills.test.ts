@@ -62,4 +62,44 @@ describe("Skills over MCP client operations", () => {
       undefined
     );
   });
+
+  it("preserves SEP-2640 cache hints on list, get, and directory read results", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        skills: [
+          { uri: "skill://one/SKILL.md", frontmatter: {}, resources: [] },
+        ],
+        ttlMs: 0,
+        cacheScope: "private",
+      })
+      .mockResolvedValueOnce({
+        skill: { uri: "skill://one/SKILL.md", frontmatter: {}, resources: [] },
+        ttlMs: 30000,
+        cacheScope: "private",
+      })
+      .mockResolvedValueOnce({
+        resources: [{ uri: "skill://one/references/guide.md" }],
+        ttlMs: 0,
+        cacheScope: "public",
+      });
+    const connection = new MCPConnection({ request } as never);
+
+    await expect(connection.listSkills()).resolves.toMatchObject({
+      ttlMs: 0,
+      cacheScope: "private",
+    });
+    await expect(
+      connection.getSkill("skill://one/SKILL.md")
+    ).resolves.toMatchObject({
+      ttlMs: 30000,
+      cacheScope: "private",
+    });
+    await expect(
+      connection.readResourceDirectory("skill://one/references")
+    ).resolves.toMatchObject({
+      ttlMs: 0,
+      cacheScope: "public",
+    });
+  });
 });

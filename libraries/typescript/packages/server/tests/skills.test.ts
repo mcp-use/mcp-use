@@ -305,12 +305,18 @@ describe("Skills over MCP wire", () => {
             frontmatter: { name: "refunds" },
           },
         ],
+        ttlMs: 0,
+        cacheScope: "private",
       },
     });
     expect(
       await request(server, "skills/get", { uri: "skill://refunds/SKILL.md" })
     ).toMatchObject({
-      result: { skill: { uri: "skill://refunds/SKILL.md" } },
+      result: {
+        skill: { uri: "skill://refunds/SKILL.md" },
+        ttlMs: 0,
+        cacheScope: "private",
+      },
     });
     expect(
       await request(server, "resources/read", {
@@ -335,13 +341,17 @@ describe("Skills over MCP wire", () => {
           { name: "empty", mimeType: "inode/directory" },
           { name: "regional", mimeType: "inode/directory" },
         ],
+        ttlMs: 0,
+        cacheScope: "private",
       },
     });
     expect(
       await request(server, "resources/directory/read", {
         uri: "skill://refunds/templates/empty",
       })
-    ).toMatchObject({ result: { resources: [] } });
+    ).toMatchObject({
+      result: { resources: [], ttlMs: 0, cacheScope: "private" },
+    });
   });
 
   it("serves same-named files from multiple skills", async () => {
