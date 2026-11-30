@@ -132,4 +132,41 @@ describe("Skills over MCP client operations", () => {
       cacheScope: "private",
     });
   });
+
+  it.each([
+    {
+      name: "a page without hints",
+      second: {},
+      expected: {},
+    },
+    {
+      name: "a page with invalid hints",
+      second: { ttlMs: -5, cacheScope: "shared" },
+      expected: {},
+    },
+    {
+      name: "a private page without a ttl",
+      second: { cacheScope: "private" },
+      expected: { cacheScope: "private" },
+    },
+  ])(
+    "drops listAllSkills hints that $name leaves unknown",
+    async ({ second, expected }) => {
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce({
+          skills: [],
+          nextCursor: "page-2",
+          ttlMs: 30000,
+          cacheScope: "public",
+        })
+        .mockResolvedValueOnce({ skills: [], ...second });
+      const connection = new MCPConnection({ request } as never);
+
+      await expect(connection.listAllSkills()).resolves.toEqual({
+        skills: [],
+        ...expected,
+      });
+    }
+  );
 });

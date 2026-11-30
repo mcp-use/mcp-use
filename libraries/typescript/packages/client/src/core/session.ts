@@ -650,19 +650,29 @@ export class MCPConnection {
     const skills: import("./skills.js").Skill[] = [];
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
+    // Combined hints must hold for every page: the smallest ttlMs, and
+    // "public" only when every page is public. A page with a missing or
+    // invalid hint makes that combined hint unknown, so it is left out,
+    // except that any "private" page still makes the whole catalog private.
     let ttlMs: number | undefined;
-    let cacheScope: import("./skills.js").SkillCacheScope | undefined;
+    let ttlKnown = true;
+    let anyPrivate = false;
+    let allPublic = true;
     do {
       const page = await this.listSkills(cursor, options);
       skills.push(...(Array.isArray(page.skills) ? page.skills : []));
-      if (typeof page.ttlMs === "number") {
-        ttlMs = ttlMs === undefined ? page.ttlMs : Math.min(ttlMs, page.ttlMs);
+      const pageTtlMs = page.ttlMs;
+      if (
+        typeof pageTtlMs === "number" &&
+        Number.isSafeInteger(pageTtlMs) &&
+        pageTtlMs >= 0
+      ) {
+        ttlMs = ttlMs === undefined ? pageTtlMs : Math.min(ttlMs, pageTtlMs);
+      } else {
+        ttlKnown = false;
       }
-      if (page.cacheScope === "private") {
-        cacheScope = "private";
-      } else if (page.cacheScope === "public" && cacheScope === undefined) {
-        cacheScope = "public";
-      }
+      if (page.cacheScope === "private") anyPrivate = true;
+      if (page.cacheScope !== "public") allPublic = false;
       cursor = page.nextCursor;
       if (cursor !== undefined) {
         if (seenCursors.has(cursor)) {
@@ -671,9 +681,11 @@ export class MCPConnection {
         seenCursors.add(cursor);
       }
     } while (cursor !== undefined);
+    const cacheScope: import("./skills.js").SkillCacheScope | undefined =
+      anyPrivate ? "private" : allPublic ? "public" : undefined;
     return {
       skills,
-      ...(ttlMs !== undefined && { ttlMs }),
+      ...(ttlKnown && ttlMs !== undefined && { ttlMs }),
       ...(cacheScope !== undefined && { cacheScope }),
     };
   }
