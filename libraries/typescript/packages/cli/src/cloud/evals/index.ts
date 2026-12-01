@@ -423,18 +423,32 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
       const branch =
         typeof values.branch === "string" ? values.branch : undefined;
       const names = new Map(selected.map((suite) => [suite.id, suite.name]));
-      // Old multi-turn suites still run, with a warning to migrate them.
-      const migrate = selected.filter(needsMigration).map((suite) => ({
-        id: suite.id,
-        slug: suite.slug,
-        name: suite.name,
-        editUrl: `${dashboardUrl}/${encodeURIComponent(suite.id)}/edit`,
-      }));
+      // Old multi-turn suites still run, with the command that migrates them.
+      const migrate = selected.filter(needsMigration).map((suite) => {
+        const ref = suite.slug || suite.id;
+        return {
+          id: suite.id,
+          slug: suite.slug,
+          name: suite.name,
+          editUrl: `${dashboardUrl}/${encodeURIComponent(suite.id)}/edit`,
+          command: `mcp-use evals migrate ${ref} --server ${serverId}`,
+        };
+      });
       const migrateField =
         migrate.length > 0 ? { needsMigration: migrate } : {};
       if (migrate.length > 0)
         process.stderr.write(
-          `${migrate.map((suite) => `! Eval suite ${plain(suite.slug || suite.id)} uses the old multi-turn format, which is deprecated. Open it in the dashboard and choose "Migrate to new format": ${suite.editUrl}`).join("\n")}\n`
+          `${[
+            ...migrate.map(
+              (suite) =>
+                `! Eval suite ${plain(suite.slug || suite.id)} uses the deprecated multi-turn format. Migrate it now by running: ${suite.command}`
+            ),
+            ...(migrate.length > 1
+              ? [
+                  `! To migrate all ${migrate.length} of them at once, run: mcp-use evals migrate --all --server ${serverId}`,
+                ]
+              : []),
+          ].join("\n")}\n`
         );
       // Named in every output, so a log says which account the results are for.
       const runProfile =

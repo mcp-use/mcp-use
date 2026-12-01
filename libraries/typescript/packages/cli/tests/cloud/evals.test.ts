@@ -2153,6 +2153,7 @@ describe("evals run when a start fails", () => {
         slug: "rome-weather",
         name: "Rome",
         editUrl: `${DASHBOARD}/${ROME_UUID}/edit`,
+        command: "mcp-use evals migrate rome-weather --server srv_1",
       },
     ];
     expect(result.json).toMatchObject({
@@ -2163,9 +2164,10 @@ describe("evals run when a start fails", () => {
       JSON.parse(await readFile(join(cli.cwd, "evals.json"), "utf8"))
     ).toMatchObject({ needsMigration });
     expect(result.stderr).toContain(
-      `! Eval suite rome-weather uses the old multi-turn format, which is deprecated. Open it in the dashboard and choose "Migrate to new format": ${DASHBOARD}/${ROME_UUID}/edit\n`
+      "! Eval suite rome-weather uses the deprecated multi-turn format. Migrate it now by running: mcp-use evals migrate rome-weather --server srv_1\n"
     );
     expect(result.stderr).not.toContain("checkout");
+    expect(result.stderr).not.toContain("--all");
   });
 
   test("without --wait, the started runs are listed and the command still fails", async ({
