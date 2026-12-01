@@ -448,6 +448,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
                   `! To migrate every suite on this server still in the old format, run: mcp-use evals migrate --server ${serverId}`,
                 ]
               : []),
+            `! What migrating changes: ${MIGRATION_DOCS_URL}`,
           ].join("\n")}\n`
         );
       // Named in every output, so a log says which account the results are for.
