@@ -174,7 +174,7 @@
     "open": "^11.0.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.1",
     "react-resizable-panels": "^4.6.4",
     "rate-limiter-flexible": "^11.2.0",
     "rollup-plugin-visualizer": "^6.0.3",
