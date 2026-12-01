@@ -2167,7 +2167,7 @@ describe("evals run when a start fails", () => {
       "! Eval suite rome-weather uses the deprecated multi-turn format. Migrate it now by running: mcp-use evals migrate rome-weather --server srv_1\n"
     );
     expect(result.stderr).not.toContain("checkout");
-    expect(result.stderr).not.toContain("--all");
+    expect(result.stderr).not.toContain("To migrate all");
   });
 
   test("without --wait, the started runs are listed and the command still fails", async ({

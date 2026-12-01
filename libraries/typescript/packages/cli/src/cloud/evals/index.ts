@@ -445,7 +445,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
             ),
             ...(migrate.length > 1
               ? [
-                  `! To migrate all ${migrate.length} of them at once, run: mcp-use evals migrate --all --server ${serverId}`,
+                  `! To migrate every suite on this server still in the old format, run: mcp-use evals migrate --server ${serverId}`,
                 ]
               : []),
           ].join("\n")}\n`
