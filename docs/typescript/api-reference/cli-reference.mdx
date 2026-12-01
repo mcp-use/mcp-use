@@ -771,6 +771,8 @@ required-tools:              # each must be called at least once, anywhere in th
     args:
       city: { contains: rome }                   # also: a plain value, any, { pattern }
       date: { any: true, require-present: true }
+disallowed-tools:            # hidden from the model (Inspector and harnesses only)
+  - delete_city
 clients:                     # required; at least one client
   manufact-inspector: { models: [openai/gpt-5, anthropic/claude-sonnet-5.5] }
   claude-code: { model: anthropic/claude-sonnet-5.5, tool-search: true }
@@ -788,6 +790,9 @@ it fails, for a new suite and an existing one alike, so a push never depends
 on Cloud's default model. A file is the suite's whole definition: writing it
 over an existing suite resets every omitted field to its default.
 Unknown keys are rejected, so a typo fails instead of being ignored.
+`disallowed-tools` lists tools hidden from the model, at most 100, each once.
+Manufact Inspector and the agent harnesses hide them; the web and native apps
+can't hide tools.
 Experimental clients (Cursor, the native apps) and plugin lifecycle settings
 have no key yet; a push keeps what the suite already has for them, and
 `export` leaves them out.
@@ -805,7 +810,7 @@ slug made from their name; `evals list` shows it, and `evals export` writes it.
 with their models.
 
 Commands that select an existing suite (`get`, `export`, `update`, `rm`,
-`run` and `runs --suite`) take its suite ID, the UUID or the slug, because
+`run`, `migrate` and `runs --suite`) take its suite ID, the UUID or the slug, because
 suite names aren't unique. A UUID match wins over a slug. An argument that
 isn't a suite ID, such as a suite name or a file path, fails with
 `eval_suite_not_found`. Suite files only supply a suite's content, through
@@ -868,6 +873,26 @@ mcp-use evals export <suite-id> [--out <path>] [options]
 
 When `--out` is a directory (one that exists, or a path ending in `/`), the
 file is `<slug>.yaml` inside it.
+
+A suite in the old multi-turn format (follow-up turns after the task) can't be
+written as a suite file, so `export` and `get` refuse it with
+`eval_suite_needs_migration` and name the `evals migrate` command to run first.
+See [Migrate multi-turn suites](https://docs.manufact.com/dashboard/testing#migrate-multi-turn-suites).
+
+### `evals migrate`
+
+Move suites in the old multi-turn format to the new format: each suite's turns
+become its task, in order, and their checks become required tools. Without
+suite IDs, every suite still in the old format is migrated; suites already in
+the new format are left as they are. The change is saved right away.
+
+```bash
+mcp-use evals migrate [<suite-id...>] [--dry-run] [options]
+```
+
+`--dry-run` lists the suites that would be migrated without changing them. See
+[Migrate multi-turn suites](https://docs.manufact.com/dashboard/testing#migrate-multi-turn-suites)
+for what migration changes and how to do it in the dashboard.
 
 ### `evals create`
 

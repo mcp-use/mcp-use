@@ -1176,6 +1176,10 @@ async function models(argv: readonly string[]): Promise<[unknown, string]> {
  * Why a command can't use a suite in the old multi-turn format, with the
  * command that migrates it, so a person or an agent can run it and retry.
  */
+/** The docs section on migrating old multi-turn suites. */
+const MIGRATION_DOCS_URL =
+  "https://docs.manufact.com/dashboard/testing#migrate-multi-turn-suites";
+
 function migrationError(
   suite: { id: string; slug: string },
   command: string
@@ -1184,7 +1188,7 @@ function migrationError(
   const migrate = `mcp-use evals migrate ${ref}`;
   return new CommandError(
     "eval_suite_needs_migration",
-    `Eval suite ${ref} uses the old multi-turn format, which a suite file can't hold. Run \`${migrate}\` to migrate it to the new format (its turns become the task and their checks become required tools), then run \`mcp-use evals ${command} ${ref}\` again.`,
+    `Eval suite ${ref} uses the old multi-turn format, which a suite file can't hold. Run \`${migrate}\` to migrate it to the new format (its turns become the task and their checks become required tools), then run \`mcp-use evals ${command} ${ref}\` again. What migrating changes: ${MIGRATION_DOCS_URL}`,
     undefined,
     [{ description: "Migrate the suite to the new format", command: migrate }]
   );

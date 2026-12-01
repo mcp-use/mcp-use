@@ -77,7 +77,8 @@ enabled: true
   `eval_suite_needs_migration`. Run `mcp-use evals migrate <suite-id>` (or
   `mcp-use evals migrate` for every old-format suite on the server; add
   `--dry-run` to preview), then retry. Migrating folds the turns into the task
-  and their checks into `required-tools`.
+  and their checks into `required-tools`; see
+  https://docs.manufact.com/dashboard/testing#migrate-multi-turn-suites.
   Keys:
   `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
   them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;
