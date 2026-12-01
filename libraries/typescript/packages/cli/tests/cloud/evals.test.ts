@@ -64,6 +64,7 @@ function suite(fields: Pick<Suite, "id" | "name"> & Partial<Suite>): Suite {
     judge: null,
     requiredTools: [],
     clients: [{ client: "inspector", model: "openai/gpt-5" }],
+    warnings: [],
     runs: [],
     ...fields,
   };
@@ -934,6 +935,52 @@ test("evals export flags a suite with only experimental clients, whose file push
   });
   expect(cloud.requests.map((r) => r.method)).not.toContain("PATCH");
 });
+
+test.for([["export"], ["get"]] as const)(
+  "evals %s refuses an old multi-turn suite until it is migrated",
+  async ([command], { cloud, cli }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [
+        suite({
+          id: ROME_UUID,
+          slug: "rome-weather",
+          name: "Rome",
+          warnings: [
+            {
+              code: "EVAL_SUITE_MULTI_TURN_DEPRECATED",
+              message: "Multi-turn suites are deprecated.",
+            },
+          ],
+        }),
+      ],
+    });
+
+    const result = await cli.run(
+      [
+        "evals",
+        command,
+        "rome-weather",
+        ...(command === "export" ? ["--out", "rome.yaml"] : []),
+        ...SCOPE,
+      ],
+      { env: SIGNED_IN }
+    );
+
+    expect(result.exitCode).toBe(1);
+    expect(result.json).toMatchObject({
+      error: {
+        code: "eval_suite_needs_migration",
+        message: expect.stringContaining(
+          `"Migrate to new format", then ${command} it again: ${DASHBOARD}/${ROME_UUID}/edit`
+        ),
+      },
+    });
+    await expect(
+      readFile(join(cli.cwd, "rome.yaml"), "utf8")
+    ).rejects.toThrow();
+  }
+);
 
 test("evals get shows the suite as a file with its latest run", async ({
   cloud,

@@ -377,6 +377,23 @@ export type SuiteDefinition = {
   enabled: boolean;
 };
 
+/** Cloud's warning on a suite in the old multi-turn format. */
+const MULTI_TURN_WARNING = "EVAL_SUITE_MULTI_TURN_DEPRECATED";
+
+/**
+ * Whether a suite is in the old multi-turn format, which a suite file can't
+ * hold: its follow-up turns and per-turn required tools would be lost. Such a
+ * suite is migrated to the new format in the dashboard before it is exported.
+ * Older Cloud releases send no `warnings`.
+ */
+export function needsMigration(suite: {
+  warnings?: ReadonlyArray<{ code: string }>;
+}): boolean {
+  return (suite.warnings ?? []).some(
+    (warning) => warning.code === MULTI_TURN_WARNING
+  );
+}
+
 /**
  * Why a suite's file can't be pushed back as written: it runs only on
  * experimental clients, which a file leaves out, so it has no `clients`.

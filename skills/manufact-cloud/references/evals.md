@@ -68,6 +68,10 @@ enabled: true
 - `clients` is required, with at least one client; a file without it fails
   before anything is written. A suite that runs only on Cursor or the native
   apps exports without `clients` and needs one added before it can be pushed.
+- A suite in the old multi-turn format (follow-up turns after the task) can't
+  be exported or shown as a file: `export` and `get` fail with
+  `eval_suite_needs_migration`. Migrate it in the dashboard first (edit the
+  suite, then "Migrate to new format"), which folds the turns into the task.
   Keys:
   `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
   them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;

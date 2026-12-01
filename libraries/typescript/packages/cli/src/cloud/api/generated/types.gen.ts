@@ -6524,7 +6524,7 @@ export interface operations {
                         name: string;
                         enabled: boolean;
                         threshold: number;
-                        /** @description What the model is asked. */
+                        /** @description What the model is asked; on a multi-turn suite, its first user turn. */
                         task: string | null;
                         /** @description The judge's passing criteria. */
                         judge: string | null;
@@ -6544,6 +6544,12 @@ export interface operations {
                             /** @enum {string} */
                             provider?: "openrouter" | "openai" | "anthropic" | "cursor";
                             toolSearch?: boolean;
+                        }[];
+                        /** @description What to change in the suite: deprecated features it uses, settings some clients ignore. */
+                        warnings: {
+                            /** @description `EVAL_SUITE_MULTI_TURN_DEPRECATED` or `EVAL_SUITE_DISALLOWED_TOOLS_PARTIAL`. */
+                            code: string;
+                            message: string;
                         }[];
                         runs?: {
                             id: string;

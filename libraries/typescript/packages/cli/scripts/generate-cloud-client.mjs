@@ -276,6 +276,7 @@ const RESPONSE_FIELDS = {
     "[].judge",
     "[].requiredTools",
     "[].clients",
+    "[].warnings",
     "[].runs[].id",
     "[].runs[].status",
     "[].runs[].pass",

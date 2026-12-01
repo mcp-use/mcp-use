@@ -15,6 +15,7 @@ import { startRuns, type UnstartedSuite } from "./start.js";
 import {
   createBody,
   exportWarning,
+  needsMigration,
   HARNESSES,
   parseSuiteFile,
   readSuiteFileText,
@@ -270,6 +271,13 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
     }
     if (command === "get" || command === "export") {
       const suite = suites[0]!;
+      if (needsMigration(suite)) {
+        const editUrl = `${dashboardUrl}/${encodeURIComponent(suite.id)}/edit`;
+        throw new CommandError(
+          "eval_suite_needs_migration",
+          `Eval suite ${suite.slug || suite.id} uses the old multi-turn format, which a suite file can't hold. Open it in the dashboard and choose "Migrate to new format", then ${command} it again: ${editUrl}`
+        );
+      }
       const yaml = suiteFileText(readableSuite(suite));
       if (command === "get")
         return output.result(
