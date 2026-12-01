@@ -6535,6 +6535,8 @@ export interface operations {
                                 [key: string]: unknown;
                             };
                         }[];
+                        /** @description Tools hidden from the model. Inspector and agent harness runs hide them; ChatGPT, Claude and the native apps can't. */
+                        disallowedTools: string[];
                         /** @description Where the suite runs: one entry per execution. */
                         clients: {
                             /** @enum {string} */
@@ -6648,6 +6650,8 @@ export interface operations {
                             [key: string]: unknown;
                         };
                     }[];
+                    /** @description Tools hidden from the model. Inspector and agent harness runs hide them; ChatGPT, Claude and the native apps can't. */
+                    disallowedTools?: string[];
                     /** @description Where the suite runs, one entry per execution. Defaults to Inspector with the default model. */
                     clients?: {
                         /** @enum {string} */
@@ -6844,6 +6848,8 @@ export interface operations {
                             [key: string]: unknown;
                         };
                     }[];
+                    /** @description Tools hidden from the model. Inspector and agent harness runs hide them; ChatGPT, Claude and the native apps can't. */
+                    disallowedTools?: string[];
                     /** @description Where the suite runs, one entry per execution. Defaults to Inspector with the default model. */
                     clients?: {
                         /** @enum {string} */

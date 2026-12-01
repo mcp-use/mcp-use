@@ -63,6 +63,7 @@ function suite(fields: Pick<Suite, "id" | "name"> & Partial<Suite>): Suite {
     task: "Weather in Rome?",
     judge: null,
     requiredTools: [],
+    disallowedTools: [],
     clients: [{ client: "inspector", model: "openai/gpt-5" }],
     warnings: [],
     runs: [],
@@ -131,6 +132,7 @@ name: Checkout
 task: Buy a shirt
 judge: Confirms the order.
 threshold: 0.8
+disallowed-tools: [refund_order]
 clients:
   manufact-inspector: { models: [anthropic/claude-sonnet-5.5] }
   claude-code: { model: anthropic/claude-sonnet-5.5, tool-search: true }
@@ -226,6 +228,7 @@ describe("evals push", () => {
             },
           },
         ],
+        disallowedTools: [],
         clients: [{ client: "inspector", model: "openai/gpt-5" }],
         enabled: true,
       },
@@ -240,6 +243,7 @@ describe("evals push", () => {
         judge: "Confirms the order.",
         threshold: 0.8,
         requiredTools: [],
+        disallowedTools: ["refund_order"],
         clients: [
           { client: "inspector", model: "anthropic/claude-sonnet-5.5" },
           {
@@ -264,6 +268,7 @@ describe("evals push", () => {
         judge: null,
         threshold: 0.7,
         requiredTools: [],
+        disallowedTools: [],
         clients: [{ client: "codex", model: "openai/gpt-5" }],
         enabled: true,
       },
@@ -585,6 +590,7 @@ test("evals create creates a suite with the file's id as its slug", async ({
       judge: "Confirms the order.",
       threshold: 0.8,
       requiredTools: [],
+      disallowedTools: ["refund_order"],
       clients: [
         { client: "inspector", model: "anthropic/claude-sonnet-5.5" },
         {
@@ -712,6 +718,7 @@ test("evals list shows each suite's slug next to its UUID", async ({
         judge: null,
         threshold: 0.7,
         requiredTools: [{ name: "get_weather" }],
+        disallowedTools: [],
         clients: [
           { client: "inspector", model: "openai/gpt-5" },
           { client: "claude-code", model: null, toolSearch: true },
@@ -803,6 +810,7 @@ enabled: false
       requiredTools: [
         { name: "get_weather", args: { city: { contains: "rome" } } },
       ],
+      disallowedTools: ["delete_city"],
       clients: [
         ...[
           "openai/gpt-5",
@@ -837,6 +845,7 @@ enabled: false
     expect(exportResult.exitCode).toBe(0);
     // Long values stay on one line each.
     expect(text.split("\n")).toContain(`task: ${task}`);
+    expect(text).toContain("disallowed-tools:\n  - delete_city\n");
     expect(push.exitCode).toBe(0);
     expect(
       cloud.requestsTo("PATCH", `${SUITES}/${ROME_UUID}`).map((r) => r.body)
@@ -849,6 +858,7 @@ enabled: false
         requiredTools: [
           { name: "get_weather", args: { city: { contains: "rome" } } },
         ],
+        disallowedTools: ["delete_city"],
         clients: exported.clients,
         enabled: true,
       },

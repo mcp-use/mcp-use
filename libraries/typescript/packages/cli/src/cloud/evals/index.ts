@@ -1123,6 +1123,7 @@ function publicSuite(suite: Suite) {
     judge: suite.judge,
     threshold: suite.threshold,
     requiredTools: suite.requiredTools,
+    disallowedTools: suite.disallowedTools,
     clients: suite.clients,
     enabled: suite.enabled,
     latestRun: suite.runs?.[0] ?? null,

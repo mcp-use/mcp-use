@@ -47,6 +47,7 @@ required-tools:
     args:
       city: { contains: rome }
       date: { any: true, require-present: true }
+disallowed-tools: [delete_city]
 clients:
   manufact-inspector: { models: [openai/gpt-5] }
   claude-code: { model: anthropic/claude-sonnet-5.5, tool-search: true }
@@ -65,6 +66,9 @@ enabled: true
   `any` accepts any value. `{ contains }`, `{ pattern }` (a case-insensitive
   regex) and `{ any: true, require-present: true }` are supported. Other
   values must match exactly.
+- `disallowed-tools`: tool names hidden from the model, to test that it
+  manages without them. Manufact Inspector and the agent harnesses hide them;
+  the web and native apps can't, so on those clients the tools stay visible.
 - `clients` is required, with at least one client; a file without it fails
   before anything is written. A suite that runs only on Cursor or the native
   apps exports without `clients` and needs one added before it can be pushed.

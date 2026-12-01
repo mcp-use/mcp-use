@@ -8,7 +8,9 @@
  * onto Cloud's suite fields. Every key the format defines is kebab-case; keys
  * under `args` are the tool's own parameter names. A client takes `model` or
  * `models`, not both, and `clients` is required. A file is the suite's whole
- * definition: an omitted field gets its default. The experimental clients (`cursor`, the native apps) and plugin lifecycle have
+ * definition: an omitted field gets its default. `disallowed-tools` hides
+ * tools from the model on Manufact Inspector and the agent harnesses; the web
+ * and native apps can't hide tools. The experimental clients (`cursor`, the native apps) and plugin lifecycle have
  * no key; a push keeps what the suite has for them.
  */
 import { readFile } from "node:fs/promises";
@@ -32,6 +34,8 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Cloud's limits: required tools, harness executions, models per web app. */
 const MAX_REQUIRED_TOOLS = 50;
+/** Cloud's limit on a suite's disallowed tools. */
+const MAX_DISALLOWED_TOOLS = 100;
 const MAX_HARNESS_CLIENTS = 12;
 const MAX_WEB_MODELS = 10;
 const MAX_CLIENTS = 64;
@@ -123,6 +127,13 @@ const fileSchema = z.strictObject({
     )
     .max(MAX_REQUIRED_TOOLS)
     .default([]),
+  "disallowed-tools": z
+    .array(z.string().trim().min(1).max(255))
+    .max(MAX_DISALLOWED_TOOLS)
+    .refine((names) => new Set(names).size === names.length, {
+      message: "List each tool once",
+    })
+    .default([]),
   clients: z
     .strictObject(
       Object.fromEntries(
@@ -154,6 +165,8 @@ export type SuiteFile = {
   judge: string | null;
   threshold: number;
   requiredTools: RequiredTool[];
+  /** Tools hidden from the model (Inspector and the agent harnesses). */
+  disallowedTools: string[];
   clients: SuiteClient[];
   enabled: boolean;
 };
@@ -251,6 +264,7 @@ export function parseSuiteFile(source: string): SuiteFile {
         ? { args: renameMatcherKeys(tool.args, MATCHER_KEYS) }
         : {}),
     })),
+    disallowedTools: file["disallowed-tools"],
     clients,
     enabled: file.enabled,
   };
@@ -311,6 +325,7 @@ export function createBody(file: SuiteFile): CreateBody {
     judge: file.judge,
     threshold: file.threshold,
     requiredTools: file.requiredTools,
+    disallowedTools: file.disallowedTools,
     clients: file.clients,
     enabled: file.enabled,
   };
@@ -332,6 +347,7 @@ export function updateBody(
     judge: file.judge,
     threshold: file.threshold,
     requiredTools: file.requiredTools,
+    disallowedTools: file.disallowedTools,
     clients: [
       ...file.clients,
       ...(existing.clients ?? [])
@@ -373,6 +389,8 @@ export type SuiteDefinition = {
     name: string;
     args?: Record<string, unknown>;
   }>;
+  /** Older Cloud releases don't send it. */
+  disallowedTools?: readonly string[];
   clients: readonly SuiteClient[];
   enabled: boolean;
 };
@@ -443,6 +461,9 @@ export function suiteFileText(suite: SuiteDefinition): string {
               : {}),
           })),
         }
+      : {}),
+    ...(suite.disallowedTools?.length
+      ? { "disallowed-tools": [...suite.disallowedTools] }
       : {}),
     ...(Object.keys(clients).length > 0 ? { clients } : {}),
     enabled: suite.enabled,

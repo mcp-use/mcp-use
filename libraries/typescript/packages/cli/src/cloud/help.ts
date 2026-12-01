@@ -487,7 +487,7 @@ const pages: Record<string, Page> = {
   },
   evals: {
     summary:
-      "Define eval suites as YAML files, run them against a server, and read results. A file is a suite's whole definition: id (the suite's UUID or slug, such as rome-weather), name, task and clients (at least one) are required; judge, threshold (default 0.7), required-tools and enabled are optional, and omitted fields reset to their defaults. The CLI validates the files and writes each suite through Cloud's API. Commands select suites by suite ID (UUID or slug; see mcp-use evals list), never by name, because names aren't unique.",
+      "Define eval suites as YAML files, run them against a server, and read results. A file is a suite's whole definition: id (the suite's UUID or slug, such as rome-weather), name, task and clients (at least one) are required; judge, threshold (default 0.7), required-tools, disallowed-tools (tools hidden from Inspector and the agent harnesses) and enabled are optional, and omitted fields reset to their defaults. The CLI validates the files and writes each suite through Cloud's API. Commands select suites by suite ID (UUID or slug; see mcp-use evals list), never by name, because names aren't unique.",
     examples: [
       "mcp-use evals push evals/",
       "mcp-use evals run --all --wait",
