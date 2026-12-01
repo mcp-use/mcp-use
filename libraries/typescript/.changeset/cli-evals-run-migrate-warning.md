@@ -1,0 +1,5 @@
+---
+"@mcp-use/cli": patch
+---
+
+`evals run` still runs a suite in the old multi-turn format, but prints a `!` line telling you to run `mcp-use evals migrate <suite-id>` (and `mcp-use evals migrate` when several suites are old), and lists those suites under `needsMigration` in `--json` and `--json-file`, each with its `command` and dashboard `editUrl`.
