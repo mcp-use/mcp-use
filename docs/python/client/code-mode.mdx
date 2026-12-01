@@ -9,7 +9,9 @@ tag: "New"
 Code Mode enables AI agents to interact with MCP tools through code execution instead of direct tool calls. Based on research from [Anthropic](https://www.anthropic.com/engineering/code-execution-with-mcp) and [Cloudflare](https://blog.cloudflare.com/code-mode/), this approach reduces context consumption by up to **98.7%** for complex workflows.
 </Card>
 
-
+<Warning>
+Code Mode runs the agent's code inside your application's Python process, with your application's permissions. The restricted builtins are not a security boundary: the code can reach the full Python runtime, including the OS and your files and credentials. Only use Code Mode with trusted code in a trusted environment. If the code could be influenced by untrusted input, such as prompt injection through tool results, run the whole client inside an isolated sandbox (a container, a VM, or a service like E2B).
+</Warning>
 
 ## Quick Start
 
@@ -55,7 +57,7 @@ Traditional MCP clients load all tool definitions upfront and pass intermediate 
 1. **Tool definitions overload context** - 150+ tools = 150,000+ tokens before processing any request
 2. **Intermediate results consume tokens** - Each tool result flows through the model, even when just passing data between tools
 
-Code Mode solves both by having agents write code that executes in a separate environment.
+Code Mode solves both by having agents write code that calls tools directly and processes results before they reach the model.
 
 ## Key Advantages
 
@@ -287,7 +289,7 @@ Search available tools across all servers.
 # Exceptions: Exception, ValueError, TypeError, etc.
 ```
 
-**Restricted:** `import`, `open`, `eval`, file I/O
+`import`, `open`, and `eval` aren't in the builtins list, but this is not a sandbox. Code can still reach them through the objects it's given. See the warning at the top of this page.
 
 ## Performance
 
