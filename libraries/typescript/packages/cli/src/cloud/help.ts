@@ -593,6 +593,20 @@ const pages: Record<string, Page> = {
           "mcp-use evals run --all --wait --profile <profile-id>",
         ],
       },
+      migrate: {
+        summary:
+          "Migrate suites in the old multi-turn format to the new format: each suite's turns become its task, in order, and their checks become required tools. Without suite IDs, every suite still in the old format is migrated; suites already in the new format are left as they are. export and get refuse old-format suites until they are migrated.",
+        args: "[<suite-id...>]",
+        options: [
+          ...project,
+          ["--dry-run", "Print what would be migrated; change nothing"],
+        ],
+        examples: [
+          "mcp-use evals migrate",
+          "mcp-use evals migrate --dry-run",
+          "mcp-use evals migrate rome-weather",
+        ],
+      },
       runs: {
         summary: "List eval runs, newest first.",
         options: [

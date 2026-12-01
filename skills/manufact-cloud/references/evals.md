@@ -74,8 +74,10 @@ enabled: true
   apps exports without `clients` and needs one added before it can be pushed.
 - A suite in the old multi-turn format (follow-up turns after the task) can't
   be exported or shown as a file: `export` and `get` fail with
-  `eval_suite_needs_migration`. Migrate it in the dashboard first (edit the
-  suite, then "Migrate to new format"), which folds the turns into the task.
+  `eval_suite_needs_migration`. Run `mcp-use evals migrate <suite-id>` (or
+  `mcp-use evals migrate` for every old-format suite on the server; add
+  `--dry-run` to preview), then retry. Migrating folds the turns into the task
+  and their checks into `required-tools`.
   Keys:
   `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
   them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;

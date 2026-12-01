@@ -1132,6 +1132,28 @@ export interface CloudRoutes {
       >;
     };
   };
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate": {
+    data: T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"]["parameters"];
+    responses: {
+      200: ResponseBody<
+        T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"]["responses"][200]
+      >;
+    };
+    errors: {
+      400: ResponseBody<
+        T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"]["responses"][400]
+      >;
+      401: ResponseBody<
+        T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"]["responses"][401]
+      >;
+      403: ResponseBody<
+        T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"]["responses"][403]
+      >;
+      404: ResponseBody<
+        T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"]["responses"][404]
+      >;
+    };
+  };
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs": {
     data: T.operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdRuns"]["parameters"];
     responses: {
@@ -1416,6 +1438,7 @@ export const cloudRouteKeys: readonly (keyof CloudRoutes)[] = [
   "POST /api/v1/organizations/{id}/logo",
   "POST /api/v1/server-evals/{serverId}/runs/{runId}/cancel",
   "POST /api/v1/server-evals/{serverId}/suites",
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate",
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs",
   "POST /api/v1/servers",
   "POST /api/v1/servers/{id}/alerts/rules",
@@ -1484,6 +1507,7 @@ export const cloudRouteSuccessStatus: Readonly<
   "POST /api/v1/organizations/{id}/logo": 200,
   "POST /api/v1/server-evals/{serverId}/runs/{runId}/cancel": 200,
   "POST /api/v1/server-evals/{serverId}/suites": 201,
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate": 200,
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs": 202,
   "POST /api/v1/servers": 201,
   "POST /api/v1/servers/{id}/alerts/rules": 200,

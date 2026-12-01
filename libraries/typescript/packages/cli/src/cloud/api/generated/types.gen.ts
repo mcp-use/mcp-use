@@ -722,6 +722,23 @@ export interface paths {
         patch: operations["patchApiV1ServerEvalsByServerIdSuitesBySuiteId"];
         trace?: never;
     };
+    "/api/v1/server-evals/{serverId}/suites/{suiteId}/migrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Migrate a suite in the old multi-turn format to the new format: its user turns, in order, become the task, and each turn's checks join the required tools. A suite already in the new format is returned unchanged (`migrated: false`). */
+        post: operations["postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server-evals/{serverId}/suites/{suiteId}/runs": {
         parameters: {
             query?: never;
@@ -6875,6 +6892,94 @@ export interface operations {
                         id: string;
                         slug: string;
                         name: string;
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @constant */
+                        code: "VALIDATION_ERROR";
+                        details: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+        };
+    };
+    postApiV1ServerEvalsByServerIdSuitesBySuiteIdMigrate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: string;
+                /** @description The suite's UUID or its slug. */
+                suiteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether the suite was in the old multi-turn format and is now migrated. */
+                        migrated: boolean;
+                        suite: {
+                            id: string;
+                            slug: string;
+                            name: string;
+                        };
                     };
                 };
             };

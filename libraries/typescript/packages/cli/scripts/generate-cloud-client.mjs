@@ -85,6 +85,7 @@ const OPERATIONS = [
   "POST /api/v1/server-evals/{serverId}/suites",
   "PATCH /api/v1/server-evals/{serverId}/suites/{suiteId}",
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}",
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate",
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs",
   "GET /api/v1/server-evals/{serverId}/runs",
   "GET /api/v1/server-evals/{serverId}/runs/{runId}",
@@ -291,6 +292,12 @@ const RESPONSE_FIELDS = {
     "name",
   ],
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}": ["success"],
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate": [
+    "migrated",
+    "suite.id",
+    "suite.slug",
+    "suite.name",
+  ],
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs": [
     "id",
     "suiteId",

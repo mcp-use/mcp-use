@@ -44,7 +44,7 @@ import {
 } from "./output.js";
 
 const USAGE =
-  "mcp-use evals <push|list|get|export|create|update|rm|run|runs|report|cancel|options|models> [options]";
+  "mcp-use evals <push|list|get|export|create|update|rm|run|runs|report|cancel|migrate|options|models> [options]";
 const COMMANDS = [
   "push",
   "list",
@@ -57,6 +57,7 @@ const COMMANDS = [
   "runs",
   "report",
   "cancel",
+  "migrate",
   "options",
   "models",
 ];
@@ -142,7 +143,9 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
         ? await Promise.all((await suiteFiles(positionals)).map(loadSuiteFile))
         : [];
     // Suites selected on the command line by ID (UUID or slug): names aren't unique.
-    const ids = ["get", "export", "update", "rm", "run"].includes(command!)
+    const ids = ["get", "export", "update", "rm", "run", "migrate"].includes(
+      command!
+    )
       ? positionals
       : typeof values.suite === "string"
         ? [values.suite]
@@ -262,6 +265,48 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
         ].join("\n")
       );
     }
+    if (command === "migrate") {
+      const dryRun = values["dry-run"] === true;
+      // Without IDs, every suite still in the old format; named suites are all reported.
+      const targets =
+        positionals.length > 0
+          ? suites
+          : (await api.suites()).filter((suite) => needsMigration(suite));
+      const results: Array<{
+        id: string;
+        slug: string;
+        name: string;
+        migrated: boolean;
+      }> = [];
+      for (const suite of targets) {
+        const ref = { id: suite.id, slug: suite.slug, name: suite.name };
+        if (!needsMigration(suite) || dryRun) {
+          results.push({ ...ref, migrated: false });
+          continue;
+        }
+        const { migrated } = await api.migrate(suite.id);
+        results.push({ ...ref, migrated });
+      }
+      const label = (result: (typeof results)[number]) =>
+        `${plain(result.slug || result.id)} (“${plain(result.name)}”)`;
+      const pending = new Set(
+        targets.filter((suite) => needsMigration(suite)).map((s) => s.id)
+      );
+      return output.result(
+        { results, dryRun, dashboardUrl },
+        results.length === 0
+          ? "No suites use the old multi-turn format."
+          : results
+              .map((result) =>
+                result.migrated
+                  ? `✓ Migrated ${label(result)}: its turns are now the task, and their checks are required tools.`
+                  : dryRun && pending.has(result.id)
+                    ? `Would migrate ${label(result)}`
+                    : `· ${label(result)} is already in the new format.`
+              )
+              .join("\n")
+      );
+    }
     if (command === "list") {
       const suites = await api.suites();
       return output.result(
@@ -271,13 +316,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
     }
     if (command === "get" || command === "export") {
       const suite = suites[0]!;
-      if (needsMigration(suite)) {
-        const editUrl = `${dashboardUrl}/${encodeURIComponent(suite.id)}/edit`;
-        throw new CommandError(
-          "eval_suite_needs_migration",
-          `Eval suite ${suite.slug || suite.id} uses the old multi-turn format, which a suite file can't hold. Open it in the dashboard and choose "Migrate to new format", then ${command} it again: ${editUrl}`
-        );
-      }
+      if (needsMigration(suite)) throw migrationError(suite, command);
       const yaml = suiteFileText(readableSuite(suite));
       if (command === "get")
         return output.result(
@@ -603,7 +642,9 @@ function parse(command: string, argv: readonly string[]) {
     ...PROJECT_OPTIONS,
     json: { type: "boolean" },
     ...(command === "export" ? { out: { type: "string" as const } } : {}),
-    ...(command === "push" ? { "dry-run": { type: "boolean" as const } } : {}),
+    ...(command === "push" || command === "migrate"
+      ? { "dry-run": { type: "boolean" as const } }
+      : {}),
     ...(command === "create" || command === "update"
       ? { file: { type: "string" as const } }
       : {}),
@@ -636,7 +677,12 @@ function parse(command: string, argv: readonly string[]) {
       : {}),
   } as const;
   const usage = `mcp-use evals ${command} --help`;
-  if (command === "push" || command === "run" || command === "report") {
+  if (
+    command === "push" ||
+    command === "run" ||
+    command === "migrate" ||
+    command === "report"
+  ) {
     let parsed;
     try {
       parsed = parseArgs({
@@ -648,7 +694,11 @@ function parse(command: string, argv: readonly string[]) {
     } catch (error) {
       throw new UsageError(`${messageOf(error)}\nUsage: ${usage}`);
     }
-    if (command !== "run" && parsed.positionals.length === 0)
+    if (
+      command !== "run" &&
+      command !== "migrate" &&
+      parsed.positionals.length === 0
+    )
       throw new UsageError(
         `Usage: mcp-use evals ${command} ${command === "push" ? "<path...>" : "<run-id...>"}`
       );
@@ -702,6 +752,14 @@ function evalApi(cloud: Cloud, serverId: string) {
           params: { path: { ...path, suiteId } },
           body,
         }),
+        suiteNotFound
+      ),
+    migrate: (suiteId: string) =>
+      cloud.call(
+        cloud.client.POST(
+          "/api/v1/server-evals/{serverId}/suites/{suiteId}/migrate",
+          { params: { path: { ...path, suiteId } } }
+        ),
         suiteNotFound
       ),
     remove: (suiteId: string) =>
@@ -1114,6 +1172,24 @@ async function models(argv: readonly string[]): Promise<[unknown, string]> {
 }
 
 /** A suite's definition plus the fields only Cloud knows. */
+/**
+ * Why a command can't use a suite in the old multi-turn format, with the
+ * command that migrates it, so a person or an agent can run it and retry.
+ */
+function migrationError(
+  suite: { id: string; slug: string },
+  command: string
+): CommandError {
+  const ref = suite.slug || suite.id;
+  const migrate = `mcp-use evals migrate ${ref}`;
+  return new CommandError(
+    "eval_suite_needs_migration",
+    `Eval suite ${ref} uses the old multi-turn format, which a suite file can't hold. Run \`${migrate}\` to migrate it to the new format (its turns become the task and their checks become required tools), then run \`mcp-use evals ${command} ${ref}\` again.`,
+    undefined,
+    [{ description: "Migrate the suite to the new format", command: migrate }]
+  );
+}
+
 function publicSuite(suite: Suite) {
   return {
     id: suite.id,

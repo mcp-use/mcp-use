@@ -982,8 +982,9 @@ test.for([["export"], ["get"]] as const)(
       error: {
         code: "eval_suite_needs_migration",
         message: expect.stringContaining(
-          `"Migrate to new format", then ${command} it again: ${DASHBOARD}/${ROME_UUID}/edit`
+          `Run \`mcp-use evals migrate rome-weather\` to migrate it`
         ),
+        nextSteps: [{ command: "mcp-use evals migrate rome-weather" }],
       },
     });
     await expect(
@@ -991,6 +992,137 @@ test.for([["export"], ["get"]] as const)(
     ).rejects.toThrow();
   }
 );
+
+/** Cloud's warning on a suite in the old multi-turn format. */
+const MULTI_TURN = [
+  {
+    code: "EVAL_SUITE_MULTI_TURN_DEPRECATED",
+    message: "Multi-turn suites are deprecated.",
+  },
+];
+
+describe("evals migrate", () => {
+  const MIGRATE = `${SUITES}/${ROME_UUID}/migrate`;
+
+  test("migrates a named suite in the old format", async ({ cloud, cli }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [
+        suite({
+          id: ROME_UUID,
+          slug: "rome-weather",
+          name: "Rome",
+          warnings: MULTI_TURN,
+        }),
+      ],
+    });
+    cloud.on("POST", MIGRATE, {
+      body: {
+        migrated: true,
+        suite: { id: ROME_UUID, slug: "rome-weather", name: "Rome" },
+      },
+    });
+
+    const result = await cli.run(
+      ["evals", "migrate", "rome-weather", ...SCOPE],
+      { env: SIGNED_IN }
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(result.json).toEqual({
+      results: [
+        { id: ROME_UUID, slug: "rome-weather", name: "Rome", migrated: true },
+      ],
+      dryRun: false,
+      dashboardUrl: DASHBOARD,
+    });
+    expect(cloud.requestsTo("POST", MIGRATE)).toHaveLength(1);
+  });
+
+  test("without IDs, migrates every suite in the old format and only those", async ({
+    cloud,
+    cli,
+  }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [
+        suite({
+          id: ROME_UUID,
+          slug: "rome-weather",
+          name: "Rome",
+          warnings: MULTI_TURN,
+        }),
+        suite({ id: CART_UUID, slug: "cart", name: "Cart" }),
+      ],
+    });
+    cloud.on("POST", MIGRATE, {
+      body: {
+        migrated: true,
+        suite: { id: ROME_UUID, slug: "rome-weather", name: "Rome" },
+      },
+    });
+
+    const result = await cli.run(["evals", "migrate", "--server", "weather"], {
+      env: SIGNED_IN,
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain(
+      "✓ Migrated rome-weather (“Rome”): its turns are now the task, and their checks are required tools."
+    );
+    expect(result.stdout).not.toContain("cart");
+    expect(
+      cloud.requests.filter((r) => r.method === "POST").map((r) => r.path)
+    ).toEqual([MIGRATE]);
+  });
+
+  test("--dry-run lists the suites it would migrate and changes nothing", async ({
+    cloud,
+    cli,
+  }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [
+        suite({
+          id: ROME_UUID,
+          slug: "rome-weather",
+          name: "Rome",
+          warnings: MULTI_TURN,
+        }),
+      ],
+    });
+
+    const result = await cli.run(
+      ["evals", "migrate", "--dry-run", "--server", "weather"],
+      { env: SIGNED_IN }
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("Would migrate rome-weather (“Rome”)");
+    expect(cloud.requests.map((r) => r.method)).not.toContain("POST");
+  });
+
+  test("leaves a suite already in the new format as it is", async ({
+    cloud,
+    cli,
+  }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [suite({ id: ROME_UUID, slug: "rome-weather", name: "Rome" })],
+    });
+
+    const result = await cli.run(
+      ["evals", "migrate", "rome-weather", "--server", "weather"],
+      { env: SIGNED_IN }
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain(
+      "· rome-weather (“Rome”) is already in the new format."
+    );
+    expect(cloud.requests.map((r) => r.method)).not.toContain("POST");
+  });
+});
 
 test("evals get shows the suite as a file with its latest run", async ({
   cloud,
