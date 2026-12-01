@@ -79,6 +79,9 @@ enabled: true
   `--dry-run` to preview), then retry. Migrating folds the turns into the task
   and their checks into `required-tools`; see
   https://docs.manufact.com/dashboard/testing#migrate-multi-turn-suites.
+  `evals run` still runs it, prints a `!` line with the `mcp-use evals migrate`
+  command to run, and lists it under `needsMigration` in `--json` and
+  `--json-file`.
   Keys:
   `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
   them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;

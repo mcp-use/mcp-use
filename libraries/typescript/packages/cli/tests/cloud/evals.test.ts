@@ -2109,6 +2109,65 @@ describe("evals run when a start fails", () => {
     expect(cloud.requestsTo("POST", `${SUITES}/suite_1/runs`)).toHaveLength(1);
   });
 
+  test("an old multi-turn suite still runs, with a warning to migrate it", async ({
+    cloud,
+    cli,
+  }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [
+        suite({
+          id: ROME_UUID,
+          slug: "rome-weather",
+          name: "Rome",
+          warnings: [
+            {
+              code: "EVAL_SUITE_MULTI_TURN_DEPRECATED",
+              message: "Multi-turn suites are deprecated.",
+            },
+          ],
+        }),
+        suite({ id: CHECKOUT_UUID, slug: "checkout", name: "Checkout" }),
+      ],
+    });
+    cloud.on(
+      "POST",
+      `${SUITES}/${ROME_UUID}/runs`,
+      started("run_1", ROME_UUID)
+    );
+    cloud.on(
+      "POST",
+      `${SUITES}/${CHECKOUT_UUID}/runs`,
+      started("run_2", CHECKOUT_UUID)
+    );
+
+    const result = await cli.run(
+      ["evals", "run", "--all", "--json-file", "evals.json", ...SCOPE],
+      { env: FAST }
+    );
+
+    expect(result.exitCode).toBe(0);
+    const needsMigration = [
+      {
+        id: ROME_UUID,
+        slug: "rome-weather",
+        name: "Rome",
+        editUrl: `${DASHBOARD}/${ROME_UUID}/edit`,
+      },
+    ];
+    expect(result.json).toMatchObject({
+      runs: [{ id: "run_1" }, { id: "run_2" }],
+      needsMigration,
+    });
+    expect(
+      JSON.parse(await readFile(join(cli.cwd, "evals.json"), "utf8"))
+    ).toMatchObject({ needsMigration });
+    expect(result.stderr).toContain(
+      `! Eval suite rome-weather uses the old multi-turn format, which is deprecated. Open it in the dashboard and choose "Migrate to new format": ${DASHBOARD}/${ROME_UUID}/edit\n`
+    );
+    expect(result.stderr).not.toContain("checkout");
+  });
+
   test("without --wait, the started runs are listed and the command still fails", async ({
     cloud,
     cli,

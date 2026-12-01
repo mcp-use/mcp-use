@@ -423,6 +423,19 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
       const branch =
         typeof values.branch === "string" ? values.branch : undefined;
       const names = new Map(selected.map((suite) => [suite.id, suite.name]));
+      // Old multi-turn suites still run, with a warning to migrate them.
+      const migrate = selected.filter(needsMigration).map((suite) => ({
+        id: suite.id,
+        slug: suite.slug,
+        name: suite.name,
+        editUrl: `${dashboardUrl}/${encodeURIComponent(suite.id)}/edit`,
+      }));
+      const migrateField =
+        migrate.length > 0 ? { needsMigration: migrate } : {};
+      if (migrate.length > 0)
+        process.stderr.write(
+          `${migrate.map((suite) => `! Eval suite ${plain(suite.slug || suite.id)} uses the old multi-turn format, which is deprecated. Open it in the dashboard and choose "Migrate to new format": ${suite.editUrl}`).join("\n")}\n`
+        );
       // Named in every output, so a log says which account the results are for.
       const runProfile =
         profile === undefined
@@ -453,6 +466,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
           notStarted,
           dashboardUrl,
           ...(runProfile ? { profile: runProfile } : {}),
+          ...migrateField,
         });
         if (values.wait === true) await writeMarkdown([]);
         // One error accounts for every suite when the first failure stopped the rest.
@@ -477,6 +491,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
           ...notStartedField,
           dashboardUrl,
           ...(runProfile ? { profile: runProfile } : {}),
+          ...migrateField,
         });
         return output.result(
           {
@@ -484,6 +499,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
             ...notStartedField,
             dashboardUrl,
             ...(runProfile ? { profile: runProfile } : {}),
+            ...migrateField,
           },
           [
             ...started.map(
@@ -561,6 +577,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
         ...notStartedField,
         dashboardUrl,
         ...(runProfile ? { profile: runProfile } : {}),
+        ...migrateField,
       });
       await writeMarkdown(runs);
       const pending = runs.filter((run) => !finished(run));
@@ -583,6 +600,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
           ...notStartedField,
           dashboardUrl,
           ...(runProfile ? { profile: runProfile } : {}),
+          ...migrateField,
         },
         [
           ...runs.map((run) => formatReport(run, { names, dashboardUrl })),
