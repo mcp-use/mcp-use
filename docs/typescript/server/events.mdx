@@ -126,8 +126,9 @@ that also appears in `data` has the same value there. A client subscribed with
 The client chooses those arguments, so they narrow a stream but don't prove the
 client may read it. When events carry one user's data, add two hooks:
 
-- **`onSubscribe(ctx, args)`** runs when a client subscribes or polls. Throw
-  `EventsError("forbidden", message)` to refuse.
+- **`onSubscribe(ctx, args)`** runs when a client subscribes, renews a webhook
+  subscription or polls, so revoked access takes effect at the next renewal.
+  Throw `new EventsError("forbidden", message)` to refuse.
 - **`match(ctx, event, args)`** runs for each subscription when you emit, and
   for each logged event when a client polls. Return `true` to deliver.
 
