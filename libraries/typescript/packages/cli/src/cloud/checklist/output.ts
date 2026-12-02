@@ -346,7 +346,9 @@ export function formatChecklistMarkdown(
   const summary = [title];
   if (run.status === "not_ready") {
     summary.push(
-      run.errorMessage ?? "The server is not ready for publishing checks."
+      run.errorMessage
+        ? escapeText(run.errorMessage)
+        : "The server is not ready for publishing checks."
     );
     summary.push(
       `[Authenticate or reconnect in Manufact](${options.dashboardUrl})`
@@ -357,7 +359,7 @@ export function formatChecklistMarkdown(
       ["pass", "fail"].includes(check.status)
     );
     summary.push(
-      `${assessed.filter((check) => check.status === "pass").length} / ${assessed.length} checks passed. ${recommendations.length} recommendations.`
+      `${assessed.filter((check) => check.status === "pass").length} / ${assessed.length} checks passed. ${recommendations.length} ${recommendations.length === 1 ? "recommendation" : "recommendations"}.`
     );
     if (errors.length)
       summary.push(
@@ -417,7 +419,7 @@ export function formatChecklistMarkdown(
         ]
           .filter(Boolean)
           .join("<br><br>");
-        const line = `<tr><td ${TABLE_CELL_ATTR}><strong>${escapeText(row.checkName)}</strong></td><td ${TABLE_CELL_ATTR}>${escapeText(clients)}</td><td ${TABLE_CELL_ATTR}>${feedback || "See the checklist for details."}</td></tr>`;
+        const line = `<tr><td ${TABLE_CELL_ATTR}><strong>${escapeText(row.checkName || row.checkId)}</strong></td><td ${TABLE_CELL_ATTR}>${escapeText(clients)}</td><td ${TABLE_CELL_ATTR}>${feedback || "See the checklist for details."}</td></tr>`;
         // Stop before a row that, with the notes that may follow it, would
         // push the report over the limit.
         const candidate = [

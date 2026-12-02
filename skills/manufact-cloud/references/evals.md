@@ -72,6 +72,14 @@ enabled: true
 - `clients` is required, with at least one client; a file without it fails
   before anything is written. A suite that runs only on Cursor or the native
   apps exports without `clients` and needs one added before it can be pushed.
+  Keys:
+  `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
+  them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;
+  `mcp-use evals options --harness claude-code --json` lists their models),
+  `chatgpt-web` and `claude-web` (`model: default` runs the app's default
+  model; `evals options` lists chosen-model IDs). Each takes `model` or
+  `models`, and each model runs as its own execution. `tool-search` is for
+  `claude-code` only.
 - A suite in the old multi-turn format (follow-up turns after the task) can't
   be exported or shown as a file: `export` and `get` fail with
   `eval_suite_needs_migration`. Run `mcp-use evals migrate <suite-id>` (or
@@ -82,14 +90,6 @@ enabled: true
   `evals run` still runs it, prints a `!` line with the `mcp-use evals migrate`
   command to run, and lists it under `needsMigration` in `--json` and
   `--json-file`.
-  Keys:
-  `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
-  them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;
-  `mcp-use evals options --harness claude-code --json` lists their models),
-  `chatgpt-web` and `claude-web` (`model: default` runs the app's default
-  model; `evals options` lists chosen-model IDs). Each takes `model` or
-  `models`, and each model runs as its own execution. `tool-search` is for
-  `claude-code` only.
 - Every key the format defines is kebab-case; `args` keys are the tool's own
   parameter names.
 - Unknown fields are rejected, so a typo fails instead of being ignored.

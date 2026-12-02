@@ -186,7 +186,10 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
 
     if (command === "push") {
       const dryRun = values["dry-run"] === true;
-      const { plans, errors } = planWrites(files, await api.suites());
+      const { plans, errors } = planWrites(
+        files,
+        requireSlugs(await api.suites())
+      );
       if (errors.length > 0) {
         // Nothing is written until every file is valid and names its own suite.
         failed = true;
@@ -259,7 +262,11 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
           ...(notPushed > 0
             ? [
                 "",
-                `${notPushed} of ${results.length} file${results.length === 1 ? " was" : "s were"} not pushed; the others were.`,
+                notPushed === results.length
+                  ? notPushed === 1
+                    ? "The file was not pushed."
+                    : `None of the ${notPushed} files were pushed.`
+                  : `${notPushed} of ${results.length} files ${notPushed === 1 ? "was" : "were"} not pushed; the others were.`,
               ]
             : []),
         ].join("\n")
@@ -277,15 +284,29 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
         slug: string;
         name: string;
         migrated: boolean;
+        code?: string;
+        message?: string;
       }> = [];
+      // One suite Cloud rejects doesn't stop the others; it's reported and the command exits 1.
       for (const suite of targets) {
         const ref = { id: suite.id, slug: suite.slug, name: suite.name };
         if (!needsMigration(suite) || dryRun) {
           results.push({ ...ref, migrated: false });
           continue;
         }
-        const { migrated } = await api.migrate(suite.id);
-        results.push({ ...ref, migrated });
+        try {
+          const { migrated } = await api.migrate(suite.id);
+          results.push({ ...ref, migrated });
+        } catch (error) {
+          if (!(error instanceof CommandError)) throw error;
+          failed = true;
+          results.push({
+            ...ref,
+            migrated: false,
+            code: error.code,
+            message: error.message,
+          });
+        }
       }
       const label = (result: (typeof results)[number]) =>
         `${plain(result.slug || result.id)} (“${plain(result.name)}”)`;
@@ -298,11 +319,13 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
           ? "No suites use the old multi-turn format."
           : results
               .map((result) =>
-                result.migrated
-                  ? `✓ Migrated ${label(result)}: its turns are now the task, and their checks are required tools.`
-                  : dryRun && pending.has(result.id)
-                    ? `Would migrate ${label(result)}`
-                    : `· ${label(result)} is already in the new format.`
+                result.message !== undefined
+                  ? `✗ ${label(result)}\n  ${plain(result.message)}`
+                  : result.migrated
+                    ? `✓ Migrated ${label(result)}: its turns are now the task, and their checks are required tools.`
+                    : dryRun && pending.has(result.id)
+                      ? `Would migrate ${label(result)}`
+                      : `· ${label(result)} is already in the new format.`
               )
               .join("\n")
       );
@@ -357,7 +380,7 @@ export async function runEvals(argv: readonly string[]): Promise<number> {
       const path = String(values.file);
       const { plans, errors } = planWrites(
         [{ path, file: file! }],
-        await api.suites()
+        requireSlugs(await api.suites())
       );
       if (errors.length > 0)
         throw new UsageError(`${plain(path)}: ${plain(errors[0]!.message)}`);
@@ -747,6 +770,21 @@ function parse(command: string, argv: readonly string[]) {
 }
 
 /** Typed eval routes for one server. */
+/**
+ * Fail when Cloud returns suites without slugs: an older Cloud can't match a
+ * file's `id`, so writing to it would create a duplicate on every push.
+ */
+function requireSlugs<T extends { slug?: string | null }>(
+  suites: T[]
+): Array<T & { slug: string }> {
+  if (suites.some((suite) => typeof suite.slug !== "string" || !suite.slug))
+    throw new CommandError(
+      "eval_suite_ids_unsupported",
+      "This Manufact Cloud doesn't support suite IDs (slugs) yet, so suite files can't be written to it. Selecting suites by UUID still works."
+    );
+  return suites as Array<T & { slug: string }>;
+}
+
 function evalApi(cloud: Cloud, serverId: string) {
   const path = { serverId };
   const suiteNotFound = {
@@ -772,21 +810,28 @@ function evalApi(cloud: Cloud, serverId: string) {
           params: { path },
         })
       ),
-    create: (body: CreateBody) =>
-      cloud.call(
-        cloud.client.POST("/api/v1/server-evals/{serverId}/suites", {
-          params: { path },
-          body,
-        })
-      ),
-    update: (suiteId: string, body: UpdateBody) =>
-      cloud.call(
-        cloud.client.PATCH("/api/v1/server-evals/{serverId}/suites/{suiteId}", {
-          params: { path: { ...path, suiteId } },
-          body,
-        }),
-        suiteNotFound
-      ),
+    create: async (body: CreateBody) =>
+      requireSlugs([
+        await cloud.call(
+          cloud.client.POST("/api/v1/server-evals/{serverId}/suites", {
+            params: { path },
+            body,
+          })
+        ),
+      ])[0]!,
+    update: async (suiteId: string, body: UpdateBody) =>
+      requireSlugs([
+        await cloud.call(
+          cloud.client.PATCH(
+            "/api/v1/server-evals/{serverId}/suites/{suiteId}",
+            {
+              params: { path: { ...path, suiteId } },
+              body,
+            }
+          ),
+          suiteNotFound
+        ),
+      ])[0]!,
     migrate: (suiteId: string) =>
       cloud.call(
         cloud.client.POST(

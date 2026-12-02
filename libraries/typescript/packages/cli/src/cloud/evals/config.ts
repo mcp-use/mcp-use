@@ -194,7 +194,7 @@ function renameMatcherKeys(
       const keys = Object.keys(matcher);
       if (
         !keys.includes("any") ||
-        !keys.every((key) => key === "any" || key in names)
+        !keys.every((key) => key === "any" || Object.hasOwn(names, key))
       )
         return [arg, matcher];
       return [
@@ -413,13 +413,46 @@ export function needsMigration(suite: {
 }
 
 /**
- * Why a suite's file can't be pushed back as written: it runs only on
- * experimental clients, which a file leaves out, so it has no `clients`.
+ * Why a suite's file can't be pushed back exactly as Cloud has it: it runs
+ * only on experimental clients (a file leaves them out, so it has no
+ * `clients`), it has no task, a coding agent or Inspector has no model, or
+ * its `claude-code` models disagree on tool search (a file has one setting).
  */
 export function exportWarning(suite: SuiteDefinition): string | undefined {
-  if (suite.clients.some((entry) => !isExperimentalClient(entry.client)))
-    return undefined;
-  return "This suite runs only on clients a suite file can't name (cursor, the native apps), so the file has no clients and push rejects it. Add a client to push it; push keeps the suite's experimental clients next to it.";
+  const reasons: string[] = [];
+  if (
+    suite.clients.length > 0 &&
+    suite.clients.every((entry) => isExperimentalClient(entry.client))
+  )
+    reasons.push(
+      "This suite runs only on clients a suite file can't name (cursor, the native apps), so the file has no clients and push rejects it. Add a client to push it; push keeps the suite's experimental clients next to it."
+    );
+  if (!suite.task?.trim())
+    reasons.push(
+      "This suite has no task, so the file's `task` is empty and push rejects it. Write the task before pushing."
+    );
+  for (const key of FILE_CLIENT_KEYS) {
+    if (WEB_FILE_CLIENTS.has(key)) continue;
+    const entries = suite.clients.filter(
+      (entry) => entry.client === FILE_CLIENTS[key]
+    );
+    if (entries.some((entry) => entry.model == null))
+      reasons.push(
+        `${key} has no model on Cloud, so the file has \`model: ${DEFAULT_MODEL}\`, which push rejects for ${key}. Pick a model before pushing.`
+      );
+    if (
+      key === "claude-code" &&
+      new Set(
+        entries
+          .map((entry) => entry.toolSearch)
+          .filter((value) => value !== undefined)
+      ).size > 1
+    )
+      reasons.push(
+        "claude-code's models have different tool-search settings on Cloud. A file has one, the first model's, and push sets it for every model."
+      );
+  }
+  return reasons.length > 0 ? reasons.join(" ") : undefined;
 }
 
 /**

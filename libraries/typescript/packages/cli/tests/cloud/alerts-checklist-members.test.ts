@@ -527,7 +527,7 @@ test("checklist get --markdown-file writes the GitHub app's publishing-check rep
   const expected = [
     "## Publishing checks",
     "1 required fix before submission",
-    "2 / 5 checks passed. 1 recommendations.",
+    "2 / 5 checks passed. 1 recommendation.",
     "Required errors block submission for the affected clients.",
     "Policy findings may lead to rejection or additional manual review; they are not a final store decision.",
     "### Required fixes",
