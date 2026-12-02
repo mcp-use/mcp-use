@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useInRouterContext, useLocation, useNavigate } from "react-router";
 import { Badge } from "@/client/components/ui/badge";
 import { Button, buttonToolbarClass } from "@/client/components/ui/button";
 import { NotFound } from "@/client/components/ui/not-found";
@@ -280,6 +280,48 @@ function writeStoredInbox(key: string, value: StoredInbox): void {
   }
 }
 
+/** Switches to Connection settings, keeping the URL in sync under a router. */
+function ConnectionSettingsButton() {
+  // Cloud embeds the Inspector without a react-router <Router>, where
+  // useNavigate() throws.
+  return useInRouterContext() ? (
+    <RoutedConnectionSettingsButton />
+  ) : (
+    <SettingsButton />
+  );
+}
+
+function RoutedConnectionSettingsButton() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <SettingsButton
+      onOpened={() => {
+        const params = new URLSearchParams(location.search);
+        params.set("tab", "connection-settings");
+        navigate(`/?${params.toString()}`, { replace: true });
+      }}
+    />
+  );
+}
+
+function SettingsButton({ onOpened }: { onOpened?: () => void }) {
+  const { setActiveTab } = useInspector();
+  return (
+    <Button
+      data-testid="events-auth-open-settings"
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        setActiveTab("connection-settings");
+        onOpened?.();
+      }}
+    >
+      Connection settings
+    </Button>
+  );
+}
+
 /**
  * The Events tab: the server's events on the left (like the Tools list), the
  * selected event's subscribe form top right, and this Inspector's
@@ -322,15 +364,6 @@ export function EventsTab({ server }: { server: McpServer }) {
       setErrorState(typeof e === "string" ? { message: e } : e),
     []
   );
-  const { setActiveTab } = useInspector();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const openConnectionSettings = () => {
-    setActiveTab("connection-settings");
-    const params = new URLSearchParams(location.search);
-    params.set("tab", "connection-settings");
-    navigate(`/?${params.toString()}`, { replace: true });
-  };
   const ready = server.state === "ready";
 
   useEffect(() => {
@@ -890,14 +923,7 @@ export function EventsTab({ server }: { server: McpServer }) {
                   Use Poll
                 </Button>
               )}
-              <Button
-                data-testid="events-auth-open-settings"
-                size="sm"
-                variant="outline"
-                onClick={openConnectionSettings}
-              >
-                Connection settings
-              </Button>
+              <ConnectionSettingsButton />
             </div>
           </div>
         ) : error ? (
