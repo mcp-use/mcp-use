@@ -1,5 +1,12 @@
 # mcp-use
 
+## 2.12.11-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0b0f4ed]
+  - @mcp-use/cli@5.5.0-canary.1
+
 ## 2.12.11-canary.0
 
 ### Patch Changes

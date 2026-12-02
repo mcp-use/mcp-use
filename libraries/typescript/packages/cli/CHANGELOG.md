@@ -1,5 +1,11 @@
 # @mcp-use/cli
 
+## 5.5.0-canary.1
+
+### Patch Changes
+
+- 0b0f4ed: `evals options` labels the web apps `chatgpt-web` and `claude-web`, the keys suite files use. `evals export` warns when `claude-code` models disagree on tool search (one sets it and another leaves it unset, or they set different values), since a file holds one setting for all of them and keeps the first one set.
+
 ## 5.5.0-canary.0
 
 ### Minor Changes
