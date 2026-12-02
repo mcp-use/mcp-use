@@ -1131,7 +1131,7 @@ export function EventsTab({ server }: { server: McpServer }) {
               rel="noreferrer"
               className="underline"
             >
-              Why
+              Learn more
             </a>
           </p>
         </div>
