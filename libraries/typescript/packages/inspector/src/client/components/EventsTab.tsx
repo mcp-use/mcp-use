@@ -584,7 +584,9 @@ export function EventsTab({ server }: { server: McpServer }) {
             size="sm"
             onClick={handleSubscribe}
             disabled={
-              busy || !ready || (mode === "webhook" && inbox === undefined)
+              // No inbox check: a webhook subscribe makes the inbox itself,
+              // so it also retries after a failed creation.
+              busy || !ready
             }
             className={buttonToolbarClass}
           >
@@ -684,7 +686,7 @@ export function EventsTab({ server }: { server: McpServer }) {
           )}
           <p className="text-xs text-gray-500 dark:text-gray-400 break-all">
             {mode === "webhook"
-              ? `Callback: ${inbox?.url ?? "creating inbox..."}`
+              ? `Callback: ${inbox?.url ?? (inboxError ? "inbox unavailable, Subscribe retries" : "creating inbox...")}`
               : "The Inspector calls events/poll at the interval the server suggests."}
           </p>
           {mode === "webhook" &&

@@ -176,6 +176,8 @@ class EventsSubscriptions {
    * session is dropped, and its in-flight slot is no longer held.
    */
   #epoch = 0;
+  /** Bumped when a restore is restarted, so an older one never adopts. */
+  #restoreGen = 0;
   #runners: { session: EventsRequester }[] = [];
   readonly #storageKey: string;
 
@@ -230,7 +232,10 @@ class EventsSubscriptions {
     this.#epoch++;
     this.#inFlight.clear();
     // A new session may be a reconnect after the Inspector restarted.
-    if (session) this.#restoring = undefined;
+    if (session) {
+      this.#restoring = undefined;
+      this.#restoreGen++;
+    }
   }
 
   setSelected(name: string | null): void {
@@ -255,6 +260,7 @@ class EventsSubscriptions {
   // stored one is gone, it is forgotten here, and `ensureInbox` makes a new
   // one when the Events tab needs it.
   #restoreInbox(): Promise<void> {
+    const gen = this.#restoreGen;
     this.#restoring ??= (async () => {
       if (this.state.inbox) {
         await this.#checkInbox(this.state.inbox.id);
@@ -268,9 +274,12 @@ class EventsSubscriptions {
         return;
       }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      // A newer restore, or an inbox made meanwhile, wins over this answer.
+      if (gen !== this.#restoreGen || this.state.inbox) return;
       this.#adopt(stored);
     })().catch((e: Error) => {
       // Retry on the next resume.
+      if (gen !== this.#restoreGen) return;
       this.#restoring = undefined;
       this.#set({ inboxError: `inbox: ${e.message}` });
     });
