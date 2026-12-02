@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { pollEvents, type EventEnvelope } from "../events.js";
 import type { UseMcpResult } from "./types.js";
 
-/** Options for {@link useMcpEvent}. */
+/**
+ * Options for {@link useMcpEvent}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface UseMcpEventOptions {
   /** Subscription arguments (filters). */
   arguments?: Record<string, unknown>;
@@ -19,7 +25,13 @@ export interface UseMcpEventOptions {
   minIntervalMs?: number;
 }
 
-/** Result of {@link useMcpEvent}. */
+/**
+ * Result of {@link useMcpEvent}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface UseMcpEventResult<T> {
   /** Events received since the hook started, oldest first. */
   events: EventEnvelope<T>[];
@@ -37,6 +49,9 @@ export interface UseMcpEventResult<T> {
  * arrive. Changing `name` or `arguments` clears `events` and `truncated` and
  * starts a new stream from now.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @example
  * ```tsx
  * const mcp = useMcp({ url: "http://localhost:3000/mcp" });

@@ -2,8 +2,15 @@
 title: "MCP Events"
 description: "Publish events that ChatGPT and other clients receive by webhook or by polling."
 icon: "zap"
-tag: "New"
+tag: "Experimental"
 ---
+
+<Warning>
+  MCP Events are experimental. The server API (`server.event()`, its hooks and
+  `mcp-use/events`), the client helpers (`@mcp-use/client/events`,
+  `useMcpEvent`) and stored data may change in a minor release. Pin an exact
+  version if you depend on them.
+</Warning>
 
 MCP Events let a client subscribe to updates from your server, such as a new
 message in a channel, and receive each one as a signed webhook or by polling.

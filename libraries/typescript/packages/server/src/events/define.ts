@@ -8,12 +8,22 @@ import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
 import type { EventsStore } from "./store.js";
 
-/** How a subscription receives its events. */
+/**
+ * How a subscription receives its events.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export type EventDeliveryMode = "webhook" | "poll";
 
 /**
  * Who is subscribing, passed to `onSubscribe` and `match`. Mirrors the
  * official TypeScript SDK's `EventContext`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  */
 export interface EventContext {
   /** The event name. */
@@ -34,7 +44,13 @@ export interface EventContext {
   readonly mode: EventDeliveryMode;
 }
 
-/** One emitted event, as `match` sees it. */
+/**
+ * One emitted event, as `match` sees it.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventOccurrence<D = unknown> {
   /** The event's `eventId`. */
   eventId: string;
@@ -44,12 +60,22 @@ export interface EventOccurrence<D = unknown> {
   data: D;
 }
 
-/** Codes an {@link EventsError} can carry. */
+/**
+ * Codes an {@link EventsError} can carry.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export type EventsErrorCode = "forbidden" | "invalidParams";
 
 /**
  * Throw from `onSubscribe` to refuse a subscription or a poll. `forbidden`
  * answers `-32024` (`Forbidden`), `invalidParams` answers `-32602`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  */
 export class EventsError extends Error {
   /**
@@ -67,7 +93,13 @@ export class EventsError extends Error {
   }
 }
 
-/** An event a server publishes, listed by `events/list`. */
+/**
+ * An event a server publishes, listed by `events/list`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventDefinition<
   I extends StandardSchemaWithJSON | undefined = undefined,
   P extends StandardSchemaWithJSON | undefined = undefined,
@@ -110,12 +142,22 @@ export interface EventDefinition<
 /**
  * Output type of an event's `inputSchema` or `payloadSchema`, or `Fallback`
  * when the definition has no schema.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  */
 export type InferEventSchema<S, Fallback> = S extends StandardSchemaWithJSON
   ? StandardSchemaWithJSON.InferOutput<S>
   : Fallback;
 
-/** Options for {@link EventHandle.emit}. */
+/**
+ * Options for {@link EventHandle.emit}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EmitOptions {
   /** Unique, stable id (`eventId`). Generated when omitted. */
   eventId?: string;
@@ -123,7 +165,13 @@ export interface EmitOptions {
   timestamp?: Date;
 }
 
-/** Result of {@link EventHandle.emit}. */
+/**
+ * Result of {@link EventHandle.emit}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EmitResult {
   /** Id of the emitted event: `options.eventId`, or the generated one. */
   eventId: string;
@@ -131,7 +179,13 @@ export interface EmitResult {
   deliveries: number;
 }
 
-/** Returned by `server.event()`. */
+/**
+ * Returned by `server.event()`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventHandle<P = unknown> {
   /** Event name, as declared in the definition passed to `server.event()`. */
   readonly name: string;
@@ -144,7 +198,13 @@ export interface EventHandle<P = unknown> {
   emit(data: P, options?: EmitOptions): Promise<EmitResult>;
 }
 
-/** `ServerConfig.events`. */
+/**
+ * `ServerConfig.events`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventsOptions {
   /**
    * Subscription storage. Defaults to Redis over Upstash REST when

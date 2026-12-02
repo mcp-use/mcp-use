@@ -235,6 +235,10 @@ interface BaseServerConfig {
    * MCP Events (both the official and ChatGPT dialects): subscription storage
    * and delivery options.
    * Register events with `server.event()`.
+   *
+   * Experimental: MCP Events may change in a minor release.
+   *
+   * @experimental
    */
   events?: EventsOptions;
 }

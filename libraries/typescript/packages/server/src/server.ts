@@ -991,9 +991,13 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   }
 
   /**
-   * Register an MCP Event (ChatGPT dialect, webhook delivery). Clients
-   * discover it with `events/list` and subscribe with a callback URL.
+   * Register an MCP Event, served in the ChatGPT and official dialects.
+   * Clients discover it with `events/list`, then subscribe with a callback
+   * URL or poll with `events/poll`.
    *
+   * Experimental: MCP Events may change in a minor release.
+   *
+   * @experimental
    * @returns A handle whose `emit(data, { eventId })` delivers the event to
    * every matching subscription.
    */
