@@ -1,5 +1,18 @@
 # mcp-use
 
+## 2.12.11
+
+### Patch Changes
+
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+  - @mcp-use/cli@5.5.0
+  - @mcp-use/inspector@20.3.35
+
 ## 2.12.11-canary.1
 
 ### Patch Changes
