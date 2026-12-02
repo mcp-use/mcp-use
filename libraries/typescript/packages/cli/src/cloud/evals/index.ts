@@ -1186,8 +1186,11 @@ async function waitForRuns(
     const runs: Run[] = [];
     for (const runId of runIds) runs.push(await api.run(runId));
     onPoll(runs);
-    if (runs.every(finished) || Date.now() >= deadline) return runs;
-    await delay(interval);
+    const remaining = deadline - Date.now();
+    if (runs.every(finished) || remaining <= 0) return runs;
+    // Don't sleep past the deadline, and don't poll once it has passed.
+    await delay(Math.min(interval, remaining));
+    if (Date.now() >= deadline) return runs;
   }
 }
 

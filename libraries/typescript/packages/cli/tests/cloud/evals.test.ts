@@ -1693,6 +1693,74 @@ describe("evals run", () => {
     const markdown = await readFile(join(cli.cwd, "evals.md"), "utf8");
     expect(markdown).toContain("Production · 1 suite · ⏳ 1 still running");
     expect(markdown).toContain("**Timed out waiting for 1 run.**");
+    // Polls before the deadline still happen.
+    expect(
+      cloud.requestsTo("GET", "/api/v1/server-evals/srv_1/runs/run_1").length
+    ).toBeGreaterThan(1);
+  });
+
+  test("--timeout shorter than the poll interval doesn't poll after the deadline", async ({
+    cloud,
+    cli,
+  }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [suite({ id: "suite_1", name: "Rome weather" })],
+    });
+    cloud.on("POST", `${SUITES}/suite_1/runs`, {
+      body: {
+        id: "run_1",
+        suiteId: "suite_1",
+        status: "running",
+        pass: null,
+        score: null,
+        profileId: null,
+      },
+    });
+    // Running at the first poll; any later poll sees it passed.
+    let polls = 0;
+    cloud.on("GET", "/api/v1/server-evals/srv_1/runs/run_1", () => ({
+      body:
+        ++polls === 1
+          ? run({
+              id: "run_1",
+              suiteId: "suite_1",
+              status: "running",
+              pass: null,
+              score: null,
+            })
+          : run({ id: "run_1", suiteId: "suite_1" }),
+    }));
+
+    const result = await cli.run(
+      [
+        "evals",
+        "run",
+        "suite_1",
+        "--wait",
+        "--timeout",
+        "1",
+        "--json-file",
+        "evals.json",
+        "--markdown-file",
+        "evals.md",
+        ...SCOPE,
+      ],
+      { env: { ...SIGNED_IN, MCP_USE_POLL_INTERVAL_MS: "3000" } }
+    );
+
+    expect(result.exitCode).toBe(1);
+    expect(result.json).toMatchObject({
+      error: { code: "eval_wait_timeout" },
+    });
+    expect(
+      cloud.requestsTo("GET", "/api/v1/server-evals/srv_1/runs/run_1")
+    ).toHaveLength(1);
+    expect(
+      JSON.parse(await readFile(join(cli.cwd, "evals.json"), "utf8"))
+    ).toMatchObject({ runs: [{ id: "run_1", status: "running" }] });
+    const markdown = await readFile(join(cli.cwd, "evals.md"), "utf8");
+    expect(markdown).toContain("**Timed out waiting for 1 run.**");
   });
 
   // Windows has no POSIX signals: killing a child with one ends it at once,
