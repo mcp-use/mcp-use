@@ -141,9 +141,9 @@ function subscribeStore(listener: () => void): () => void {
  * One server's events subscriptions: the webhook inbox, the poll loop and
  * the deliveries. Lives for the page, like the connection's tools list, so
  * the Events tab can unmount and remount without losing anything. Loops run
- * while the server is connected and selected (`resume`), and stop on
- * disconnect or when another server is selected (`pause`); poll cursors are
- * kept, so polling picks up where it left off.
+ * while some runner holds the connected server (`resume`), and stop on
+ * disconnect or once no runner holds it; poll cursors are kept, so polling
+ * picks up where it left off.
  */
 class EventsSubscriptions {
   state: EventsSubscriptionsState = EMPTY;
@@ -153,6 +153,7 @@ class EventsSubscriptions {
   #pollTimer: ReturnType<typeof setInterval> | undefined;
   #inboxTimer: ReturnType<typeof setInterval> | undefined;
   readonly #inFlight = new Set<string>();
+  #runners: { session: EventsRequester }[] = [];
   readonly #storageKey: string;
 
   constructor(serverId: string) {
@@ -170,21 +171,32 @@ class EventsSubscriptions {
     this.#syncInboxLoop();
   }
 
-  /** Start the loops with this session. Safe to call repeatedly. */
-  resume(session: EventsRequester): void {
+  /**
+   * Start the loops with this session, and return the release. Several
+   * runners (the layout and the tab) can hold the same server: the loops run
+   * once, with the newest session, until every runner has released.
+   */
+  resume(session: EventsRequester): () => void {
+    const runner = { session };
+    this.#runners.push(runner);
     this.#session = session;
     void this.#restoreInbox();
     // One poll timer per server: a second resume never starts another loop.
     this.#pollTimer ??= setInterval(() => this.#pollAll(), POLL_EVERY_MS);
     this.#syncInboxLoop();
-  }
-
-  /** Stop the loops; subscriptions and cursors are kept for `resume`. */
-  pause(): void {
-    this.#session = undefined;
-    if (this.#pollTimer) clearInterval(this.#pollTimer);
-    this.#pollTimer = undefined;
-    this.#syncInboxLoop();
+    return () => {
+      this.#runners = this.#runners.filter((r) => r !== runner);
+      const latest = this.#runners[this.#runners.length - 1];
+      if (latest) {
+        this.#session = latest.session;
+        return;
+      }
+      // Nobody runs this server: stop; subscriptions and cursors are kept.
+      this.#session = undefined;
+      if (this.#pollTimer) clearInterval(this.#pollTimer);
+      this.#pollTimer = undefined;
+      this.#syncInboxLoop();
+    };
   }
 
   setSelected(name: string | null): void {
@@ -420,8 +432,11 @@ function controllerFor(id: string): EventsSubscriptions {
 }
 
 /**
- * Runs a server's events loops while it is connected. The layout calls this
- * for the selected server, so polling continues on every tab.
+ * Runs a server's events loops while it is connected and this hook is
+ * mounted. The Inspector's layout calls it for the selected server, so
+ * polling continues on every tab; the Events tab calls it too, so an embedder
+ * that only renders the tab still gets the loops. Several callers share one
+ * loop per server.
  */
 export function useEventsSubscriptionsRunner(
   server: McpServer | undefined
@@ -431,9 +446,7 @@ export function useEventsSubscriptionsRunner(
   const session = ready ? eventsSessionOf(server) : undefined;
   useEffect(() => {
     if (!id || !session) return;
-    const c = controllerFor(id);
-    c.resume(session);
-    return () => c.pause();
+    return controllerFor(id).resume(session);
   }, [id, session]);
 }
 

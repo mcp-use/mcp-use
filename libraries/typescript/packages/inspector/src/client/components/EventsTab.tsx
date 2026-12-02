@@ -26,6 +26,7 @@ import { cn } from "@/client/lib/utils";
 import { useEventsCatalog } from "@/client/utils/eventsCatalog";
 import {
   useEventsSubscriptions,
+  useEventsSubscriptionsRunner,
   type Delivery,
   type DeliveryMode,
   type OwnSubscription,
@@ -245,6 +246,8 @@ export function EventsTab({ server }: { server: McpServer }) {
     state: { inbox, inboxError, subs, inboxDeliveries, expanded, selectedName },
     controller,
   } = useEventsSubscriptions(server);
+  // Also run the loops here, for embedders without the Inspector layout.
+  useEventsSubscriptionsRunner(server);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
