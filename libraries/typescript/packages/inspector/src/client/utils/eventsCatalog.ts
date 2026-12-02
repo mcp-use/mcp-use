@@ -65,6 +65,9 @@ function refresh(server: McpServer): Promise<void> {
   generation.set(id, gen);
   const running = pending.get(id);
   if (running) return running;
+  // Without a session there is nothing to ask. Checked before the run starts:
+  // a run that ended synchronously would otherwise stay in `pending` forever.
+  if (!eventsSessionOf(server)) return Promise.resolve();
   const run = (async () => {
     set(id, { isRefreshing: true });
     try {

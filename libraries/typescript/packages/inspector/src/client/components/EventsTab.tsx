@@ -287,6 +287,14 @@ export function EventsTab({ server }: { server: McpServer }) {
   const supportsWebhook = selected
     ? selected.delivery.length === 0 || selected.delivery.includes("webhook")
     : true;
+  const wantsInbox =
+    ready && selected !== null && mode === "webhook" && supportsWebhook;
+
+  // Take a webhook inbox only once webhook delivery is on screen, not on
+  // connect, so connecting never uses up one of the Inspector's inboxes.
+  useEffect(() => {
+    if (wantsInbox && !inbox) controller.ensureInbox().catch(() => undefined);
+  }, [wantsInbox, inbox, controller]);
 
   // Tool-shaped view of the event so ToolInputForm renders its arguments.
   const asTool = useMemo(
@@ -677,7 +685,7 @@ export function EventsTab({ server }: { server: McpServer }) {
           <p className="text-xs text-gray-500 dark:text-gray-400 break-all">
             {mode === "webhook"
               ? `Callback: ${inbox?.url ?? "creating inbox..."}`
-              : "The Inspector calls events/poll every 3 seconds."}
+              : "The Inspector calls events/poll at the interval the server suggests."}
           </p>
           {mode === "webhook" &&
             inbox &&
