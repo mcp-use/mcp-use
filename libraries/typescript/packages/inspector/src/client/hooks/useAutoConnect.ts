@@ -478,10 +478,14 @@ export function useAutoConnect({
           console.warn(
             "[useAutoConnect] Existing connection differs from auto-connect config; replacing it"
           );
-          setAutoConnectConfig(config);
+          // Keep the user's alias when the auto-connect config names none.
+          const replacement = config.name
+            ? config
+            : { ...config, name: getConfiguredServerAlias(existing) };
+          setAutoConnectConfig(replacement);
           setIsAutoConnecting(true);
           void Promise.resolve(removeConnection(existing.id))
-            .then(() => attemptConnection(config))
+            .then(() => attemptConnection(replacement))
             .catch((error: unknown) => {
               console.error(
                 "[useAutoConnect] Failed to replace stale connection:",

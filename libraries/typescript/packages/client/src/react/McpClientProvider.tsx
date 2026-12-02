@@ -133,7 +133,9 @@ function isSameMcpServer(left: McpServer, right: McpServer): boolean {
  */
 function markServerRemounting(servers: McpServer[], id: string): McpServer[] {
   return servers.map((server) =>
-    server.id === id ? { ...server, state: "discovering" } : server
+    server.id === id
+      ? { ...server, state: "discovering", error: undefined }
+      : server
   );
 }
 
@@ -1053,6 +1055,9 @@ export function McpClientProvider({
       await captured?.disconnect();
 
       setServers((prev) => markServerRemounting(prev, id));
+      if (captured && captured.state !== "discovering") {
+        onServerStateChange?.(id, "discovering");
+      }
       setServerConfigs((prev) =>
         prev.map((server) =>
           server.id === id ? { id, options: updatedOptions } : server
@@ -1063,7 +1068,7 @@ export function McpClientProvider({
         [id]: (prev[id] ?? 0) + 1,
       }));
     },
-    [serverConfigs]
+    [serverConfigs, onServerStateChange]
   );
 
   const reconnectServer = useCallback(
@@ -1080,12 +1085,15 @@ export function McpClientProvider({
       await captured?.disconnect();
 
       setServers((prev) => markServerRemounting(prev, id));
+      if (captured && captured.state !== "discovering") {
+        onServerStateChange?.(id, "discovering");
+      }
       setServerRevisions((prev) => ({
         ...prev,
         [id]: (prev[id] ?? 0) + 1,
       }));
     },
-    [serverConfigs]
+    [serverConfigs, onServerStateChange]
   );
 
   const updateServerMetadata = useCallback(
