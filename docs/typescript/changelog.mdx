@@ -6,6 +6,19 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.12.11" description="December 2026">
+  ## Eval suite files: task, judge, IDs and migration
+  Patch release bundling @mcp-use/cli v5.5.0, which moves eval suite files to the new suite format with per-server IDs, adds `mcp-use evals migrate`, and matches the publishing-check Markdown report to the Manufact GitHub app.
+
+- **Breaking** (@mcp-use/cli): eval suite files use `task`, `judge`, `required-tools`, `disallowed-tools` and a keyed `clients` map (`manufact-inspector`, `claude-code`, `codex`, `pi`, `chatgpt-web`, `claude-web`) instead of `flow` and `rubric`. `clients` is required, `disallowed-tools` hides tools from Manufact Inspector and the agent harnesses, and every key is kebab-case (`#3162`)
+- **Breaking** (@mcp-use/cli): suite files need a top-level `id`, the suite's slug or UUID. `evals push` matches files to suites by `id`, checks every file before writing any, and prints `Created` or `Updated` per file; `--dry-run` shows what it would do. Commands that select a suite (`get`, `export`, `update`, `rm`, `run`, `runs --suite`) take a UUID or slug only, not a name or file (`#3162`)
+- **New** (@mcp-use/cli): `mcp-use evals migrate [--dry-run] [suite-id…]` moves suites in the old multi-turn format to the new one, folding their turns into the task and their per-turn checks into `required-tools`. `evals export` and `get` refuse old-format suites with `eval_suite_needs_migration`, and `evals run` runs them with a warning and lists them under `needsMigration` (`#3162`)
+- **Breaking** (@mcp-use/cli): `checklist run` and `get` `--markdown-file` write the same report as the Manufact GitHub app's publishing check, and the JSON result adds `fixPrompt` (`#3162`)
+- **Documentation**: document the new suite file format and `evals migrate` in the [CLI reference](/typescript/api-reference/cli-reference#evals-commands) and the Manufact Cloud agent skill
+- **Update**: Updated @mcp-use/cli to v5.5.0
+- **Update**: Updated @mcp-use/inspector to v20.3.35; see the [Inspector changelog](/inspector/changelog)
+</Update>
+
 <Update label="v2.12.10" description="November 2026">
   ## Stable view URIs and CLI eval resilience
   Patch release bundling @mcp-use/cli v5.4.1, which keeps `evals run` going when a suite fails to start, and @mcp-use/inspector v20.3.34.
