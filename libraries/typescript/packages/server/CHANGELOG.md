@@ -1,5 +1,17 @@
 # mcp-use
 
+## 2.12.11-canary.0
+
+### Patch Changes
+
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies
+  - @mcp-use/cli@5.5.0-canary.0
+  - @mcp-use/inspector@20.3.35-canary.0
+
 ## 2.12.10
 
 ### Patch Changes

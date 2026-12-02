@@ -1,5 +1,31 @@
 # @mcp-use/cli
 
+## 5.5.0-canary.0
+
+### Minor Changes
+
+- f26e933: **Breaking:** eval suite files have a new format. `task` (what the model is asked) replaces `flow`, `judge` replaces `rubric`, and `required-tools` lists tools the model must call at least once, anywhere in the run. `clients` has one key per client (`manufact-inspector`, `claude-code`, `codex`, `pi`, `chatgpt-web`, `claude-web`), each with `model` or `models` (`model: default` runs a web app's default model) and `tool-search` for `claude-code`. `disallowed-tools` lists tools hidden from the model; Manufact Inspector and the agent harnesses hide them, and the web and native apps can't. Every key the format defines is kebab-case. A file's `id` may also be the suite's UUID.
+
+  The CLI owns the format and writes suites through Cloud's JSON API (`task`, `judge`, `requiredTools`, `disallowedTools`, `clients`). `evals push` checks every file before writing any, so an invalid file, an unknown UUID or two files naming the same suite lists each file's error and writes nothing; it then creates or updates one suite per file, and a suite Cloud rejects is reported while the others are written. `clients` is required: a file without it fails the checks, so a push never relies on Cloud's default model. A push keeps the experimental clients (Cursor, the native apps) that files can't name. `evals push --dry-run` runs the checks and prints what would be created or updated. `evals export` and `evals get` render the file locally; a suite that runs only on experimental clients exports without `clients`, with a comment and a warning saying to add one before pushing. `evals list --json` and `get --json` return `task`, `judge`, `requiredTools`, `disallowedTools` and `clients`. A suite in the old multi-turn format is not exported: `evals export` and `evals get` fail with `eval_suite_needs_migration` and tell you to run `mcp-use evals migrate <suite-id>`. `evals migrate` moves old-format suites to the new format (their turns become the task, their per-turn checks become required tools): without suite IDs it migrates every suite still in the old format, and `--dry-run` lists them without changing anything.
+
+- f26e933: **Breaking:** eval suite files need a top-level `id`: the suite's slug, its ID within the server (lowercase letters and digits in groups joined by single hyphens, at most 64 characters), or the UUID of an existing suite. It is never derived from `name`, so a file without one fails, and the error shows how to add one. `evals push` now matches files to suites by `id` instead of by name: it updates the suite with that slug, or creates one with it, and prints `Created` or `Updated` per file, so renaming a suite in its file keeps the same suite. Two files with the same `id` fail the push before anything is sent. `evals create` refuses an `id` a suite already has (`eval_suite_exists`), and `evals update --file` updates only the suite the file's `id` names, keeping its slug; Cloud refuses a slug another suite holds.
+
+  A suite ID is now the suite's UUID or its slug wherever a suite is selected: `evals get`, `export`, `update`, `rm`, `run` and `runs --suite`. A UUID match wins over a slug. Names and file paths are still rejected with `eval_suite_not_found`.
+
+  `evals export` writes `id: <slug>` first, and `--out` with a directory writes `<slug>.yaml` inside it. `evals list` and `get --json` add `slug` next to `id` (the UUID); `create`, `update` and `rm` print and return both.
+
+  Suite IDs need a Manufact Cloud that returns suite slugs. Against an older one, selecting suites by UUID still works, and `push` (and a `create` or `update` whose response has no slug) fails with `eval_suite_ids_unsupported` rather than creating duplicates.
+
+- f26e933: **Breaking:** every argument that selects an existing eval suite now takes a suite ID only, because suite names aren't unique: `evals get`, `export`, `update`, `rm`, `run` and `runs --suite`. Suite names, suite files and directories are no longer accepted there; an argument that isn't a suite ID fails with `eval_suite_not_found` and points to `mcp-use evals list`. `evals run --all` is unchanged, and suite files still supply suite content through `evals push` (which matches files to suites by their `id`), `create --file` and `update <suite-id> --file`.
+
+  **Breaking:** `checklist run` and `checklist get` `--markdown-file` now write the same report as the Manufact GitHub app's publishing check: it starts with `## Publishing checks`, then an outcome title (for example `Ready to submit` or `2 required fixes before submission`), a summary, and Required fixes, Policy concerns and Recommendations tables (up to 10 rows each; live tests excluded), and ends with a dashboard link. The collapsible "Prompt for AI agents" block now uses the fix prompt Manufact Cloud returns with the run, and is left out when Cloud returns none. Like the app's output, the report stays under 50,000 bytes: findings that don't fit are cut with "More findings in the checklist.", and a fix prompt that doesn't fit is shortened with a note.
+
+  `checklist run`, `get` and `cancel` add `fixPrompt` (`string | null`) to their `--json` and `--json-file` result: Cloud's copyable prompt for fixing the run's failed checks, or `null` when Cloud returns none.
+
+### Patch Changes
+
+- f26e933: `evals run` still runs a suite in the old multi-turn format, but prints a `!` line telling you to run `mcp-use evals migrate <suite-id> --server <server>` (and `mcp-use evals migrate --server <server>` when several suites are old) with a link to the migration docs, and lists those suites under `needsMigration` in `--json` and `--json-file`, each with its `command` and dashboard `editUrl`.
+
 ## 5.4.1
 
 ### Patch Changes
