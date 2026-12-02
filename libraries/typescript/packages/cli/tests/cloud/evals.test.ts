@@ -2849,7 +2849,7 @@ describe("evals options", () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      "  claude  Unavailable: Enabled on request.\n    claude-sonnet-5.5  Sonnet 5.5"
+      "  claude-web  Unavailable: Enabled on request.\n    claude-sonnet-5.5  Sonnet 5.5"
     );
     expect(result.stdout).toContain("    vendor/model-9  provider: openrouter");
     expect(result.stdout).not.toContain("vendor/model-10");
@@ -2888,7 +2888,7 @@ describe("evals options", () => {
     expect(query.stdout).toBe(
       [
         "Web apps (clients.chatgpt-web, clients.claude-web)",
-        "  claude  Unavailable: Enabled on request.",
+        "  claude-web  Unavailable: Enabled on request.",
         "    claude-haiku-5.5  Haiku 5.5",
         "",
         "Harnesses (clients.<harness>; cursor can't be set in files yet)",

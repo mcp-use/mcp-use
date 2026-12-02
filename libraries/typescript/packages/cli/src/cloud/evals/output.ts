@@ -219,7 +219,7 @@ export function formatRuntimeOptions(
     const listed = options.webModels[id as "chatgpt" | "claude"];
     if (filtered && listed.length === 0) return [];
     return [
-      `  ${id}  ${capture ? state(capture) : "Unavailable"}`,
+      `  ${id}-web  ${capture ? state(capture) : "Unavailable"}`,
       ...models(
         listed.map((model) => `    ${plain(model.id)}  ${plain(model.name)}`)
       ),
