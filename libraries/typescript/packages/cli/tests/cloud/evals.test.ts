@@ -946,6 +946,50 @@ test("evals export flags a suite with only experimental clients, whose file push
   expect(cloud.requests.map((r) => r.method)).not.toContain("PATCH");
 });
 
+test.for([
+  [
+    "has no task",
+    { task: null, clients: [{ client: "inspector", model: "openai/gpt-5" }] },
+    "This suite has no task",
+  ],
+  [
+    "has a coding agent without a model",
+    { clients: [{ client: "claude-code", model: null }] },
+    "claude-code has no model on Cloud",
+  ],
+  [
+    "has claude-code models with different tool-search settings",
+    {
+      clients: [
+        { client: "claude-code", model: "sonnet", toolSearch: true },
+        { client: "claude-code", model: "opus", toolSearch: false },
+      ],
+    },
+    "claude-code's models have different tool-search settings",
+  ],
+] as const)(
+  "evals export warns when a suite %s, since its file can't be pushed back as is",
+  async ([, fields, warning], { cloud, cli }) => {
+    server(cloud);
+    cloud.on("GET", SUITES, {
+      body: [suite({ id: ROME_UUID, slug: "rome", name: "Rome", ...fields })],
+    });
+
+    const exported = await cli.run(
+      ["evals", "export", "rome", "--out", "rome.yaml", ...SCOPE],
+      { env: SIGNED_IN }
+    );
+
+    expect(exported.exitCode).toBe(0);
+    expect(exported.json).toMatchObject({
+      warning: expect.stringContaining(warning),
+    });
+    expect(await readFile(join(cli.cwd, "rome.yaml"), "utf8")).toMatch(
+      new RegExp(`^# ${warning}`)
+    );
+  }
+);
+
 test.for([["export"], ["get"]] as const)(
   "evals %s refuses an old multi-turn suite until it is migrated",
   async ([command], { cloud, cli }) => {

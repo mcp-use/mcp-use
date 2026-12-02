@@ -75,7 +75,7 @@ enabled: true
   Keys:
   `manufact-inspector` (OpenRouter IDs; `mcp-use evals models --json` lists
   them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;
-  `mcp-use evals options --harness claude-code --json` lists their models),
+  `mcp-use evals options --harness <client> --json` lists their models),
   `chatgpt-web` and `claude-web` (`model: default` runs the app's default
   model; `evals options` lists chosen-model IDs). Each takes `model` or
   `models`, and each model runs as its own execution. `tool-search` is for
