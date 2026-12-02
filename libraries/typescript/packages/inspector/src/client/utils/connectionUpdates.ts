@@ -114,6 +114,8 @@ interface ConnectionLike {
 export interface EditableConnectionConfig {
   url: string;
   name?: string;
+  /** Alias as persisted by the client provider; `name` wins when both are set. */
+  displayName?: string;
   transportType: "http" | "sse";
   connectionMode?: ConnectionMode;
   connectionType?: "Direct" | "Via Proxy";
@@ -141,6 +143,7 @@ const INSPECTOR_CONNECTION_EXTRA_KEYS = [
 
 const INSPECTOR_CONNECTION_STORAGE_KEY = "mcp-inspector-connections";
 const INSPECTOR_CONNECTION_STORAGE_VERSION = "3";
+const LEGACY_AUTO_CONNECT_ALIAS = "Auto-connected Server";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -366,7 +369,9 @@ export function toMcpServerConfig(
 
   const serverConfig: McpServerConfig = {
     url: config.url,
-    displayName: config.name?.trim() || config.url,
+    // Configs read back from storage carry the alias as `displayName` only.
+    displayName:
+      config.name?.trim() || config.displayName?.trim() || config.url,
     connectionMode,
     protocolNegotiation: config.protocolNegotiation ?? "auto",
     // These explicit resets matter when McpClientProvider shallow-merges an
@@ -593,7 +598,15 @@ export class InspectorConnectionStorageProvider extends LocalStorageProvider {
         continue;
       }
 
-      migrated[id] = { ...normalized, url };
+      migrated[id] = {
+        ...normalized,
+        url,
+        // Auto-connect used to save this placeholder as the alias, hiding the
+        // server's own name and making every auto-connected server look alike.
+        ...(normalized.displayName === LEGACY_AUTO_CONNECT_ALIAS
+          ? { displayName: url }
+          : {}),
+      };
       if (JSON.stringify(value) !== JSON.stringify(migrated[id])) {
         recoveredEntries++;
       }
