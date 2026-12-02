@@ -16,6 +16,7 @@ import { ResourcesTab } from "@/client/components/ResourcesTab";
 import { SkillsTab } from "@/client/components/SkillsTab";
 import { EventsTab } from "@/client/components/EventsTab";
 import { supportsEvents } from "@/client/utils/eventsProtocol";
+import { useEventsCatalog } from "@/client/utils/eventsCatalog";
 import { SamplingTab } from "@/client/components/SamplingTab";
 import { ServerMetadataTab } from "@/client/components/ServerMetadataTab";
 import { ToolsTab } from "@/client/components/ToolsTab";
@@ -91,6 +92,10 @@ export function LayoutContent({
     const tab = normalizeTab(activeTab);
     setMountedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
   }, [activeTab]);
+
+  // Load the events catalog on connect, as the connection does for tools, so
+  // the Events tab opens with it.
+  useEventsCatalog(selectedServer);
 
   const {
     accessToken,

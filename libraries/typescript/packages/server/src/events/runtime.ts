@@ -52,6 +52,17 @@ const CATALOG_CHECK_MS = 30_000;
 const KEEPALIVE_MS = 15_000;
 const DAY = 86_400_000;
 const MIN_TTL = 60_000;
+/** `_meta` key of the mcp-use extension in the `events/list` result. */
+const MCP_USE_EVENTS_META_KEY = "com.mcp-use/events";
+/** Docs section explaining why webhooks need an authenticated client. */
+const UNAUTHENTICATED_WEBHOOK_DOCS =
+  "https://mcp-use.com/docs/typescript/server/events#webhooks-need-an-authenticated-client";
+const UNAUTHENTICATED_WEBHOOK_MESSAGE =
+  "Webhook subscriptions need an authenticated client, and this request has " +
+  "no access token. A webhook keeps sending events to a URL after the " +
+  "request ends, so the server must know who owns it. Add OAuth to the " +
+  "server, use poll delivery, or set MCP_USE_EVENTS_INSECURE=1 for local " +
+  `testing only. See ${UNAUTHENTICATED_WEBHOOK_DOCS}`;
 const MAX_TTL = 30 * DAY;
 const ROTATION_WINDOW = DAY;
 const VERIFIED_TTL = 3_600_000;
@@ -520,7 +531,11 @@ export class EventsRuntime {
         payloadSchema: await toJsonSchema(d.payloadSchema, "output"),
       }))
     );
-    return { events };
+    // mcp-use extension: tells clients such as the Inspector that anonymous
+    // webhook subscriptions are allowed, so they can warn about it.
+    return this.#insecure
+      ? { events, _meta: { [MCP_USE_EVENTS_META_KEY]: { insecure: true } } }
+      : { events };
   }
 
   #def(p: Record<string, unknown>, dialect: Dialect) {
@@ -629,11 +644,10 @@ export class EventsRuntime {
     dialect: Dialect
   ) {
     if (dialect === "sep" && principal === "anonymous" && !this.#insecure)
-      throw new RpcError(
-        FORBIDDEN,
-        "Webhook delivery requires an authenticated principal",
-        { reason: "unauthenticated" }
-      );
+      throw new RpcError(FORBIDDEN, UNAUTHENTICATED_WEBHOOK_MESSAGE, {
+        reason: "unauthenticated",
+        docs: UNAUTHENTICATED_WEBHOOK_DOCS,
+      });
     const { def, delivery, url, args, id } = await this.#identify(
       p,
       principal,

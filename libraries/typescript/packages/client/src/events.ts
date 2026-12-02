@@ -183,12 +183,60 @@ export function generateWebhookSecret(): string {
 export async function listEvents(
   session: EventsRequester
 ): Promise<EventInfo[]> {
+  return (await getEventsCatalog(session)).events;
+}
+
+/**
+ * `_meta` key under which an mcp-use server describes its events runtime in
+ * the `events/list` result.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
+export const MCP_USE_EVENTS_META_KEY = "com.mcp-use/events";
+
+/**
+ * Result of {@link getEventsCatalog}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
+export interface EventsCatalog {
+  /** The events the server publishes. */
+  events: EventInfo[];
+  /**
+   * Whether the server accepts webhook subscriptions without authentication
+   * and `http:` or private callback URLs (`MCP_USE_EVENTS_INSECURE=1`, set by
+   * `mcp-use dev`). `false` when the server doesn't say, as non-mcp-use
+   * servers don't.
+   */
+  insecure: boolean;
+}
+
+/**
+ * List the events a server publishes, with what an mcp-use server reports
+ * about its events runtime.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ * @param session - A connected session.
+ */
+export async function getEventsCatalog(
+  session: EventsRequester
+): Promise<EventsCatalog> {
   const result = (await session.request("events/list", {
     _meta: EVENTS_META,
   })) as {
     events?: EventInfo[];
+    _meta?: Record<string, unknown>;
   };
-  return result.events ?? [];
+  const meta = result._meta?.[MCP_USE_EVENTS_META_KEY] as
+    | { insecure?: unknown }
+    | undefined;
+  return { events: result.events ?? [], insecure: meta?.insecure === true };
 }
 
 /**

@@ -1,6 +1,5 @@
 import type { McpServer, Tool } from "@mcp-use/client/react";
 import {
-  listEvents,
   pollEvents,
   subscribeEvent,
   unsubscribeEvent,
@@ -32,6 +31,7 @@ import { Textarea } from "@/client/components/ui/textarea";
 import { useInspector } from "@/client/context/InspectorContext";
 import { cn } from "@/client/lib/utils";
 import { inspectorApi } from "@/client/utils/basePath";
+import { useEventsCatalog } from "@/client/utils/eventsCatalog";
 import { InspectorScrollArea, ListItem, SearchTabHeader } from "./shared";
 import { JSONDisplay } from "./shared/JSONDisplay";
 import { ToolInputForm } from "./tools/ToolInputForm";
@@ -59,6 +59,10 @@ function toTabError(e: unknown): TabError {
     data: err?.data,
   };
 }
+
+/** Why webhook subscriptions need an authenticated client. */
+const WEBHOOK_AUTH_DOCS =
+  "https://mcp-use.com/docs/typescript/server/events#webhooks-need-an-authenticated-client";
 
 /** Webhook refused because the server needs an authenticated principal. */
 function needsSignIn(error: TabError | null): boolean {
@@ -282,8 +286,18 @@ function writeStoredInbox(key: string, value: StoredInbox): void {
  * subscriptions with their deliveries bottom right.
  */
 export function EventsTab({ server }: { server: McpServer }) {
-  const [events, setEvents] = useState<EventInfo[]>([]);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  // Fetched on connect by the layout, like the tools list, so the tab opens
+  // with its events instead of waiting for `events/list`.
+  const {
+    catalog: {
+      events,
+      insecure,
+      isRefreshing,
+      loaded: eventsLoaded,
+      error: catalogError,
+    },
+    refresh: refreshEvents,
+  } = useEventsCatalog(server);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
@@ -319,22 +333,9 @@ export function EventsTab({ server }: { server: McpServer }) {
   };
   const ready = server.state === "ready";
 
-  const refreshEvents = useCallback(async () => {
-    const session = sessionOf(server);
-    if (!session) return;
-    setIsRefreshing(true);
-    try {
-      setEvents(await listEvents(session));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [server]);
-
   useEffect(() => {
-    if (ready) void refreshEvents();
-  }, [ready, refreshEvents]);
+    if (catalogError) setError(catalogError);
+  }, [catalogError, setError]);
 
   // Reuse this server's webhook inbox across page loads (kept in
   // localStorage), so webhook subscriptions made earlier stay visible and can
@@ -757,7 +758,11 @@ export function EventsTab({ server }: { server: McpServer }) {
               onRefresh={() => void refreshEvents()}
               isRefreshing={isRefreshing}
             />
-            {filteredEvents.length === 0 ? (
+            {!eventsLoaded && events.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-4">
+                <Spinner />
+              </div>
+            ) : filteredEvents.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center p-4 text-center">
                 <BellRing className="h-12 w-12 text-gray-400 dark:text-gray-600 mb-3" />
                 <p className="text-gray-500 dark:text-gray-400">
@@ -853,16 +858,26 @@ export function EventsTab({ server }: { server: McpServer }) {
             data-testid="events-auth-notice"
             className="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 space-y-2"
           >
-            <p className="font-medium">Webhook subscription needs sign-in</p>
+            <p className="font-medium">Webhooks need an authenticated server</p>
             <p>
               This server only accepts webhook subscriptions from signed-in
-              clients (MCP Events spec). The Inspector isn&apos;t signed in to
-              this server.
+              clients, and the Inspector isn&apos;t signed in to it. A webhook
+              keeps sending events to a URL after the request ends, so the
+              server has to know who owns it. Without sign-in, anyone could
+              register a URL and receive other users&apos; events.
             </p>
             <p>
               {supportsPoll
-                ? "Use Poll delivery instead, or connect with authentication."
-                : "Connect with authentication to use webhooks."}
+                ? "Use Poll delivery instead, add OAuth to the server and connect with authentication, or set MCP_USE_EVENTS_INSECURE=1 on the server for testing only."
+                : "Add OAuth to the server and connect with authentication, or set MCP_USE_EVENTS_INSECURE=1 on the server for testing only."}{" "}
+              <a
+                href={WEBHOOK_AUTH_DOCS}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Read why
+              </a>
             </p>
             <div className="flex flex-wrap gap-2">
               {supportsPoll && (
@@ -1094,27 +1109,57 @@ export function EventsTab({ server }: { server: McpServer }) {
   );
 
   return (
-    <ResizablePanelGroup orientation="horizontal" className="h-full">
-      <ResizablePanel
-        id="events-left-panel"
-        defaultSize="33%"
-        collapsible
-        className="flex flex-col h-full relative"
-      >
-        {leftPanel}
-      </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel defaultSize="67%">
-        <ResizablePanelGroup orientation="vertical">
-          <ResizablePanel defaultSize="50%" collapsible>
-            {detailPanel}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="50%">
-            {subscriptionsPanel}
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </ResizablePanel>
-    </ResizablePanelGroup>
+    <div className="flex h-full flex-col">
+      {insecure && (
+        <div
+          data-testid="events-insecure-banner"
+          role="status"
+          className="shrink-0 flex items-start gap-2 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-4 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <p>
+            <span className="font-medium">
+              Anonymous webhook subscriptions are allowed.
+            </span>{" "}
+            This server runs with insecure events (
+            <code className="font-mono">MCP_USE_EVENTS_INSECURE=1</code>, set by{" "}
+            <code className="font-mono">mcp-use dev</code>), so it also accepts{" "}
+            <code className="font-mono">http:</code> and private callback URLs.
+            A deployed server refuses webhooks from clients that aren&apos;t
+            signed in.{" "}
+            <a
+              href={WEBHOOK_AUTH_DOCS}
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              Why
+            </a>
+          </p>
+        </div>
+      )}
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel
+          id="events-left-panel"
+          defaultSize="33%"
+          collapsible
+          className="flex flex-col h-full relative"
+        >
+          {leftPanel}
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize="67%">
+          <ResizablePanelGroup orientation="vertical">
+            <ResizablePanel defaultSize="50%" collapsible>
+              {detailPanel}
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize="50%">
+              {subscriptionsPanel}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </div>
   );
 }
