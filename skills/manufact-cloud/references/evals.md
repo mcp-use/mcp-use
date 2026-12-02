@@ -77,9 +77,10 @@ enabled: true
   them), `claude-code`, `codex`, `pi` (coding agents in a sandbox;
   `mcp-use evals options --harness <client> --json` lists their models),
   `chatgpt-web` and `claude-web` (`model: default` runs the app's default
-  model; `evals options` lists chosen-model IDs). Each takes `model` or
-  `models`, and each model runs as its own execution. `tool-search` is for
-  `claude-code` only.
+  model and is accepted only for these two; `evals options` lists
+  chosen-model IDs). Each takes `model` or `models`, and each model runs as
+  its own execution. `tool-search` is for `claude-code` only, and is one
+  setting for every model listed under it.
 - A suite in the old multi-turn format (follow-up turns after the task) can't
   be exported or shown as a file: `export` and `get` fail with
   `eval_suite_needs_migration`. Run `mcp-use evals migrate <suite-id>` (or

@@ -442,14 +442,11 @@ export function exportWarning(suite: SuiteDefinition): string | undefined {
       );
     if (
       key === "claude-code" &&
-      new Set(
-        entries
-          .map((entry) => entry.toolSearch)
-          .filter((value) => value !== undefined)
-      ).size > 1
+      entries.some((entry) => entry.toolSearch !== undefined) &&
+      new Set(entries.map((entry) => entry.toolSearch)).size > 1
     )
       reasons.push(
-        "claude-code's models have different tool-search settings on Cloud. A file has one, the first model's, and push sets it for every model."
+        "claude-code's models have different tool-search settings on Cloud. A file has one, the first one set, and push sets it for every model."
       );
   }
   return reasons.length > 0 ? reasons.join(" ") : undefined;
