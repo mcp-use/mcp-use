@@ -151,3 +151,12 @@ export { useChatTitleGeneration } from "./chat-history/useChatTitleGeneration.js
 // MCP Prompts hook (used by ChatTab, useful standalone)
 export { useMCPPrompts, type PromptResult } from "./hooks/useMCPPrompts.js";
 export { EventsTab, supportsEvents } from "./components/EventsTab.js";
+export {
+  useEventsCatalog,
+  type EventsCatalogState,
+} from "./utils/eventsCatalog.js";
+export {
+  useEventsSubscriptions,
+  useEventsSubscriptionsRunner,
+  type EventsSubscriptionsState,
+} from "./utils/eventsSubscriptions.js";

@@ -1,13 +1,5 @@
 import type { McpServer, Tool } from "@mcp-use/client/react";
-import {
-  listEvents,
-  pollEvents,
-  subscribeEvent,
-  unsubscribeEvent,
-  type EventEnvelope,
-  type EventInfo,
-  type EventsRequester,
-} from "@mcp-use/client/events";
+import type { EventInfo } from "@mcp-use/client/events";
 import {
   BellRing,
   ChevronDown,
@@ -18,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useInRouterContext, useLocation, useNavigate } from "react-router";
 import { Badge } from "@/client/components/ui/badge";
 import { Button, buttonToolbarClass } from "@/client/components/ui/button";
 import { NotFound } from "@/client/components/ui/not-found";
@@ -31,7 +23,14 @@ import { Spinner } from "@/client/components/ui/spinner";
 import { Textarea } from "@/client/components/ui/textarea";
 import { useInspector } from "@/client/context/InspectorContext";
 import { cn } from "@/client/lib/utils";
-import { inspectorApi } from "@/client/utils/basePath";
+import { useEventsCatalog } from "@/client/utils/eventsCatalog";
+import {
+  useEventsSubscriptions,
+  useEventsSubscriptionsRunner,
+  type Delivery,
+  type DeliveryMode,
+  type OwnSubscription,
+} from "@/client/utils/eventsSubscriptions";
 import { InspectorScrollArea, ListItem, SearchTabHeader } from "./shared";
 import { JSONDisplay } from "./shared/JSONDisplay";
 import { ToolInputForm } from "./tools/ToolInputForm";
@@ -60,6 +59,10 @@ function toTabError(e: unknown): TabError {
   };
 }
 
+/** Why webhook subscriptions need an authenticated client. */
+const WEBHOOK_AUTH_DOCS =
+  "https://mcp-use.com/docs/typescript/server/events#webhooks-need-an-authenticated-client";
+
 /** Webhook refused because the server needs an authenticated principal. */
 function needsSignIn(error: TabError | null): boolean {
   if (!error || error.code !== FORBIDDEN) return false;
@@ -72,59 +75,6 @@ export {
   EVENTS_UNSUPPORTED_MESSAGE,
   supportsEvents,
 } from "@/client/utils/eventsProtocol";
-
-type DeliveryMode = "webhook" | "poll";
-
-interface InboxDelivery {
-  receivedAt: string;
-  webhookId: string | null;
-  subscriptionId: string | null;
-  verified: boolean;
-  kind: "verification" | "event";
-  headers?: Record<string, string>;
-  body: unknown;
-}
-
-/** One delivery shown under a subscription (webhook POST or poll result). */
-interface Delivery {
-  key: string;
-  receivedAt: string;
-  label: string;
-  verified?: boolean;
-  headers?: Record<string, string>;
-  body: unknown;
-}
-
-interface OwnSubscription {
-  key: string;
-  /** Server id (webhook) or null (poll). */
-  id: string | null;
-  mode: DeliveryMode;
-  name: string;
-  arguments: Record<string, unknown>;
-  createdAt: string;
-  refreshBefore: string | null;
-  cursor: string | null;
-  polled: Delivery[];
-  /** The last poll reported `truncated`: events may have been missed. */
-  truncated?: boolean;
-  error?: string;
-}
-
-/** A unique local key; `crypto.randomUUID` needs a secure context. */
-function localKey(): string {
-  return typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-function sessionOf(server: McpServer): EventsRequester | undefined {
-  const client = server.client;
-  const name = client?.activeSessions[0];
-  const session = name ? client?.getSession(name) : null;
-  return session ?? undefined;
-}
 
 function time(iso: string | null | undefined): string {
   if (!iso) return "never";
@@ -230,50 +180,46 @@ function DeliveryRow({ delivery }: { delivery: Delivery }) {
   );
 }
 
-interface StoredInbox {
-  id: string;
-  secret: string;
-  path: string;
-  subs: OwnSubscription[];
+/** Switches to Connection settings, keeping the URL in sync under a router. */
+function ConnectionSettingsButton() {
+  // Cloud embeds the Inspector without a react-router <Router>, where
+  // useNavigate() throws.
+  return useInRouterContext() ? (
+    <RoutedConnectionSettingsButton />
+  ) : (
+    <SettingsButton />
+  );
 }
 
-/** Read the persisted inbox for a server; undefined when absent or invalid. */
-function readStoredInbox(key: string): StoredInbox | undefined {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return undefined;
-    const v = JSON.parse(raw) as Partial<StoredInbox>;
-    if (
-      typeof v.id !== "string" ||
-      typeof v.secret !== "string" ||
-      typeof v.path !== "string"
-    )
-      return undefined;
-    return {
-      id: v.id,
-      secret: v.secret,
-      path: v.path,
-      subs: Array.isArray(v.subs)
-        ? v.subs.filter(
-            (s) =>
-              s &&
-              s.mode === "webhook" &&
-              typeof s.id === "string" &&
-              typeof s.name === "string"
-          )
-        : [],
-    };
-  } catch {
-    return undefined;
-  }
+function RoutedConnectionSettingsButton() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <SettingsButton
+      onOpened={() => {
+        const params = new URLSearchParams(location.search);
+        params.set("tab", "connection-settings");
+        navigate(`/?${params.toString()}`, { replace: true });
+      }}
+    />
+  );
 }
 
-function writeStoredInbox(key: string, value: StoredInbox): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Storage unavailable (private mode, quota): the inbox lasts this page only.
-  }
+function SettingsButton({ onOpened }: { onOpened?: () => void }) {
+  const { setActiveTab } = useInspector();
+  return (
+    <Button
+      data-testid="events-auth-open-settings"
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        setActiveTab("connection-settings");
+        onOpened?.();
+      }}
+    >
+      Connection settings
+    </Button>
+  );
 }
 
 /**
@@ -282,9 +228,26 @@ function writeStoredInbox(key: string, value: StoredInbox): void {
  * subscriptions with their deliveries bottom right.
  */
 export function EventsTab({ server }: { server: McpServer }) {
-  const [events, setEvents] = useState<EventInfo[]>([]);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  // Fetched on connect by the layout, like the tools list, so the tab opens
+  // with its events instead of waiting for `events/list`.
+  const {
+    catalog: {
+      events,
+      insecure,
+      isRefreshing,
+      loaded: eventsLoaded,
+      error: catalogError,
+    },
+    refresh: refreshEvents,
+  } = useEventsCatalog(server);
+  // Subscriptions, the poll loop and deliveries live outside the tab, like
+  // the tools list, so leaving and reopening the tab keeps them.
+  const {
+    state: { inbox, inboxError, subs, inboxDeliveries, expanded, selectedName },
+    controller,
+  } = useEventsSubscriptions(server);
+  // Also run the loops here, for embedders without the Inspector layout.
+  useEventsSubscriptionsRunner(server);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -293,14 +256,6 @@ export function EventsTab({ server }: { server: McpServer }) {
   const [jsonArgs, setJsonArgs] = useState("{}");
   const [mode, setMode] = useState<DeliveryMode>("webhook");
   const [schemaView, setSchemaView] = useState<"input" | "payload">("input");
-  const [inbox, setInbox] = useState<{
-    id: string;
-    secret: string;
-    url: string;
-  }>();
-  const [inboxDeliveries, setInboxDeliveries] = useState<InboxDelivery[]>([]);
-  const [subs, setSubs] = useState<OwnSubscription[]>([]);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setErrorState] = useState<TabError | null>(null);
   const setError = useCallback(
@@ -308,172 +263,14 @@ export function EventsTab({ server }: { server: McpServer }) {
       setErrorState(typeof e === "string" ? { message: e } : e),
     []
   );
-  const { setActiveTab } = useInspector();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const openConnectionSettings = () => {
-    setActiveTab("connection-settings");
-    const params = new URLSearchParams(location.search);
-    params.set("tab", "connection-settings");
-    navigate(`/?${params.toString()}`, { replace: true });
-  };
   const ready = server.state === "ready";
 
-  const refreshEvents = useCallback(async () => {
-    const session = sessionOf(server);
-    if (!session) return;
-    setIsRefreshing(true);
-    try {
-      setEvents(await listEvents(session));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [server]);
-
   useEffect(() => {
-    if (ready) void refreshEvents();
-  }, [ready, refreshEvents]);
-
-  // Reuse this server's webhook inbox across page loads (kept in
-  // localStorage), so webhook subscriptions made earlier stay visible and can
-  // be unsubscribed. Inboxes live in the Inspector server's memory: when the
-  // stored one is gone, start a new one.
-  const storageKey = `mcp-use:events-inbox:${server.id}`;
-  const [restored, setRestored] = useState(false);
-  const [inboxPath, setInboxPath] = useState<string>();
+    if (catalogError) setError(catalogError);
+  }, [catalogError, setError]);
   useEffect(() => {
-    let cancelled = false;
-    setRestored(false);
-    const stored = readStoredInbox(storageKey);
-    const toUrl = (path: string) => `${window.location.origin}${path}`;
-    const reuse = stored
-      ? fetch(inspectorApi(`events/inboxes/${stored.id}`)).then((r) =>
-          r.ok ? stored : undefined
-        )
-      : Promise.resolve(undefined);
-    reuse
-      .catch(() => undefined)
-      .then(async (found) => {
-        if (found) return { inbox: found, subs: found.subs };
-        const r = await fetch(inspectorApi("events/inboxes"), {
-          method: "POST",
-        });
-        const b = (await r.json()) as {
-          id: string;
-          secret: string;
-          path: string;
-        };
-        return {
-          inbox: { id: b.id, secret: b.secret, path: b.path, subs: [] },
-          subs: [] as OwnSubscription[],
-        };
-      })
-      .then(({ inbox: next, subs: saved }) => {
-        if (cancelled) return;
-        setInbox({ id: next.id, secret: next.secret, url: toUrl(next.path) });
-        setInboxPath(next.path);
-        setSubs((all) => [
-          ...all,
-          ...saved.filter((s) => !all.some((a) => a.key === s.key)),
-        ]);
-        setRestored(true);
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(`inbox: ${e.message}`);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [storageKey, setError]);
-
-  // Persist the inbox and its webhook subscriptions for the next page load.
-  useEffect(() => {
-    if (!inbox || !inboxPath || !restored) return;
-    writeStoredInbox(storageKey, {
-      id: inbox.id,
-      secret: inbox.secret,
-      path: inboxPath,
-      subs: subs
-        .filter((s) => s.mode === "webhook")
-        .map((s) => ({ ...s, polled: [], error: undefined })),
-    });
-  }, [storageKey, inbox, inboxPath, restored, subs]);
-
-  // Fetch the inbox only while a webhook subscription exists and the page is
-  // visible.
-  const hasWebhookSub = subs.some((s) => s.mode === "webhook");
-  useEffect(() => {
-    if (!inbox || !hasWebhookSub) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      fetch(inspectorApi(`events/inboxes/${inbox.id}`))
-        .then((r) => r.json())
-        .then((b: { deliveries?: InboxDelivery[] }) =>
-          setInboxDeliveries(b.deliveries ?? [])
-        )
-        .catch(() => undefined);
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [inbox, hasWebhookSub]);
-
-  // Poll subscriptions: one events/poll per subscription every few seconds.
-  // At most one request in flight per subscription, so a slow response can
-  // never land after a newer one and move the cursor backwards.
-  const subsRef = useRef(subs);
-  subsRef.current = subs;
-  const inFlight = useRef(new Set<string>());
-  useEffect(() => {
-    if (!ready) return;
-    const timer = setInterval(() => {
-      const session = sessionOf(server);
-      if (!session) return;
-      for (const sub of subsRef.current) {
-        if (sub.mode !== "poll" || inFlight.current.has(sub.key)) continue;
-        inFlight.current.add(sub.key);
-        pollEvents(session, {
-          name: sub.name,
-          arguments: sub.arguments,
-          cursor: sub.cursor,
-        })
-          .then((result) => {
-            const received = new Date().toISOString();
-            const fresh: Delivery[] = result.events.map(
-              (ev: EventEnvelope) => ({
-                key: `${sub.key}-${ev.eventId}`,
-                receivedAt: received,
-                label: `${ev.name} · ${ev.eventId}`,
-                body: ev,
-              })
-            );
-            const newestFirst = [...fresh].reverse();
-            setSubs((all) =>
-              all.map((s) =>
-                s.key === sub.key
-                  ? {
-                      ...s,
-                      cursor: result.cursor,
-                      error: undefined,
-                      truncated: result.truncated,
-                      polled: [...newestFirst, ...s.polled].slice(0, 200),
-                    }
-                  : s
-              )
-            );
-          })
-          .catch((e: Error) =>
-            setSubs((all) =>
-              all.map((s) =>
-                s.key === sub.key ? { ...s, error: e.message } : s
-              )
-            )
-          )
-          .finally(() => inFlight.current.delete(sub.key));
-      }
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [server, ready]);
+    if (inboxError) setError(inboxError);
+  }, [inboxError, setError]);
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -490,6 +287,14 @@ export function EventsTab({ server }: { server: McpServer }) {
   const supportsWebhook = selected
     ? selected.delivery.length === 0 || selected.delivery.includes("webhook")
     : true;
+  const wantsInbox =
+    ready && selected !== null && mode === "webhook" && supportsWebhook;
+
+  // Take a webhook inbox only once webhook delivery is on screen, not on
+  // connect, so connecting never uses up one of the Inspector's inboxes.
+  useEffect(() => {
+    if (wantsInbox && !inbox) controller.ensureInbox().catch(() => undefined);
+  }, [wantsInbox, inbox, controller]);
 
   // Tool-shaped view of the event so ToolInputForm renders its arguments.
   const asTool = useMemo(
@@ -504,17 +309,20 @@ export function EventsTab({ server }: { server: McpServer }) {
     [selected]
   );
 
-  const selectEvent = useCallback((event: EventInfo) => {
-    setSelectedName(event.name);
-    setFormArgs({});
-    setJsonArgs("{}");
-    setMode(
-      event.delivery.length === 0 || event.delivery.includes("webhook")
-        ? "webhook"
-        : "poll"
-    );
-    setError(null);
-  }, []);
+  const selectEvent = useCallback(
+    (event: EventInfo) => {
+      controller.setSelected(event.name);
+      setFormArgs({});
+      setJsonArgs("{}");
+      setMode(
+        event.delivery.length === 0 || event.delivery.includes("webhook")
+          ? "webhook"
+          : "poll"
+      );
+      setError(null);
+    },
+    [controller, setError]
+  );
 
   const rootSchema = useMemo(
     () => (selected?.inputSchema ?? {}) as Record<string, unknown>,
@@ -595,57 +403,11 @@ export function EventsTab({ server }: { server: McpServer }) {
     return parsed as Record<string, unknown>;
   };
 
-  const subscribe = useCallback(
-    async (args: Record<string, unknown>, name: string, how: DeliveryMode) => {
-      const session = sessionOf(server);
-      if (!session) throw new Error("Not connected");
-      const now = new Date().toISOString();
-      if (how === "poll") {
-        const first = await pollEvents(session, { name, arguments: args });
-        const key = `poll-${localKey()}`;
-        setSubs((all) => [
-          {
-            key,
-            id: null,
-            mode: "poll",
-            name,
-            arguments: args,
-            createdAt: now,
-            refreshBefore: null,
-            cursor: first.cursor,
-            polled: [],
-          },
-          ...all,
-        ]);
-        setExpanded((s) => new Set(s).add(key));
-        return;
-      }
-      if (!inbox) throw new Error("Webhook inbox not ready");
-      const result = await subscribeEvent(session, {
-        name,
-        arguments: args,
-        url: inbox.url,
-        secret: inbox.secret,
-      });
-      setSubs((all) => {
-        const existing = all.find((s) => s.id === result.id);
-        const next: OwnSubscription = {
-          key: existing?.key ?? `webhook-${result.id}`,
-          id: result.id,
-          mode: "webhook",
-          name,
-          arguments: args,
-          createdAt: existing?.createdAt ?? now,
-          refreshBefore: result.refreshBefore,
-          cursor: result.cursor,
-          polled: [],
-        };
-        return [next, ...all.filter((s) => s.id !== result.id)];
-      });
-      setExpanded((s) => new Set(s).add(`webhook-${result.id}`));
-    },
-    [server, inbox]
-  );
+  const subscribe = (
+    args: Record<string, unknown>,
+    name: string,
+    how: DeliveryMode
+  ) => controller.subscribe(args, name, how);
 
   const handleSubscribe = async () => {
     if (!selected) return;
@@ -677,16 +439,7 @@ export function EventsTab({ server }: { server: McpServer }) {
   const unsubscribe = async (sub: OwnSubscription) => {
     setError(null);
     try {
-      if (sub.mode === "webhook" && inbox) {
-        const session = sessionOf(server);
-        if (session)
-          await unsubscribeEvent(session, {
-            name: sub.name,
-            arguments: sub.arguments,
-            url: inbox.url,
-          });
-      }
-      setSubs((all) => all.filter((s) => s.key !== sub.key));
+      await controller.unsubscribe(sub);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -719,13 +472,7 @@ export function EventsTab({ server }: { server: McpServer }) {
             body: d.body,
           }));
 
-  const toggle = (key: string) =>
-    setExpanded((s) => {
-      const n = new Set(s);
-      if (n.has(key)) n.delete(key);
-      else n.add(key);
-      return n;
-    });
+  const toggle = (key: string) => controller.toggleExpanded(key);
 
   const totalDeliveries = subs.reduce((n, s) => n + deliveriesOf(s).length, 0);
 
@@ -757,7 +504,11 @@ export function EventsTab({ server }: { server: McpServer }) {
               onRefresh={() => void refreshEvents()}
               isRefreshing={isRefreshing}
             />
-            {filteredEvents.length === 0 ? (
+            {!eventsLoaded && events.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-4">
+                <Spinner />
+              </div>
+            ) : filteredEvents.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center p-4 text-center">
                 <BellRing className="h-12 w-12 text-gray-400 dark:text-gray-600 mb-3" />
                 <p className="text-gray-500 dark:text-gray-400">
@@ -833,7 +584,9 @@ export function EventsTab({ server }: { server: McpServer }) {
             size="sm"
             onClick={handleSubscribe}
             disabled={
-              busy || !ready || (mode === "webhook" && inbox === undefined)
+              // No inbox check: a webhook subscribe makes the inbox itself,
+              // so it also retries after a failed creation.
+              busy || !ready
             }
             className={buttonToolbarClass}
           >
@@ -853,16 +606,26 @@ export function EventsTab({ server }: { server: McpServer }) {
             data-testid="events-auth-notice"
             className="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 space-y-2"
           >
-            <p className="font-medium">Webhook subscription needs sign-in</p>
+            <p className="font-medium">Webhooks need an authenticated client</p>
             <p>
               This server only accepts webhook subscriptions from signed-in
-              clients (MCP Events spec). The Inspector isn&apos;t signed in to
-              this server.
+              clients, and the Inspector isn&apos;t signed in to it. A webhook
+              keeps sending events to a URL after the request ends, so the
+              server has to know who owns it. Without sign-in, anyone could
+              register a URL and receive other users&apos; events.
             </p>
             <p>
               {supportsPoll
-                ? "Use Poll delivery instead, or connect with authentication."
-                : "Connect with authentication to use webhooks."}
+                ? "Use Poll delivery instead, add OAuth to the server and connect with authentication, or set MCP_USE_EVENTS_INSECURE=1 on the server for testing only."
+                : "Add OAuth to the server and connect with authentication, or set MCP_USE_EVENTS_INSECURE=1 on the server for testing only."}{" "}
+              <a
+                href={WEBHOOK_AUTH_DOCS}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Read why
+              </a>
             </p>
             <div className="flex flex-wrap gap-2">
               {supportsPoll && (
@@ -875,14 +638,7 @@ export function EventsTab({ server }: { server: McpServer }) {
                   Use Poll
                 </Button>
               )}
-              <Button
-                data-testid="events-auth-open-settings"
-                size="sm"
-                variant="outline"
-                onClick={openConnectionSettings}
-              >
-                Connection settings
-              </Button>
+              <ConnectionSettingsButton />
             </div>
           </div>
         ) : error ? (
@@ -930,8 +686,8 @@ export function EventsTab({ server }: { server: McpServer }) {
           )}
           <p className="text-xs text-gray-500 dark:text-gray-400 break-all">
             {mode === "webhook"
-              ? `Callback: ${inbox?.url ?? "creating inbox..."}`
-              : "The Inspector calls events/poll every 3 seconds."}
+              ? `Callback: ${inbox?.url ?? (inboxError ? "inbox unavailable, Subscribe retries" : "creating inbox...")}`
+              : "The Inspector calls events/poll at the interval the server suggests."}
           </p>
           {mode === "webhook" &&
             inbox &&
@@ -1094,27 +850,55 @@ export function EventsTab({ server }: { server: McpServer }) {
   );
 
   return (
-    <ResizablePanelGroup orientation="horizontal" className="h-full">
-      <ResizablePanel
-        id="events-left-panel"
-        defaultSize="33%"
-        collapsible
-        className="flex flex-col h-full relative"
-      >
-        {leftPanel}
-      </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel defaultSize="67%">
-        <ResizablePanelGroup orientation="vertical">
-          <ResizablePanel defaultSize="50%" collapsible>
-            {detailPanel}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="50%">
-            {subscriptionsPanel}
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </ResizablePanel>
-    </ResizablePanelGroup>
+    <div className="flex h-full flex-col">
+      {insecure && (
+        <div
+          data-testid="events-insecure-banner"
+          role="status"
+          className="shrink-0 flex items-start gap-2 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-4 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <p>
+            <span className="font-medium">
+              Anonymous webhook subscriptions are allowed.
+            </span>{" "}
+            This server runs with insecure events (
+            <code className="font-mono">MCP_USE_EVENTS_INSECURE=1</code>, set by{" "}
+            <code className="font-mono">mcp-use dev</code>), so it also accepts{" "}
+            <code className="font-mono">http:</code> and private callback URLs.{" "}
+            <a
+              href={WEBHOOK_AUTH_DOCS}
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              Learn more
+            </a>
+          </p>
+        </div>
+      )}
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel
+          id="events-left-panel"
+          defaultSize="33%"
+          collapsible
+          className="flex flex-col h-full relative"
+        >
+          {leftPanel}
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize="67%">
+          <ResizablePanelGroup orientation="vertical">
+            <ResizablePanel defaultSize="50%" collapsible>
+              {detailPanel}
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize="50%">
+              {subscriptionsPanel}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </div>
   );
 }

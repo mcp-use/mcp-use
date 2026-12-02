@@ -9,7 +9,13 @@
 
 import { encodeMcpHeaderValue } from "./transport/mcp-param-headers.js";
 
-/** Extension id of the official MCP Events extension. */
+/**
+ * Extension id of the official MCP Events extension.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export const EVENTS_EXTENSION_ID = "io.modelcontextprotocol/events";
 
 /**
@@ -22,7 +28,13 @@ const EVENTS_META = {
   },
 };
 
-/** Anything with a raw JSON-RPC `request`, such as an `MCPSession`. */
+/**
+ * Anything with a raw JSON-RPC `request`, such as an `MCPSession`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventsRequester {
   /** Send a JSON-RPC request and resolve with its `result`. */
   request(
@@ -31,7 +43,13 @@ export interface EventsRequester {
   ): Promise<unknown>;
 }
 
-/** An event definition returned by `events/list`. */
+/**
+ * An event definition returned by `events/list`.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventInfo {
   /** Event name, used in poll and subscribe requests. */
   name: string;
@@ -45,7 +63,13 @@ export interface EventInfo {
   payloadSchema: Record<string, unknown>;
 }
 
-/** An event delivered to a webhook or returned by a poll. */
+/**
+ * An event delivered to a webhook or returned by a poll.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventEnvelope<T = unknown> {
   /** Unique, stable id; use it to drop duplicate deliveries. */
   eventId: string;
@@ -59,7 +83,13 @@ export interface EventEnvelope<T = unknown> {
   cursor?: string | null;
 }
 
-/** Parameters of {@link pollEvents}. */
+/**
+ * Parameters of {@link pollEvents}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface PollParams {
   /** Event to poll. */
   name: string;
@@ -73,7 +103,13 @@ export interface PollParams {
   maxEvents?: number;
 }
 
-/** Result of {@link pollEvents}. */
+/**
+ * Result of {@link pollEvents}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface PollResult<T = unknown> {
   /** Events after the supplied cursor, oldest first. */
   events: EventEnvelope<T>[];
@@ -87,7 +123,13 @@ export interface PollResult<T = unknown> {
   nextPollMs: number;
 }
 
-/** Result of {@link subscribeEvent}. */
+/**
+ * Result of {@link subscribeEvent}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface SubscribeResult {
   /** Subscription id, also sent in each delivery's `x-mcp-subscription-id` header. */
   id: string;
@@ -99,7 +141,13 @@ export interface SubscribeResult {
   truncated: boolean;
 }
 
-/** Parameters of {@link subscribeEvent}. */
+/**
+ * Parameters of {@link subscribeEvent}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface SubscribeParams {
   /** Event to subscribe to. */
   name: string;
@@ -115,6 +163,10 @@ export interface SubscribeParams {
 
 /**
  * Create a random `whsec_` secret (32 bytes).
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  */
 export function generateWebhookSecret(): string {
   return `whsec_${toBase64(crypto.getRandomValues(new Uint8Array(32)))}`;
@@ -123,17 +175,68 @@ export function generateWebhookSecret(): string {
 /**
  * List the events a server publishes.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param session - A connected session.
  */
 export async function listEvents(
   session: EventsRequester
 ): Promise<EventInfo[]> {
+  return (await getEventsCatalog(session)).events;
+}
+
+/**
+ * `_meta` key under which an mcp-use server describes its events runtime in
+ * the `events/list` result.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
+export const MCP_USE_EVENTS_META_KEY = "com.mcp-use/events";
+
+/**
+ * Result of {@link getEventsCatalog}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
+export interface EventsCatalog {
+  /** The events the server publishes. */
+  events: EventInfo[];
+  /**
+   * Whether the server accepts webhook subscriptions without authentication
+   * and `http:` or private callback URLs (`MCP_USE_EVENTS_INSECURE=1`, set by
+   * `mcp-use dev`). `false` when the server doesn't say, as non-mcp-use
+   * servers don't.
+   */
+  insecure: boolean;
+}
+
+/**
+ * List the events a server publishes, with what an mcp-use server reports
+ * about its events runtime.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ * @param session - A connected session.
+ */
+export async function getEventsCatalog(
+  session: EventsRequester
+): Promise<EventsCatalog> {
   const result = (await session.request("events/list", {
     _meta: EVENTS_META,
   })) as {
     events?: EventInfo[];
+    _meta?: Record<string, unknown>;
   };
-  return result.events ?? [];
+  const meta = result._meta?.[MCP_USE_EVENTS_META_KEY] as
+    | { insecure?: unknown }
+    | undefined;
+  return { events: result.events ?? [], insecure: meta?.insecure === true };
 }
 
 /**
@@ -141,6 +244,9 @@ export async function listEvents(
  * back the returned cursor; poll again at once while `hasMore` is true, else
  * after `nextPollMs`.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param session - A connected session.
  * @param params - Event, filters and cursor.
  */
@@ -162,6 +268,9 @@ export async function pollEvents<T = unknown>(
  * Set `Mcp-Name` on outgoing `events/*` requests (SEP-2243), which the SDK
  * client does not do for custom methods. Wraps a Streamable HTTP fetch.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param base - The fetch to wrap.
  */
 export function withEventsHeaders(base: typeof fetch): typeof fetch {
@@ -195,6 +304,9 @@ export function withEventsHeaders(base: typeof fetch): typeof fetch {
  * Subscribe a webhook to an event. Call again with the same name, arguments
  * and URL before `refreshBefore` to refresh (or to rotate the secret).
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param session - A connected session.
  * @param params - Event, filters, callback URL, secret and lifetime.
  */
@@ -216,6 +328,9 @@ export async function subscribeEvent(
  * Remove a subscription. The official dialect answers `-32023` when it does
  * not exist; the ChatGPT dialect ignores unknown subscriptions.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param session - A connected session.
  * @param params - Event name, arguments and callback URL used to subscribe.
  */
@@ -251,6 +366,9 @@ function safeEqual(a: string, b: string): boolean {
 /**
  * Verify a Standard Webhooks `v1` signature.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param secrets - Accepted `whsec_` secrets.
  * @param headers - Request headers.
  * @param body - The raw body text.
@@ -295,7 +413,13 @@ export async function verifyWebhookSignature(
   return false;
 }
 
-/** Options for {@link createWebhookReceiver}. */
+/**
+ * Options for {@link createWebhookReceiver}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface WebhookReceiverOptions {
   /** Accepted secrets (current first, plus the previous one while rotating). */
   secrets: readonly string[];
@@ -316,6 +440,9 @@ export interface WebhookReceiverOptions {
  * signatures with 401, echoes verification challenges, deduplicates by
  * `eventId`, and answers 2xx after `onEvent` runs.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param options - Secrets and the event callback.
  */
 export function createWebhookReceiver(

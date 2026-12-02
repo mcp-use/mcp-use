@@ -5,7 +5,13 @@
  * proxy, or any compatible endpoint).
  */
 
-/** The small Redis subset MCP Events needs. Values are strings. */
+/**
+ * The small Redis subset MCP Events needs. Values are strings.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface EventsStore {
   /** Value at `key`, or `null` when missing or expired. */
   get(key: string): Promise<string | null>;
@@ -134,6 +140,10 @@ function stateStore(
 /**
  * An in-process store. State is lost on restart; use it for development and
  * tests only.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  */
 export function memoryEventsStore(): EventsStore {
   const state = empty();
@@ -147,6 +157,9 @@ export function memoryEventsStore(): EventsStore {
  * A JSON file store for local development: `mcp-use dev` uses it so
  * subscriptions survive hot reloads and restarts. Node only, single process.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param dir - Directory that holds `store.json`.
  */
 export function fileEventsStore(dir: string): EventsStore {
@@ -177,7 +190,13 @@ export function fileEventsStore(dir: string): EventsStore {
   );
 }
 
-/** Options for {@link upstashEventsStore}. */
+/**
+ * Options for {@link upstashEventsStore}.
+ *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
+ */
 export interface UpstashEventsStoreOptions {
   /** REST endpoint, for example `https://<db>.upstash.io`. */
   url: string;
@@ -193,6 +212,9 @@ export interface UpstashEventsStoreOptions {
  * Redis over the Upstash REST protocol: each command is a JSON array POSTed
  * to the endpoint with a bearer token.
  *
+ * Experimental: MCP Events may change in a minor release.
+ *
+ * @experimental
  * @param options - Endpoint, token and key prefix.
  */
 export function upstashEventsStore(
