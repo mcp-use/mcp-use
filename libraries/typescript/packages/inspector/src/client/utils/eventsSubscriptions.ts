@@ -1,0 +1,449 @@
+import type { McpServer } from "@mcp-use/client/react";
+import {
+  pollEvents,
+  subscribeEvent,
+  unsubscribeEvent,
+  type EventEnvelope,
+  type EventsRequester,
+} from "@mcp-use/client/events";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { inspectorApi } from "./basePath";
+import { eventsSessionOf } from "./eventsCatalog";
+import { supportsEvents } from "./eventsProtocol";
+
+/** How a subscription receives its events. */
+export type DeliveryMode = "webhook" | "poll";
+
+/** A POST the Inspector's webhook inbox received. */
+export interface InboxDelivery {
+  receivedAt: string;
+  webhookId: string | null;
+  subscriptionId: string | null;
+  verified: boolean;
+  kind: "verification" | "event";
+  headers?: Record<string, string>;
+  body: unknown;
+}
+
+/** One delivery shown under a subscription (webhook POST or poll result). */
+export interface Delivery {
+  key: string;
+  receivedAt: string;
+  label: string;
+  verified?: boolean;
+  headers?: Record<string, string>;
+  body: unknown;
+}
+
+/** A subscription this Inspector made. */
+export interface OwnSubscription {
+  key: string;
+  /** Server id (webhook) or null (poll). */
+  id: string | null;
+  mode: DeliveryMode;
+  name: string;
+  arguments: Record<string, unknown>;
+  createdAt: string;
+  refreshBefore: string | null;
+  cursor: string | null;
+  polled: Delivery[];
+  /** The last poll reported `truncated`: events may have been missed. */
+  truncated?: boolean;
+  error?: string;
+}
+
+/** A server's subscriptions and deliveries, kept outside the Events tab. */
+export interface EventsSubscriptionsState {
+  inbox?: { id: string; secret: string; url: string };
+  inboxError: string | null;
+  subs: OwnSubscription[];
+  inboxDeliveries: InboxDelivery[];
+  /** Subscriptions whose deliveries are shown expanded. */
+  expanded: ReadonlySet<string>;
+  /** The event selected in the tab, kept when the tab remounts. */
+  selectedName: string | null;
+}
+
+/** Deliveries kept per poll subscription and from the webhook inbox. */
+const MAX_DELIVERIES = 200;
+const POLL_EVERY_MS = 3000;
+const INBOX_EVERY_MS = 1500;
+
+const EMPTY: EventsSubscriptionsState = {
+  inboxError: null,
+  subs: [],
+  inboxDeliveries: [],
+  expanded: new Set(),
+  selectedName: null,
+};
+
+interface StoredInbox {
+  id: string;
+  secret: string;
+  path: string;
+  subs: OwnSubscription[];
+}
+
+/** Read the persisted inbox for a server; undefined when absent or invalid. */
+function readStoredInbox(key: string): StoredInbox | undefined {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return undefined;
+    const v = JSON.parse(raw) as Partial<StoredInbox>;
+    if (
+      typeof v.id !== "string" ||
+      typeof v.secret !== "string" ||
+      typeof v.path !== "string"
+    )
+      return undefined;
+    return {
+      id: v.id,
+      secret: v.secret,
+      path: v.path,
+      subs: Array.isArray(v.subs)
+        ? v.subs.filter(
+            (s) =>
+              s &&
+              s.mode === "webhook" &&
+              typeof s.id === "string" &&
+              typeof s.name === "string"
+          )
+        : [],
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredInbox(key: string, value: StoredInbox): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage unavailable (private mode, quota): the inbox lasts this page only.
+  }
+}
+
+/** A unique local key; `crypto.randomUUID` needs a secure context. */
+function localKey(): string {
+  return typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+const listeners = new Set<() => void>();
+function subscribeStore(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * One server's events subscriptions: the webhook inbox, the poll loop and
+ * the deliveries. Lives for the page, like the connection's tools list, so
+ * the Events tab can unmount and remount without losing anything. Loops run
+ * while the server is connected and selected (`resume`), and stop on
+ * disconnect or when another server is selected (`pause`); poll cursors are
+ * kept, so polling picks up where it left off.
+ */
+class EventsSubscriptions {
+  state: EventsSubscriptionsState = EMPTY;
+  #session: EventsRequester | undefined;
+  #inboxPath: string | undefined;
+  #restoring: Promise<void> | undefined;
+  #pollTimer: ReturnType<typeof setInterval> | undefined;
+  #inboxTimer: ReturnType<typeof setInterval> | undefined;
+  readonly #inFlight = new Set<string>();
+  readonly #storageKey: string;
+
+  constructor(serverId: string) {
+    this.#storageKey = `mcp-use:events-inbox:${serverId}`;
+  }
+
+  #set(patch: Partial<EventsSubscriptionsState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const l of listeners) l();
+  }
+
+  #setSubs(update: (subs: OwnSubscription[]) => OwnSubscription[]): void {
+    this.#set({ subs: update(this.state.subs) });
+    this.#persist();
+    this.#syncInboxLoop();
+  }
+
+  /** Start the loops with this session. Safe to call repeatedly. */
+  resume(session: EventsRequester): void {
+    this.#session = session;
+    void this.#restoreInbox();
+    // One poll timer per server: a second resume never starts another loop.
+    this.#pollTimer ??= setInterval(() => this.#pollAll(), POLL_EVERY_MS);
+    this.#syncInboxLoop();
+  }
+
+  /** Stop the loops; subscriptions and cursors are kept for `resume`. */
+  pause(): void {
+    this.#session = undefined;
+    if (this.#pollTimer) clearInterval(this.#pollTimer);
+    this.#pollTimer = undefined;
+    this.#syncInboxLoop();
+  }
+
+  setSelected(name: string | null): void {
+    this.#set({ selectedName: name });
+  }
+
+  toggleExpanded(key: string): void {
+    const next = new Set(this.state.expanded);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    this.#set({ expanded: next });
+  }
+
+  #expand(key: string): void {
+    if (!this.state.expanded.has(key))
+      this.#set({ expanded: new Set(this.state.expanded).add(key) });
+  }
+
+  // Reuse this server's webhook inbox across page loads (kept in
+  // localStorage), so webhook subscriptions made earlier stay visible and can
+  // be unsubscribed. Inboxes live in the Inspector server's memory: when the
+  // stored one is gone, start a new one.
+  #restoreInbox(): Promise<void> {
+    this.#restoring ??= (async () => {
+      const stored = readStoredInbox(this.#storageKey);
+      let found: StoredInbox | undefined;
+      if (stored) {
+        const r = await fetch(
+          inspectorApi(`events/inboxes/${stored.id}`)
+        ).catch(() => undefined);
+        if (r?.ok) found = stored;
+      }
+      if (!found) {
+        const r = await fetch(inspectorApi("events/inboxes"), {
+          method: "POST",
+        });
+        const b = (await r.json()) as {
+          id: string;
+          secret: string;
+          path: string;
+        };
+        found = { id: b.id, secret: b.secret, path: b.path, subs: [] };
+      }
+      this.#inboxPath = found.path;
+      const saved = found.subs;
+      this.#set({
+        inbox: {
+          id: found.id,
+          secret: found.secret,
+          url: `${window.location.origin}${found.path}`,
+        },
+        inboxError: null,
+      });
+      this.#setSubs((all) => [
+        ...all,
+        ...saved.filter((s) => !all.some((a) => a.key === s.key)),
+      ]);
+    })().catch((e: Error) => {
+      // Retry on the next resume.
+      this.#restoring = undefined;
+      this.#set({ inboxError: `inbox: ${e.message}` });
+    });
+    return this.#restoring;
+  }
+
+  /** Persist the inbox and its webhook subscriptions for the next page load. */
+  #persist(): void {
+    const inbox = this.state.inbox;
+    if (!inbox || !this.#inboxPath) return;
+    writeStoredInbox(this.#storageKey, {
+      id: inbox.id,
+      secret: inbox.secret,
+      path: this.#inboxPath,
+      subs: this.state.subs
+        .filter((s) => s.mode === "webhook")
+        .map((s) => ({ ...s, polled: [], error: undefined })),
+    });
+  }
+
+  // Fetch the inbox only while connected, a webhook subscription exists and
+  // the page is visible.
+  #syncInboxLoop(): void {
+    const want =
+      this.#session !== undefined &&
+      this.state.inbox !== undefined &&
+      this.state.subs.some((s) => s.mode === "webhook");
+    if (want && !this.#inboxTimer) {
+      this.#inboxTimer = setInterval(() => this.#fetchInbox(), INBOX_EVERY_MS);
+    } else if (!want && this.#inboxTimer) {
+      clearInterval(this.#inboxTimer);
+      this.#inboxTimer = undefined;
+    }
+  }
+
+  #fetchInbox(): void {
+    const inbox = this.state.inbox;
+    if (!inbox || document.visibilityState === "hidden") return;
+    fetch(inspectorApi(`events/inboxes/${inbox.id}`))
+      .then((r) => r.json())
+      .then((b: { deliveries?: InboxDelivery[] }) =>
+        this.#set({
+          inboxDeliveries: (b.deliveries ?? []).slice(-MAX_DELIVERIES * 5),
+        })
+      )
+      .catch(() => undefined);
+  }
+
+  // One events/poll per poll subscription per tick. At most one request in
+  // flight per subscription, so a slow response can never land after a newer
+  // one and move the cursor backwards.
+  #pollAll(): void {
+    const session = this.#session;
+    if (!session) return;
+    for (const sub of this.state.subs) {
+      if (sub.mode !== "poll" || this.#inFlight.has(sub.key)) continue;
+      this.#inFlight.add(sub.key);
+      pollEvents(session, {
+        name: sub.name,
+        arguments: sub.arguments,
+        cursor: sub.cursor,
+      })
+        .then((result) => {
+          const received = new Date().toISOString();
+          const newestFirst: Delivery[] = result.events
+            .map((ev: EventEnvelope) => ({
+              key: `${sub.key}-${ev.eventId}`,
+              receivedAt: received,
+              label: `${ev.name} · ${ev.eventId}`,
+              body: ev,
+            }))
+            .reverse();
+          this.#setSubs((all) =>
+            all.map((s) =>
+              s.key === sub.key
+                ? {
+                    ...s,
+                    cursor: result.cursor,
+                    error: undefined,
+                    truncated: result.truncated,
+                    polled: [...newestFirst, ...s.polled].slice(
+                      0,
+                      MAX_DELIVERIES
+                    ),
+                  }
+                : s
+            )
+          );
+        })
+        .catch((e: Error) =>
+          this.#setSubs((all) =>
+            all.map((s) => (s.key === sub.key ? { ...s, error: e.message } : s))
+          )
+        )
+        .finally(() => this.#inFlight.delete(sub.key));
+    }
+  }
+
+  async subscribe(
+    args: Record<string, unknown>,
+    name: string,
+    how: DeliveryMode
+  ): Promise<void> {
+    const session = this.#session;
+    if (!session) throw new Error("Not connected");
+    const now = new Date().toISOString();
+    if (how === "poll") {
+      const first = await pollEvents(session, { name, arguments: args });
+      const key = `poll-${localKey()}`;
+      this.#setSubs((all) => [
+        {
+          key,
+          id: null,
+          mode: "poll",
+          name,
+          arguments: args,
+          createdAt: now,
+          refreshBefore: null,
+          cursor: first.cursor,
+          polled: [],
+        },
+        ...all,
+      ]);
+      this.#expand(key);
+      return;
+    }
+    const inbox = this.state.inbox;
+    if (!inbox) throw new Error("Webhook inbox not ready");
+    const result = await subscribeEvent(session, {
+      name,
+      arguments: args,
+      url: inbox.url,
+      secret: inbox.secret,
+    });
+    this.#setSubs((all) => {
+      const existing = all.find((s) => s.id === result.id);
+      const next: OwnSubscription = {
+        key: existing?.key ?? `webhook-${result.id}`,
+        id: result.id,
+        mode: "webhook",
+        name,
+        arguments: args,
+        createdAt: existing?.createdAt ?? now,
+        refreshBefore: result.refreshBefore,
+        cursor: result.cursor,
+        polled: [],
+      };
+      return [next, ...all.filter((s) => s.id !== result.id)];
+    });
+    this.#expand(`webhook-${result.id}`);
+  }
+
+  async unsubscribe(sub: OwnSubscription): Promise<void> {
+    const inbox = this.state.inbox;
+    if (sub.mode === "webhook" && inbox && this.#session)
+      await unsubscribeEvent(this.#session, {
+        name: sub.name,
+        arguments: sub.arguments,
+        url: inbox.url,
+      });
+    this.#setSubs((all) => all.filter((s) => s.key !== sub.key));
+  }
+}
+
+const controllers = new Map<string, EventsSubscriptions>();
+
+function controllerFor(id: string): EventsSubscriptions {
+  let c = controllers.get(id);
+  if (!c) {
+    c = new EventsSubscriptions(id);
+    controllers.set(id, c);
+  }
+  return c;
+}
+
+/**
+ * Runs a server's events loops while it is connected. The layout calls this
+ * for the selected server, so polling continues on every tab.
+ */
+export function useEventsSubscriptionsRunner(
+  server: McpServer | undefined
+): void {
+  const id = server?.id;
+  const ready = server?.state === "ready" && supportsEvents(server);
+  const session = ready ? eventsSessionOf(server) : undefined;
+  useEffect(() => {
+    if (!id || !session) return;
+    const c = controllerFor(id);
+    c.resume(session);
+    return () => c.pause();
+  }, [id, session]);
+}
+
+/** A server's subscriptions and the actions on them, for the Events tab. */
+export function useEventsSubscriptions(server: McpServer) {
+  const c = useMemo(() => controllerFor(server.id), [server.id]);
+  const state = useSyncExternalStore(
+    subscribeStore,
+    () => c.state,
+    () => EMPTY
+  );
+  return { state, controller: c };
+}

@@ -17,6 +17,7 @@ import { SkillsTab } from "@/client/components/SkillsTab";
 import { EventsTab } from "@/client/components/EventsTab";
 import { supportsEvents } from "@/client/utils/eventsProtocol";
 import { useEventsCatalog } from "@/client/utils/eventsCatalog";
+import { useEventsSubscriptionsRunner } from "@/client/utils/eventsSubscriptions";
 import { SamplingTab } from "@/client/components/SamplingTab";
 import { ServerMetadataTab } from "@/client/components/ServerMetadataTab";
 import { ToolsTab } from "@/client/components/ToolsTab";
@@ -96,6 +97,8 @@ export function LayoutContent({
   // Load the events catalog on connect, as the connection does for tools, so
   // the Events tab opens with it.
   useEventsCatalog(selectedServer);
+  // Keep the events poll loop and webhook inbox running on every tab.
+  useEventsSubscriptionsRunner(selectedServer);
 
   const {
     accessToken,

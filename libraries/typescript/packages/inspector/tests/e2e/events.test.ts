@@ -130,6 +130,9 @@ test.describe("Events tab", () => {
     await expect(
       page.getByText("Select an event to get started")
     ).toBeVisible();
+    await expect(page.getByTestId("events-insecure-banner")).toContainText(
+      "Anonymous webhook subscriptions are allowed"
+    );
 
     const item = page.getByTestId("event-item-note.created");
     await expect(item).toBeVisible();
@@ -217,8 +220,12 @@ test.describe("Events tab", () => {
     await expect(sub).toHaveCount(1);
     await expect(sub).toContainText("poll");
 
+    // Polling keeps running while another tab is shown.
+    await tabLocator(page, "tools").click();
     const note = nextNote();
     await devServer.emit(note);
+    await page.waitForTimeout(4_000);
+    await tabLocator(page, "events").click();
     await expect(
       sub.getByTestId("events-delivery-row").filter({ hasText: note.noteId })
     ).toHaveCount(1, { timeout: 15_000 });
@@ -236,7 +243,8 @@ test.describe("Events tab", () => {
 
     const notice = page.getByTestId("events-auth-notice");
     await expect(notice).toBeVisible();
-    await expect(notice).toContainText("Webhook subscription needs sign-in");
+    await expect(notice).toContainText("Webhooks need an authenticated server");
+    await expect(page.getByTestId("events-insecure-banner")).toHaveCount(0);
     await expect(notice).toContainText("Use Poll delivery instead");
     await expect(page.getByTestId("events-subscription")).toHaveCount(0);
 
