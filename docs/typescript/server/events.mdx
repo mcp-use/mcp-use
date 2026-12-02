@@ -47,8 +47,10 @@ await messageCreated.emit(
 ```
 
 - A subscription matches when every argument that has a same-named top-level
-  field in `data` is equal (`channel_id` above). Pass `matches(args, data)` to
-  filter differently.
+  field in `data` is equal (`channel_id` above), whoever subscribed. Pass
+  `match(ctx, event, args)` to filter differently, and see
+  [Scope events to the subscriber](#scope-events-to-the-subscriber) when events
+  carry one user's data.
 - `eventId` should be stable for the underlying change; receivers deduplicate
   on it. It is generated when omitted. ChatGPT deliveries also use it as the
   `webhook-id` header; official-dialect deliveries get a server-generated
@@ -66,6 +68,61 @@ await messageCreated.emit(
     .emit({ folder, noteId, title }, { eventId: noteId })
     .catch((err) => console.error(`note.created emit failed: ${err}`));
   ```
+
+## Scope events to the subscriber
+
+Subscription `arguments` are chosen by the client, so they narrow a stream but
+can't decide who may read it. A client that subscribes to `note.created` with
+`{}` matches every note by default, including other users' notes. Two hooks
+receive the subscriber, as in the official TypeScript SDK:
+
+- `match(ctx, event, args)` decides whether an emitted event goes to a
+  subscription. It runs for each webhook subscription on `emit` and for each
+  logged event on `events/poll`. A throwing `match` skips that subscription and
+  is logged.
+- `onSubscribe(ctx, args)` checks that the subscriber may subscribe with these
+  arguments, as SEP-3415 requires. Throw `EventsError("forbidden", message)` to
+  answer `-32024` `Forbidden`. It runs on every webhook `events/subscribe`
+  (refreshes included) before the callback is verified, and on every
+  `events/poll`, since poll keeps no state: keep it cheap.
+
+```ts
+import { EventsError, MCPServer } from "mcp-use";
+
+const noteCreated = server.event({
+  name: "note.created",
+  inputSchema: z.object({ folder: z.string().optional() }),
+  payloadSchema: z.object({
+    ownerId: z.string(),
+    folder: z.string(),
+    noteId: z.string(),
+  }),
+  onSubscribe: async (ctx, { folder }) => {
+    if (ctx.userId === null)
+      throw new EventsError("forbidden", "Sign in to follow notes");
+    if (folder && !(await canRead(ctx.userId, folder)))
+      throw new EventsError("forbidden", "No access to this folder");
+  },
+  match: (ctx, { data }, { folder }) =>
+    data.ownerId === ctx.userId && (!folder || data.folder === folder),
+});
+
+// In a tool: emit with the owner, from ctx.auth.user.id.
+await noteCreated.emit({ ownerId: ctx.auth.user.id, folder, noteId });
+```
+
+`ctx` holds:
+
+| Field       | Value                                                                                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `principal` | Who subscribed: `issuer\|sub` from an mcp-use OAuth provider, `user:<sub>` from a verifier that sets `extra.sub`, `client:<id>` when only the OAuth client is known, else `null`. |
+| `userId`    | The `sub` claim, the value tools see as `ctx.auth.user.id`. `null` without one.                                                                                                   |
+| `mode`      | `"webhook"` or `"poll"`.                                                                                                                                                          |
+| `name`      | The event name.                                                                                                                                                                   |
+
+Webhook subscriptions store their principal, so `match` sees the subscriber on
+every later `emit`, on any replica. Receiving an event never authorizes the
+client to act: its tool calls go through normal authorization.
 
 ## What the server does
 
@@ -114,7 +171,8 @@ store (kept for 1 hour, at most 1000 entries per event), and the cursor is a
 position in that log.
 
 - `cursor: null` starts from now: no events, a fresh cursor.
-- Events are filtered with the same matching as webhook subscriptions.
+- Events are filtered with the same `match` as webhook subscriptions, with the
+  caller as `ctx`, after `onSubscribe` accepts the poll.
 - `hasMore: true` means poll again at once; otherwise wait `nextPollMs`
   (5000 by default, `events.pollIntervalMs`).
 - `truncated: true` means events may have been skipped: the cursor is older
@@ -313,11 +371,17 @@ mcp-use client my-server events unsubscribe message.created channel_id=c1 --url 
 `subscribe` generates and prints a `whsec_` secret unless you pass `--secret`.
 
 <Frame caption="Subscribe a local receiver, create a note, see the delivery, then unsubscribe.">
-  <img src="/images/events/cli-subscribe.gif" alt="mcp-use client subscribing a webhook to note.created, receiving a delivery, and unsubscribing" />
+  <img
+    src="/images/events/cli-subscribe.gif"
+    alt="mcp-use client subscribing a webhook to note.created, receiving a delivery, and unsubscribing"
+  />
 </Frame>
 
 <Frame caption="Poll from a cursor: only the inbox note is returned.">
-  <img src="/images/events/cli-poll.gif" alt="mcp-use client polling note.created with a cursor" />
+  <img
+    src="/images/events/cli-poll.gif"
+    alt="mcp-use client polling note.created with a cursor"
+  />
 </Frame>
 
 ## Inspector
@@ -328,7 +392,10 @@ the Inspector's built-in webhook inbox as the callback. Each delivery shows its
 callback path is the only Inspector path reachable through the tunnel.
 
 <Frame caption="Subscribe from the Events tab, call create_note from Tools, inspect the delivery, then unsubscribe.">
-  <img src="/images/events/inspector-events.gif" alt="Inspector Events tab subscribing to note.created and showing a signed delivery" />
+  <img
+    src="/images/events/inspector-events.gif"
+    alt="Inspector Events tab subscribing to note.created and showing a signed delivery"
+  />
 </Frame>
 
 See [`examples/mcp-events`](https://github.com/mcp-use/mcp-use/tree/main/libraries/typescript/packages/server/examples/mcp-events) for a complete server.

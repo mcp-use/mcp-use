@@ -11,11 +11,15 @@
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 
-import type {
-  AnyEventDefinition,
-  EmitOptions,
-  EmitResult,
-  EventsOptions,
+import {
+  EventsError,
+  type AnyEventDefinition,
+  type EmitOptions,
+  type EmitResult,
+  type EventContext,
+  type EventDeliveryMode,
+  type EventOccurrence,
+  type EventsOptions,
 } from "./define.js";
 import {
   fileEventsStore,
@@ -316,7 +320,12 @@ async function validateArgs(def: AnyEventDefinition, value: unknown) {
 }
 
 /** Default filter: same-named argument and top-level data fields must be equal. */
-function declarativeMatch(args: Record<string, unknown>, data: unknown) {
+function declarativeMatch(
+  _ctx: EventContext,
+  event: EventOccurrence,
+  args: Record<string, unknown>
+) {
+  const data = event.data;
   if (data === null || typeof data !== "object") return true;
   const d = data as Record<string, unknown>;
   return Object.entries(args).every(
@@ -446,6 +455,7 @@ export class EventsRuntime {
   ): Promise<{ outcome: RpcOutcome; status?: number }> {
     const p = record(params) ?? {};
     const dialect = pickDialect(p, ctx);
+    const principal = principalOf(authInfo);
     try {
       if (method !== "events/list") await this.#checkHeaders(p, ctx, dialect);
       switch (method) {
@@ -454,21 +464,19 @@ export class EventsRuntime {
         case "events/subscribe":
           return {
             outcome: {
-              result: await this.#subscribe(p, principalOf(authInfo), dialect),
+              result: await this.#subscribe(p, principal, dialect),
             },
           };
         case "events/unsubscribe":
           return {
             outcome: {
-              result: await this.#unsubscribe(
-                p,
-                principalOf(authInfo),
-                dialect
-              ),
+              result: await this.#unsubscribe(p, principal, dialect),
             },
           };
         case "events/poll":
-          return { outcome: { result: await this.#poll(p, dialect) } };
+          return {
+            outcome: { result: await this.#poll(p, principal, dialect) },
+          };
         default:
           return {
             outcome: {
@@ -476,7 +484,15 @@ export class EventsRuntime {
             },
           };
       }
-    } catch (error) {
+    } catch (thrown) {
+      const error =
+        thrown instanceof EventsError
+          ? new RpcError(
+              thrown.code === "forbidden" ? FORBIDDEN : INVALID_PARAMS,
+              thrown.message,
+              thrown.data
+            )
+          : thrown;
       if (error instanceof RpcError)
         return {
           outcome: {
@@ -623,6 +639,7 @@ export class EventsRuntime {
       principal,
       dialect
     );
+    await def.onSubscribe?.(contextOf(def.name, principal, "webhook"), args);
     const secret = delivery.secret;
     if (parseWebhookSecret(secret) === undefined)
       throw new RpcError(
@@ -845,20 +862,21 @@ export class EventsRuntime {
         `${name}: data does not match payloadSchema: ${JSON.stringify(checked.issues)}`
       );
     const eventId = options.eventId ?? `evt_${randomId()}`;
+    const occurrence: EventOccurrence = {
+      eventId,
+      timestamp: (options.timestamp ?? new Date()).toISOString(),
+      data: checked.value,
+    };
     const body = JSON.stringify({
       eventId,
       name,
-      timestamp: (options.timestamp ?? new Date()).toISOString(),
+      timestamp: occurrence.timestamp,
       data: checked.value,
       cursor: null,
     });
     if (new TextEncoder().encode(body).length > MAX_BODY_BYTES)
       throw new RangeError(`${name}: event body exceeds 256 KiB`);
-    await this.#append(name, {
-      eventId,
-      timestamp: (JSON.parse(body) as { timestamp: string }).timestamp,
-      data: checked.value,
-    });
+    await this.#append(name, occurrence);
 
     let deliveries = 0;
     const now = Date.now();
@@ -871,8 +889,8 @@ export class EventsRuntime {
         await this.#store.srem(`subs:${name}`, id);
         continue;
       }
-      const match = def.matches ?? declarativeMatch;
-      if (!match(sub.arguments as never, checked.value as never)) continue;
+      const ctx = contextOf(name, sub.principal, "webhook");
+      if (!this.#matches(def, ctx, occurrence, sub.arguments)) continue;
       const job: Job = {
         subId: id,
         eventId,
@@ -887,6 +905,30 @@ export class EventsRuntime {
     }
     if (deliveries > 0) await this.process();
     return { eventId, deliveries };
+  }
+
+  /**
+   * Run the definition's `match`, or the default filter. A throwing `match`
+   * skips this subscription only.
+   */
+  #matches(
+    def: AnyEventDefinition,
+    ctx: EventContext,
+    event: EventOccurrence,
+    args: Record<string, unknown>
+  ): boolean {
+    try {
+      return (def.match ?? declarativeMatch)(
+        ctx,
+        event as never,
+        args as never
+      );
+    } catch (error) {
+      console.warn(
+        `[mcp-use] events: ${def.name} match threw; event ${event.eventId} skipped for this subscription: ${(error as Error)?.message ?? String(error)}`
+      );
+      return false;
+    }
   }
 
   /**
@@ -1046,9 +1088,12 @@ export class EventsRuntime {
   }
 
   /** `events/poll`: stateless; the opaque cursor is a position in the log. */
-  async #poll(p: Record<string, unknown>, dialect: Dialect) {
+  async #poll(p: Record<string, unknown>, principal: string, dialect: Dialect) {
     const def = this.#def(p, dialect);
     const args = await validateArgs(def, p.arguments);
+    const ctx = contextOf(def.name, principal, "poll");
+    const argsValue = (args.value ?? {}) as Record<string, unknown>;
+    await def.onSubscribe?.(ctx, argsValue as never);
     const max =
       typeof p.maxEvents === "number" && p.maxEvents >= 1
         ? Math.min(Math.floor(p.maxEvents), 1000)
@@ -1071,7 +1116,6 @@ export class EventsRuntime {
     let truncated = at.seq < floor;
     const minAt =
       typeof p.maxAgeMs === "number" ? Date.now() - p.maxAgeMs : -Infinity;
-    const match = def.matches ?? declarativeMatch;
     const events: unknown[] = [];
     let last = Math.max(at.seq, floor);
     let hasMore = false;
@@ -1088,7 +1132,12 @@ export class EventsRuntime {
           truncated = true;
           continue;
         }
-        if (!match(args.value as never, e.data as never)) continue;
+        const occurrence = {
+          eventId: e.eventId,
+          timestamp: e.timestamp,
+          data: e.data,
+        };
+        if (!this.#matches(def, ctx, occurrence, argsValue)) continue;
         events.push({
           eventId: e.eventId,
           name: def.name,
@@ -1267,6 +1316,24 @@ export class EventsRuntime {
       "events: cannot unseal a webhook secret (MCP_USE_PLATFORM_SECRET changed?)"
     );
   }
+}
+
+/** The `EventContext` for a subscriber, from its stored principal. */
+function contextOf(
+  name: string,
+  principal: string,
+  mode: EventDeliveryMode
+): EventContext {
+  if (principal === "anonymous")
+    return { name, principal: null, userId: null, mode };
+  let userId: string | null = null;
+  if (principal.startsWith("user:")) userId = principal.slice(5);
+  else if (!principal.startsWith("client:")) {
+    // `iss|sub`: issuers are URLs without `|`; a `sub` may contain one.
+    const bar = principal.indexOf("|");
+    userId = bar === -1 ? null : principal.slice(bar + 1);
+  }
+  return { name, principal, userId, mode };
 }
 
 /**

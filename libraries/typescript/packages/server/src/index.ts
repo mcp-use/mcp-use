@@ -8,11 +8,16 @@
 export { MCPServer } from "./server.js";
 export type { ListenOptions } from "./server.js";
 export { createMcpMount } from "./mount-mcp.js";
+export { EventsError } from "./events/define.js";
 export type {
   EmitOptions,
   EmitResult,
+  EventContext,
   EventDefinition,
+  EventDeliveryMode,
   EventHandle,
+  EventOccurrence,
+  EventsErrorCode,
   EventsOptions,
   InferEventSchema,
 } from "./events/define.js";

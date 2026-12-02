@@ -8,6 +8,65 @@ import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
 import type { EventsStore } from "./store.js";
 
+/** How a subscription receives its events. */
+export type EventDeliveryMode = "webhook" | "poll";
+
+/**
+ * Who is subscribing, passed to `onSubscribe` and `match`. Mirrors the
+ * official TypeScript SDK's `EventContext`.
+ */
+export interface EventContext {
+  /** The event name. */
+  readonly name: string;
+  /**
+   * The authenticated subscriber, the key subscriptions are stored under: `iss|sub` from an mcp-use OAuth provider,
+   * `user:<sub>` from a verifier that sets `extra.sub`, or `client:<id>` when
+   * only the OAuth client is known. `null` for an unauthenticated caller.
+   */
+  readonly principal: string | null;
+  /**
+   * The subscriber's `sub` claim, the same value built-in OAuth providers
+   * give tools as `ctx.auth.user.id`. `null` when the caller is
+   * unauthenticated or only its OAuth client is known.
+   */
+  readonly userId: string | null;
+  /** How this subscription's events are delivered. */
+  readonly mode: EventDeliveryMode;
+}
+
+/** One emitted event, as `match` sees it. */
+export interface EventOccurrence<D = unknown> {
+  /** The event's `eventId`. */
+  eventId: string;
+  /** ISO 8601 occurrence time. */
+  timestamp: string;
+  /** The payload, valid against the event's `payloadSchema`. */
+  data: D;
+}
+
+/** Codes an {@link EventsError} can carry. */
+export type EventsErrorCode = "forbidden" | "invalidParams";
+
+/**
+ * Throw from `onSubscribe` to refuse a subscription or a poll. `forbidden`
+ * answers `-32024` (`Forbidden`), `invalidParams` answers `-32602`.
+ */
+export class EventsError extends Error {
+  /**
+   * @param code - Which JSON-RPC error the client receives.
+   * @param message - The error message sent to the client.
+   * @param data - Optional JSON-RPC error `data`.
+   */
+  constructor(
+    readonly code: EventsErrorCode,
+    message: string,
+    readonly data?: unknown
+  ) {
+    super(message);
+    this.name = "EventsError";
+  }
+}
+
 /** An event a server publishes, listed by `events/list`. */
 export interface EventDefinition<
   I extends StandardSchemaWithJSON | undefined = undefined,
@@ -22,12 +81,29 @@ export interface EventDefinition<
   /** The event `data`. Emitted data is validated against it. */
   payloadSchema?: P;
   /**
-   * Custom filter. By default a subscription matches when every argument
-   * whose name is also a top-level field of `data` has an equal value.
+   * Check that `ctx.principal` may subscribe with these arguments, as
+   * SEP-3415 requires at subscribe time. Throw an {@link EventsError}
+   * (`forbidden`) to refuse. Runs on every webhook `events/subscribe`,
+   * including refreshes, before the callback is verified, and on every
+   * `events/poll`, since poll keeps no subscription state: keep it cheap.
    */
-  matches?: (
-    args: InferEventSchema<I, Record<string, unknown>>,
-    data: InferEventSchema<P, unknown>
+  onSubscribe?: (
+    ctx: EventContext,
+    args: InferEventSchema<I, Record<string, unknown>>
+  ) => void | Promise<void>;
+  /**
+   * Whether an emitted event goes to a subscription. Without it, a
+   * subscription matches when every argument whose name is also a top-level
+   * field of `data` has an equal value, whoever subscribed. Arguments are
+   * chosen by the client, so events that carry one user's data must check
+   * the subscriber here, for example
+   * `(ctx, e) => e.data.ownerId === ctx.userId`. A throwing `match` skips
+   * the event for that subscription and is logged.
+   */
+  match?: (
+    ctx: EventContext,
+    event: EventOccurrence<InferEventSchema<P, unknown>>,
+    args: InferEventSchema<I, Record<string, unknown>>
   ) => boolean;
 }
 
