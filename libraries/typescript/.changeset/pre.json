@@ -1,0 +1,19 @@
+{
+  "mode": "pre",
+  "tag": "canary",
+  "initialVersions": {
+    "@mcp-use/agent": "2.0.27",
+    "@mcp-use/cli": "5.5.0",
+    "@mcp-use/client": "2.4.6",
+    "create-mcp-use-app": "2.1.2",
+    "@mcp-use/inspector": "20.3.35",
+    "mcp-use": "2.12.11",
+    "@mcp-use/tunnel": "0.2.2"
+  },
+  "changesets": [
+    "inspector-events-state",
+    "mcp-events-chatgpt",
+    "mcp-events-subscriber-scoping",
+    "mcp-events-webhook-auth-clarity"
+  ]
+}
