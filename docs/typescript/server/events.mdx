@@ -94,7 +94,8 @@ receive the subscriber, as in the official TypeScript SDK:
   `events/poll`, since poll keeps no state: keep it cheap.
 
 ```ts
-import { EventsError, MCPServer } from "mcp-use";
+// On a server with OAuth configured. `canRead` stands for your own access check.
+import { EventsError } from "mcp-use";
 
 const noteCreated = server.event({
   name: "note.created",
@@ -114,18 +115,22 @@ const noteCreated = server.event({
     data.ownerId === ctx.userId && (!folder || data.folder === folder),
 });
 
-// In a tool: emit with the owner, from ctx.auth.user.id.
-await noteCreated.emit({ ownerId: ctx.auth.user.id, folder, noteId });
+// In a tool callback: record the owner as the same id `ctx.userId` holds.
+await noteCreated.emit({
+  ownerId: String(ctx.auth.payload.sub),
+  folder,
+  noteId,
+});
 ```
 
 `ctx` holds:
 
-| Field       | Value                                                                                                                                                                             |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `principal` | Who subscribed: `issuer\|sub` from an mcp-use OAuth provider, `user:<sub>` from a verifier that sets `extra.sub`, `client:<id>` when only the OAuth client is known, else `null`. |
-| `userId`    | The `sub` claim, the value tools see as `ctx.auth.user.id`. `null` without one.                                                                                                   |
-| `mode`      | `"webhook"` or `"poll"`.                                                                                                                                                          |
-| `name`      | The event name.                                                                                                                                                                   |
+| Field       | Value                                                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `principal` | Who subscribed: `issuer\|sub` from an mcp-use OAuth provider, `user:<id>` from a `sub` without an issuer or from the mapped `ctx.auth.user.id`, `client:<id>` when only the OAuth client is known, else `null`. |
+| `userId`    | The token's `sub` claim, which tools read as `ctx.auth.payload.sub` (with the OAuth Proxy, `<provider>:<subject>`), else the mapped `ctx.auth.user.id`. `null` without one.                                     |
+| `mode`      | `"webhook"` or `"poll"`.                                                                                                                                                                                        |
+| `name`      | The event name.                                                                                                                                                                                                 |
 
 Webhook subscriptions store their principal, so `match` sees the subscriber on
 every later `emit`, on any replica. Receiving an event never authorizes the

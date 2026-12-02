@@ -29,14 +29,17 @@ export interface EventContext {
   /** The event name. */
   readonly name: string;
   /**
-   * The authenticated subscriber, the key subscriptions are stored under: `iss|sub` from an mcp-use OAuth provider,
-   * `user:<sub>` from a verifier that sets `extra.sub`, or `client:<id>` when
-   * only the OAuth client is known. `null` for an unauthenticated caller.
+   * The authenticated subscriber, the key subscriptions are stored under:
+   * `iss|sub` from an mcp-use OAuth provider, `user:<id>` from a `sub`
+   * without an issuer or from the mapped `ctx.auth.user.id`, or
+   * `client:<id>` when only the OAuth client is known. `null` for an
+   * unauthenticated caller.
    */
   readonly principal: string | null;
   /**
-   * The subscriber's `sub` claim, the same value built-in OAuth providers
-   * give tools as `ctx.auth.user.id`. `null` when the caller is
+   * The subscriber's user id: the token's `sub` claim, which tools read as
+   * `ctx.auth.payload.sub` (with the OAuth Proxy, `<provider>:<subject>`),
+   * else the mapped `ctx.auth.user.id`. `null` when the caller is
    * unauthenticated or only its OAuth client is known.
    */
   readonly userId: string | null;

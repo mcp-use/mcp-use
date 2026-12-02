@@ -1339,8 +1339,9 @@ function contextOf(
 /**
  * The subject a subscription belongs to. mcp-use OAuth providers put the
  * verified claims on `extra.payload`; the canonical form is `iss|sub`. A
- * bare `extra.sub` (custom verifiers) is also accepted. Falling back to the
- * OAuth client would let every user of one client share subscriptions.
+ * bare `extra.sub` (custom verifiers) is also accepted, then the mapped
+ * `extra.user.id`. Falling back to the OAuth client would let every user of
+ * one client share subscriptions.
  */
 function principalOf(authInfo: AuthInfo | undefined): string {
   const extra = record(authInfo?.extra);
@@ -1352,5 +1353,8 @@ function principalOf(authInfo: AuthInfo | undefined): string {
       ? `${iss}|${sub}`
       : `user:${sub}`;
   }
+  // A custom provider whose payload has no `sub` still maps a user.
+  const id = record(extra?.user)?.id;
+  if (typeof id === "string" && id !== "") return `user:${id}`;
   return authInfo?.clientId ? `client:${authInfo.clientId}` : "anonymous";
 }

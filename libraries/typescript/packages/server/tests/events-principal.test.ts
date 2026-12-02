@@ -241,4 +241,61 @@ describe("events scoped to the subscriber", () => {
     expect((await poll(runtime, user("bob"))).error?.code).toBe(-32024);
     expect((await poll(runtime, user("alice"))).result).toBeDefined();
   });
+  it("onSubscribe runs on a webhook refresh and can refuse it", async () => {
+    let allowed = true;
+    const runtime = new EventsRuntime(
+      new Map([
+        [
+          "note.created",
+          {
+            ...note,
+            onSubscribe: () => {
+              if (!allowed) throw new EventsError("forbidden", "Revoked");
+            },
+          },
+        ],
+      ]),
+      { fetch: echo }
+    );
+    const first = await runtime.handle(
+      "events/subscribe",
+      webhook(ALICE_HOOK),
+      user("alice"),
+      ctx()
+    );
+    expect("result" in first.outcome).toBe(true);
+
+    allowed = false;
+    const refresh = await runtime.handle(
+      "events/subscribe",
+      webhook(ALICE_HOOK),
+      user("alice"),
+      ctx()
+    );
+    expect((refresh.outcome as { error: { code: number } }).error.code).toBe(
+      -32024
+    );
+  });
+
+  it("uses the mapped user id when the token payload has no sub", async () => {
+    const seen: (string | null)[] = [];
+    const runtime = new EventsRuntime(
+      new Map([
+        [
+          "note.created",
+          { ...note, onSubscribe: (c) => void seen.push(c.userId) },
+        ],
+      ]),
+      { fetch: echo }
+    );
+    const mapped = (id: string): AuthInfo => ({
+      token: `token-${id}`,
+      clientId: "shared-client",
+      scopes: [],
+      extra: { payload: {}, user: { id } },
+    });
+    await poll(runtime, mapped("alice"));
+    await poll(runtime, mapped("bob"));
+    expect(seen).toEqual(["alice", "bob"]);
+  });
 });
