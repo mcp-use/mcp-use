@@ -946,7 +946,7 @@ test("evals export flags a suite with only experimental clients, whose file push
   expect(cloud.requests.map((r) => r.method)).not.toContain("PATCH");
 });
 
-test.for([
+test.for<[string, Partial<Suite>, string]>([
   [
     "has no task",
     { task: null, clients: [{ client: "inspector", model: "openai/gpt-5" }] },
@@ -967,7 +967,7 @@ test.for([
     },
     "claude-code's models have different tool-search settings",
   ],
-] as const)(
+])(
   "evals export warns when a suite %s, since its file can't be pushed back as is",
   async ([, fields, warning], { cloud, cli }) => {
     server(cloud);
