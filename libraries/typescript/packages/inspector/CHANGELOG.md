@@ -1,5 +1,11 @@
 # @mcp-use/inspector
 
+## 20.3.35
+
+### Patch Changes
+
+- 5564559: Rebuild bundled workspace code and synchronize published internal package metadata.
+
 ## 20.3.35-canary.0
 
 ### Patch Changes
