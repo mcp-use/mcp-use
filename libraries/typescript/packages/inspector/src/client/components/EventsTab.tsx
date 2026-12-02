@@ -1124,9 +1124,7 @@ export function EventsTab({ server }: { server: McpServer }) {
             This server runs with insecure events (
             <code className="font-mono">MCP_USE_EVENTS_INSECURE=1</code>, set by{" "}
             <code className="font-mono">mcp-use dev</code>), so it also accepts{" "}
-            <code className="font-mono">http:</code> and private callback URLs.
-            A deployed server refuses webhooks from clients that aren&apos;t
-            signed in.{" "}
+            <code className="font-mono">http:</code> and private callback URLs.{" "}
             <a
               href={WEBHOOK_AUTH_DOCS}
               target="_blank"
