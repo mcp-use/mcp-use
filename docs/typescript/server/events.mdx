@@ -26,9 +26,11 @@ sequenceDiagram
     participant S as Your mcp-use server
     participant T as Your tool or backend
 
-    C->>S: events/subscribe message.created { channel_id: "c1" }
-    Note over S: onSubscribe(ctx, args) checks access,<br/>then the subscription is stored
-    S-->>C: { id, refreshBefore }
+    opt Webhook delivery only
+        C->>S: events/subscribe message.created { channel_id: "c1" }
+        Note over S: onSubscribe(ctx, args) checks access,<br/>then the subscription is stored
+        S-->>C: { id, refreshBefore }
+    end
 
     T->>S: messageCreated.emit({ channel_id: "c1", ... })
     Note over S: match(ctx, event, args) picks<br/>the subscriptions that get it
@@ -37,6 +39,7 @@ sequenceDiagram
         S->>C: POST signed event to the callback URL
     else Poll delivery
         C->>S: events/poll { cursor }
+        Note over S: onSubscribe(ctx, args) runs on every poll
         S-->>C: { events, cursor, nextPollMs }
     end
 ```
@@ -104,8 +107,9 @@ Pass an `eventId` that stays the same for the same change (a message id, a
 deployment id). Clients use it to ignore duplicates. One is generated if you
 leave it out.
 
-`emit()` throws if the store is unreachable. When the event follows a write that
-already succeeded, catch the error so the tool call still succeeds:
+`emit()` throws if it can't read the subscriptions or queue the deliveries in
+the store. A failed write to the poll log is logged instead. When the event
+follows a write that already succeeded, catch the error so the tool call still succeeds:
 
 ```ts
 await messageCreated
@@ -199,16 +203,19 @@ The client picks how it receives events. Your server code is the same for both.
 
 ### Webhooks
 
-- Before the first delivery to a URL, the server sends a signed verification
-  challenge and expects the client to echo it back.
+- When a subscriber first subscribes with a callback URL, the server sends a
+  signed verification challenge during `events/subscribe` and expects the
+  client to echo it back. A passed check is remembered for that subscriber and
+  URL for an hour.
 - Each event is one POST, signed with HMAC-SHA256 using the client's `whsec_`
   secret (`webhook-id`, `webhook-timestamp` and `webhook-signature` headers).
 - Failed deliveries are retried after 10 s, 1 min, 5 min, 30 min and 2 h with
   the same `eventId`. A `410` response removes the subscription.
 - Subscriptions last 24 hours by default (`events.defaultTtlMs`). Clients renew
   by subscribing again.
-- Callbacks must be HTTPS and can't point at private or loopback addresses,
-  except under `mcp-use dev`.
+- By default, callbacks must be HTTPS and can't point at private or loopback
+  addresses. `mcp-use dev` relaxes this, as does `events.allowInsecureCallbacks`,
+  which is for trusted local development only.
 
 Retries run on an in-process timer, so they need a long-running server (`mcp-use dev`,
 `node`, a container). On serverless hosts, a due retry runs on the next `emit()`.
@@ -452,8 +459,8 @@ the headers `webhook-id`, `webhook-timestamp`, `webhook-signature`
 
 A subscription's id comes from the subscriber, callback URL, event name and
 arguments, so subscribing again with the same values renews it. `ttlMs`
-omitted grants 24 hours, a number is clamped between 1 minute and 30 days, and
-`null` means no expiry (`refreshBefore: null`).
+omitted grants 24 hours, a positive number is clamped between 1 minute and 30
+days, `0` or a negative number is rejected, and `null` means no expiry (`refreshBefore: null`).
 
 </Accordion>
 
