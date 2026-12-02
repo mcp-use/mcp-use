@@ -593,7 +593,7 @@ export function EventsTab({ server }: { server: McpServer }) {
             data-testid="events-auth-notice"
             className="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 space-y-2"
           >
-            <p className="font-medium">Webhooks need an authenticated server</p>
+            <p className="font-medium">Webhooks need an authenticated client</p>
             <p>
               This server only accepts webhook subscriptions from signed-in
               clients, and the Inspector isn&apos;t signed in to it. A webhook

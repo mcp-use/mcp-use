@@ -53,24 +53,40 @@ export function eventsSessionOf(
   return session ?? undefined;
 }
 
+// Each refresh request bumps the server's generation. A response is applied
+// only if no newer request came in meanwhile; otherwise the request is run
+// again with the current session, so a reconnect or list_changed during an
+// in-flight `events/list` is never lost.
+const generation = new Map<string, number>();
+
 function refresh(server: McpServer): Promise<void> {
   const id = server.id;
+  const gen = (generation.get(id) ?? 0) + 1;
+  generation.set(id, gen);
   const running = pending.get(id);
   if (running) return running;
-  const session = eventsSessionOf(server);
-  if (!session) return Promise.resolve();
-  set(id, { isRefreshing: true });
-  const run = getEventsCatalog(session)
-    .then(({ events, insecure }) =>
-      set(id, { events, insecure, loaded: true, error: null })
-    )
-    .catch((e: unknown) =>
-      set(id, { loaded: true, error: (e as Error)?.message ?? String(e) })
-    )
-    .finally(() => {
+  const run = (async () => {
+    set(id, { isRefreshing: true });
+    try {
+      for (;;) {
+        const want = generation.get(id);
+        const session = eventsSessionOf(server);
+        if (!session) return;
+        try {
+          const { events, insecure } = await getEventsCatalog(session);
+          if (generation.get(id) !== want) continue;
+          set(id, { events, insecure, loaded: true, error: null });
+        } catch (e) {
+          if (generation.get(id) !== want) continue;
+          set(id, { loaded: true, error: (e as Error)?.message ?? String(e) });
+        }
+        return;
+      }
+    } finally {
       pending.delete(id);
       set(id, { isRefreshing: false });
-    });
+    }
+  })();
   pending.set(id, run);
   return run;
 }
@@ -85,10 +101,22 @@ function lastListChanged(server: McpServer | undefined): string | null {
 
 // What each server's catalog was last fetched for, so remounting the tab
 // reuses it instead of asking again.
+// Sessions are tracked by a number, so a removed server's session can be
+// garbage-collected.
 const fetchedFor = new Map<
   string,
-  { session: EventsRequester; change: string | null }
+  { session: number; change: string | null }
 >();
+const sessionIds = new WeakMap<EventsRequester, number>();
+let nextSessionId = 0;
+function sessionIdOf(session: EventsRequester): number {
+  let n = sessionIds.get(session);
+  if (n === undefined) {
+    n = ++nextSessionId;
+    sessionIds.set(session, n);
+  }
+  return n;
+}
 
 /**
  * A server's events catalog. Fetches `events/list` once the connection is
@@ -111,9 +139,10 @@ export function useEventsCatalog(server: McpServer | undefined): {
 
   useEffect(() => {
     if (!server || !id || !session) return;
+    const sid = sessionIdOf(session);
     const last = fetchedFor.get(id);
-    if (last?.session === session && last.change === change) return;
-    fetchedFor.set(id, { session, change });
+    if (last?.session === sid && last.change === change) return;
+    fetchedFor.set(id, { session: sid, change });
     void refresh(server);
     // Refetch only for a new session or a new list_changed notification.
   }, [id, session, change]);

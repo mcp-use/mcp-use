@@ -243,7 +243,7 @@ test.describe("Events tab", () => {
 
     const notice = page.getByTestId("events-auth-notice");
     await expect(notice).toBeVisible();
-    await expect(notice).toContainText("Webhooks need an authenticated server");
+    await expect(notice).toContainText("Webhooks need an authenticated client");
     await expect(page.getByTestId("events-insecure-banner")).toHaveCount(0);
     await expect(notice).toContainText("Use Poll delivery instead");
     await expect(page.getByTestId("events-subscription")).toHaveCount(0);

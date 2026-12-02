@@ -233,7 +233,7 @@ decide what it may receive.
 A request without an access token has the principal `anonymous`. If anonymous
 webhooks were allowed, anyone who can reach the server could register their
 own URL and receive every event, including events that carry other users'
-data. So on the official dialect a deployed server refuses them:
+data. So by default the official dialect refuses them:
 
 ```json
 {
@@ -252,10 +252,12 @@ To receive webhooks from a server, do one of these:
   Clients sign in and each subscription belongs to that user.
 - **Poll instead.** `events/poll` stores nothing, so it works without sign-in.
   `onSubscribe` and `match` still run on every poll.
-- **Allow anonymous webhooks for testing.** `mcp-use dev` sets
-  `MCP_USE_EVENTS_INSECURE=1`, which allows them (along with `http:` and
-  private callback URLs). You can set it on a test deployment too, but never on
-  a production server.
+- **Allow anonymous webhooks for testing.** `MCP_USE_EVENTS_INSECURE=1` or
+  `events.allowInsecureCallbacks: true` allows them, along with `http:` and
+  private callback URLs. `mcp-use dev` sets `MCP_USE_EVENTS_INSECURE=1` when it
+  listens on localhost without `--tunnel`; with a tunnel or a non-loopback
+  host, anonymous webhooks stay refused. Never enable it on a production
+  server.
 
 The ChatGPT dialect isn't gated this way, which is why ChatGPT works with
 servers that have no OAuth.
@@ -415,7 +417,7 @@ built-in webhook inbox. Each delivery shows its `webhook-id`, signature check
 and body. Under `mcp-use dev --tunnel`, the inbox is reachable through the
 tunnel.
 
-When the server runs with `MCP_USE_EVENTS_INSECURE=1`, as under `mcp-use dev`,
+When the server runs with insecure events, as under `mcp-use dev` on localhost,
 the tab shows a banner saying anonymous webhook subscriptions are allowed. A
 deployed server without that setting refuses them, and the tab explains why.
 
