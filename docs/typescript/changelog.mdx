@@ -6,6 +6,23 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.13.0" description="December 2026">
+  ## MCP Events (experimental)
+  Minor release adding MCP Events across the server, client, Inspector and CLI, bundling @mcp-use/cli v5.6.0, @mcp-use/client v2.5.0 and @mcp-use/inspector v20.4.0. MCP Events are experimental: the API may change in a minor release.
+
+- **New** (experimental): `server.event()` declares an event and `emit(data, { eventId })` sends it. Each request is served in the dialect the client speaks: ChatGPT's webhook delivery, or the official `io.modelcontextprotocol/events` extension with webhooks, `events/poll`, `notifications/events/list_changed`, `Mcp-Name` / `Mcp-Param-*` validation and the SEP error codes. Webhooks are verified on subscribe and signed with Standard Webhooks, with retries; see [MCP Events](/typescript/server/events) (`#3184`)
+- **New** (experimental): event storage in memory, on disk (the default under `mcp-use dev`, kept in `.mcp-use/state/events/`) or in Upstash Redis over REST, from `mcp-use/events` (`#3184`)
+- **New** (experimental): event filters see the subscriber. `match(ctx, event, args)` replaces `matches(args, data)` for webhook delivery and `events/poll`, and the new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId`; throw `new EventsError("forbidden", message)` to refuse a subscribe or poll with `-32024` (`#3206`)
+- **New** (@mcp-use/client, experimental): poll, subscribe and webhook receiver helpers in `@mcp-use/client/events`, `getEventsCatalog()`, and the `useMcpEvent` React hook (`#3184`, `#3206`)
+- **New** (@mcp-use/cli, experimental): `mcp-use client <server> events` and `mcp-use events subscriptions` (`#3184`)
+- **New** (@mcp-use/inspector, experimental): an Events tab to browse the catalog, subscribe, poll and inspect webhook deliveries; see the [Inspector changelog](/inspector/changelog) (`#3184`)
+- **Enhancement**: an anonymous webhook subscription that is refused explains that webhooks need an authenticated client and links to the docs in `data.docs`. With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure` (`#3206`)
+- **Fix** (@mcp-use/client): `McpClientProvider` keeps a server in `servers`, in place and marked `discovering`, while `updateServer` or `reconnectServer` remounts it, and reports that transition through `onServerStateChange` (`#3208`)
+- **Documentation**: new [MCP Events](/typescript/server/events) guide and the `mcp-events` example server
+- **Update**: Updated @mcp-use/cli to v5.6.0
+- **Update**: Updated @mcp-use/inspector to v20.4.0; see the [Inspector changelog](/inspector/changelog)
+</Update>
+
 <Update label="v2.12.11" description="December 2026">
   ## Eval suite files: task, judge, IDs and migration
   Patch release bundling @mcp-use/cli v5.5.0, which moves eval suite files to the new suite format with per-server IDs, adds `mcp-use evals migrate`, and matches the publishing-check Markdown report to the Manufact GitHub app.
