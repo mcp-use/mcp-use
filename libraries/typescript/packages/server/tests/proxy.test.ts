@@ -231,6 +231,45 @@ describe("MCPServer.proxy", () => {
     expect(connection.isConnected).toBe(true);
   });
 
+  it("prefixes with a namespace LLM providers accept when the upstream name has spaces or punctuation", async () => {
+    const upstream = buildUpstream("Acme Weather/Server v2.1");
+    servers.push(upstream);
+    const { url } = await upstream.listen(0);
+
+    const upstreamClient = new MCPClient({
+      mcpServers: { weather: { url, oauth: false } },
+    });
+    clients.push(upstreamClient);
+    const connection = await upstreamClient.connect("weather");
+
+    const parent = new MCPServer({ name: "parent", version: "1.0.0" });
+    servers.push(parent);
+    await parent.proxy(connection);
+    const { url: parentUrl } = await parent.listen(0);
+
+    const client = await connectClient(parentUrl);
+    clients.push(client);
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toContain(
+      "Acme_Weather_Server_v2_1_greet"
+    );
+    for (const tool of tools) {
+      expect(tool.name).toMatch(/^[a-zA-Z0-9_-]+$/);
+    }
+    expect(
+      (await client.listPrompts()).prompts.map((prompt) => prompt.name)
+    ).toContain("Acme_Weather_Server_v2_1_summarize");
+
+    expect(
+      await client.callTool({
+        name: "Acme_Weather_Server_v2_1_greet",
+        arguments: { name: "Ada" },
+      })
+    ).toMatchObject({
+      structuredContent: { greeting: "Acme Weather/Server v2.1: Hello, Ada!" },
+    });
+  });
+
   it("rejects proxy registration after the server starts", async () => {
     const upstream = buildUpstream("late");
     const parent = new MCPServer({ name: "parent", version: "1.0.0" });
