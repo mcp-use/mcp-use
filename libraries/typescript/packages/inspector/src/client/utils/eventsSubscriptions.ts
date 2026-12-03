@@ -75,6 +75,11 @@ const MAX_POLL_MS = 30_000;
 const INBOX_EVERY_MS = 1500;
 const INBOX_LOST =
   "The Inspector's webhook inbox is gone (the Inspector restarted), so this subscription no longer receives deliveries. Unsubscribe and subscribe again.";
+/** First retry delay when the stored inbox can't be checked; doubles up to the max. */
+const RESTORE_RETRY_MS = 2000;
+const MAX_RESTORE_RETRY_MS = 30_000;
+/** `events/unsubscribe` error in the official dialect: no such subscription. */
+const SUBSCRIPTION_NOT_FOUND = -32023;
 
 const EMPTY: EventsSubscriptionsState = {
   inboxError: null,
@@ -90,6 +95,9 @@ interface StoredInbox {
   path: string;
   subs: OwnSubscription[];
 }
+
+/** The inbox part of a stored record, without its subscriptions. */
+type InboxRecord = Omit<StoredInbox, "subs">;
 
 /** Read the persisted inbox for a server; undefined when absent or invalid. */
 function readStoredInbox(key: string): StoredInbox | undefined {
@@ -160,10 +168,25 @@ function subscribeStore(listener: () => void): () => void {
  * disconnect or once no runner holds it; poll cursors are kept, so polling
  * picks up where it left off.
  */
-class EventsSubscriptions {
+export class EventsSubscriptions {
   state: EventsSubscriptionsState = EMPTY;
   #session: EventsRequester | undefined;
-  #inboxPath: string | undefined;
+  /**
+   * The inbox the stored subscriptions belong to: the one in use, or, while
+   * none is, the stored one being checked or found gone. Webhook rows are
+   * persisted under it, so they survive a reload until they are unsubscribed.
+   */
+  #record: InboxRecord | undefined;
+  /** `#record` is known to be gone from the Inspector server. */
+  #recordLost = false;
+  /**
+   * Rows shown from storage before their inbox was confirmed. They are
+   * replaced by the stored rows once it is, and their temporary error is
+   * never persisted.
+   */
+  readonly #unconfirmed = new Set<string>();
+  #restoreRetry: ReturnType<typeof setTimeout> | undefined;
+  #restoreRetryMs = RESTORE_RETRY_MS;
   #restoring: Promise<void> | undefined;
   #creating: Promise<void> | undefined;
   #pollTimer: ReturnType<typeof setInterval> | undefined;
@@ -235,7 +258,10 @@ class EventsSubscriptions {
     if (session) {
       this.#restoring = undefined;
       this.#restoreGen++;
+      this.#restoreRetryMs = RESTORE_RETRY_MS;
     }
+    if (this.#restoreRetry) clearTimeout(this.#restoreRetry);
+    this.#restoreRetry = undefined;
   }
 
   setSelected(name: string | null): void {
@@ -257,8 +283,11 @@ class EventsSubscriptions {
   // Reuse this server's webhook inbox across page loads (kept in
   // localStorage), so webhook subscriptions made earlier stay visible and can
   // be unsubscribed. Inboxes live in the Inspector server's memory: when the
-  // stored one is gone, it is forgotten here, and `ensureInbox` makes a new
-  // one when the Events tab needs it.
+  // stored one is gone, its subscriptions are still listed, with an error, so
+  // they can be unsubscribed on the MCP server; `ensureInbox` makes a new
+  // inbox when the Events tab needs it. When the stored inbox can't be
+  // checked, its subscriptions are listed with that error and the check is
+  // retried.
   #restoreInbox(): Promise<void> {
     const gen = this.#restoreGen;
     this.#restoring ??= (async () => {
@@ -266,24 +295,83 @@ class EventsSubscriptions {
         await this.#checkInbox(this.state.inbox.id);
         return;
       }
+      if (this.#recordLost) return;
       const stored = readStoredInbox(this.#storageKey);
       if (!stored) return;
-      const r = await fetch(inspectorApi(`events/inboxes/${stored.id}`));
-      if (r.status === 404) {
-        removeStoredInbox(this.#storageKey);
-        return;
+      this.#record = {
+        id: stored.id,
+        secret: stored.secret,
+        path: stored.path,
+      };
+      let r: Response;
+      try {
+        r = await fetch(inspectorApi(`events/inboxes/${stored.id}`));
+        if (r.status !== 404 && !r.ok) throw new Error(`HTTP ${r.status}`);
+      } catch (e) {
+        if (gen === this.#restoreGen && !this.state.inbox)
+          this.#showStored(stored, (e as Error).message);
+        throw e;
       }
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       // A newer restore, or an inbox made meanwhile, wins over this answer.
       if (gen !== this.#restoreGen || this.state.inbox) return;
+      if (r.status === 404) {
+        this.#recordLost = true;
+        this.#showStored(stored, INBOX_LOST);
+        return;
+      }
+      this.#restoreRetryMs = RESTORE_RETRY_MS;
       this.#adopt(stored);
     })().catch((e: Error) => {
-      // Retry on the next resume.
       if (gen !== this.#restoreGen) return;
       this.#restoring = undefined;
       this.#set({ inboxError: `inbox: ${e.message}` });
+      this.#scheduleRestoreRetry();
     });
     return this.#restoring;
+  }
+
+  /** Check the stored inbox again later, while some runner is connected. */
+  #scheduleRestoreRetry(): void {
+    if (!this.#session || this.#restoreRetry) return;
+    const delay = this.#restoreRetryMs;
+    this.#restoreRetryMs = Math.min(MAX_RESTORE_RETRY_MS, delay * 2);
+    this.#restoreRetry = setTimeout(() => {
+      this.#restoreRetry = undefined;
+      if (this.#session) void this.#restoreInbox();
+    }, delay);
+  }
+
+  /**
+   * List the stored webhook subscriptions while their inbox is not in use,
+   * each with `error`, so they can still be unsubscribed. A transient error
+   * (anything but `INBOX_LOST`) marks the rows unconfirmed.
+   */
+  #showStored(stored: StoredInbox, error: string): void {
+    const transient = error !== INBOX_LOST;
+    const message = transient
+      ? `Couldn't reach the Inspector's webhook inbox (${error}). Retrying.`
+      : INBOX_LOST;
+    const url = `${window.location.origin}${stored.path}`;
+    const saved = new Map(stored.subs.map((s) => [s.key, s]));
+    this.#setSubs((all) => {
+      const next = all.map((s) =>
+        this.#unconfirmed.has(s.key) || (!transient && s.mode === "webhook")
+          ? { ...s, callbackUrl: s.callbackUrl ?? url, error: message }
+          : s
+      );
+      for (const s of saved.values()) {
+        if (next.some((a) => a.key === s.key)) continue;
+        next.push({
+          ...s,
+          callbackUrl: s.callbackUrl ?? url,
+          polled: [],
+          error: message,
+        });
+        if (transient) this.#unconfirmed.add(s.key);
+      }
+      if (!transient) this.#unconfirmed.clear();
+      return next;
+    });
   }
 
   /**
@@ -294,6 +382,10 @@ class EventsSubscriptions {
    */
   async ensureInbox(): Promise<NonNullable<EventsSubscriptionsState["inbox"]>> {
     await this.#restoreInbox();
+    // The stored inbox may still exist and receive its subscriptions'
+    // deliveries: never replace it until it is known to be gone.
+    if (!this.state.inbox && this.#record && !this.#recordLost)
+      throw new Error(this.state.inboxError ?? "inbox: not checked yet");
     if (!this.state.inbox) {
       this.#creating ??= (async () => {
         const r = await fetch(inspectorApi("events/inboxes"), {
@@ -320,8 +412,14 @@ class EventsSubscriptions {
   }
 
   #adopt(found: StoredInbox): void {
-    this.#inboxPath = found.path;
+    this.#record = { id: found.id, secret: found.secret, path: found.path };
+    this.#recordLost = false;
+    if (this.#restoreRetry) clearTimeout(this.#restoreRetry);
+    this.#restoreRetry = undefined;
     const saved = found.subs;
+    // Rows shown before the inbox was confirmed give way to the stored ones.
+    const unconfirmed = new Set(this.#unconfirmed);
+    this.#unconfirmed.clear();
     this.#set({
       inbox: {
         id: found.id,
@@ -330,16 +428,22 @@ class EventsSubscriptions {
       },
       inboxError: null,
     });
-    this.#setSubs((all) => [
-      ...all,
-      ...saved.filter((s) => !all.some((a) => a.key === s.key)),
-    ]);
+    this.#setSubs((all) => {
+      const kept = all.filter((a) => !unconfirmed.has(a.key));
+      return [
+        ...kept,
+        ...saved.filter((s) => !kept.some((a) => a.key === s.key)),
+      ];
+    });
   }
 
   /** On reconnect, make sure the inbox in use still exists. */
   async #checkInbox(id: string): Promise<void> {
     const r = await fetch(inspectorApi(`events/inboxes/${id}`));
-    if (r.status === 404) this.#inboxLost(id);
+    if (r.status === 404) return this.#inboxLost(id);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    this.#restoreRetryMs = RESTORE_RETRY_MS;
+    if (this.state.inboxError) this.#set({ inboxError: null });
   }
 
   // The Inspector server restarted or evicted the inbox: its webhook
@@ -347,8 +451,9 @@ class EventsSubscriptions {
   // they can still be unsubscribed; the next `ensureInbox` makes a new inbox.
   #inboxLost(id: string): void {
     if (this.state.inbox?.id !== id) return;
-    removeStoredInbox(this.#storageKey);
-    this.#inboxPath = undefined;
+    // Keep the record, now known lost, so the rows stay stored until they
+    // are unsubscribed or a new inbox takes them over.
+    this.#recordLost = true;
     this.#restoring = undefined;
     const lostUrl = this.state.inbox.url;
     this.#set({ inbox: undefined });
@@ -361,18 +466,43 @@ class EventsSubscriptions {
     );
   }
 
-  /** Persist the inbox and its webhook subscriptions for the next page load. */
+  /**
+   * Persist the inbox and its webhook subscriptions for the next page load.
+   * A lost subscription keeps its error, so it still shows as lost after a
+   * reload, also once it is stored under a new inbox. An inbox that is not
+   * in use is forgotten once none of its subscriptions are left.
+   */
   #persist(): void {
-    const inbox = this.state.inbox;
-    if (!inbox || !this.#inboxPath) return;
-    writeStoredInbox(this.#storageKey, {
-      id: inbox.id,
-      secret: inbox.secret,
-      path: this.#inboxPath,
-      subs: this.state.subs
-        .filter((s) => s.mode === "webhook")
-        .map((s) => ({ ...s, polled: [], error: undefined })),
-    });
+    const record = this.#record;
+    if (!record) return;
+    const subs = this.state.subs
+      .filter((s) => s.mode === "webhook" && !this.#unconfirmed.has(s.key))
+      .map((s) => ({ ...s, polled: [] }));
+    const unconfirmedLeft = this.state.subs.some((s) =>
+      this.#unconfirmed.has(s.key)
+    );
+    if (!this.state.inbox && subs.length === 0 && !unconfirmedLeft) {
+      removeStoredInbox(this.#storageKey);
+      this.#record = undefined;
+      this.#recordLost = false;
+      return;
+    }
+    // While the stored inbox is unconfirmed its stored rows stay as they are.
+    if (!this.state.inbox && unconfirmedLeft) {
+      const stored = readStoredInbox(this.#storageKey);
+      const left = (stored?.subs ?? []).filter((s) =>
+        this.state.subs.some((a) => a.key === s.key)
+      );
+      writeStoredInbox(this.#storageKey, {
+        ...record,
+        subs: [
+          ...subs,
+          ...left.filter((s) => !subs.some((a) => a.key === s.key)),
+        ],
+      });
+      return;
+    }
+    writeStoredInbox(this.#storageKey, { ...record, subs });
   }
 
   // Fetch the inbox only while connected, a webhook subscription exists and
@@ -548,13 +678,22 @@ class EventsSubscriptions {
 
   async unsubscribe(sub: OwnSubscription): Promise<void> {
     const url = sub.callbackUrl ?? this.state.inbox?.url;
-    if (sub.mode === "webhook" && url && this.#session)
-      await unsubscribeEvent(this.#session, {
-        name: sub.name,
-        arguments: sub.arguments,
-        url,
-      });
+    if (sub.mode === "webhook" && url) {
+      // Never drop a row that may still be live on the server.
+      if (!this.#session) throw new Error("Not connected");
+      try {
+        await unsubscribeEvent(this.#session, {
+          name: sub.name,
+          arguments: sub.arguments,
+          url,
+        });
+      } catch (e) {
+        // Already gone (expired, or removed elsewhere): the goal is met.
+        if ((e as { code?: unknown }).code !== SUBSCRIPTION_NOT_FOUND) throw e;
+      }
+    }
     this.#nextPollAt.delete(sub.key);
+    this.#unconfirmed.delete(sub.key);
     this.#setSubs((all) => all.filter((s) => s.key !== sub.key));
   }
 }
