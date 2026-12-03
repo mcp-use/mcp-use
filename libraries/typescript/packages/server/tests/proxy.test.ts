@@ -259,6 +259,12 @@ describe("MCPServer.proxy", () => {
     expect(
       (await client.listPrompts()).prompts.map((prompt) => prompt.name)
     ).toContain("Acme_Weather_Server_v2_1_summarize");
+    expect((await client.listResources()).resources).toContainEqual(
+      expect.objectContaining({
+        name: "Acme_Weather_Server_v2_1_notes",
+        uri: `mcp-use-proxy:///${encodeURIComponent("Acme Weather/Server v2.1")}/${encodeURIComponent("notes://Acme Weather/Server v2.1")}`,
+      })
+    );
 
     expect(
       await client.callTool({
