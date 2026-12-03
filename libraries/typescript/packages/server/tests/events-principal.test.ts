@@ -386,6 +386,16 @@ describe("events subscription lifetime", () => {
     expect(at).toBeLessThanOrEqual(after + DAY);
   });
 
+  it("clamps events.defaultTtlMs between 1 minute and 30 days", async () => {
+    const short = await refreshBefore(null, 1000);
+    expect(short.at).toBeGreaterThanOrEqual(short.before + 60_000);
+    expect(short.at).toBeLessThanOrEqual(short.after + 60_000);
+
+    const long = await refreshBefore(undefined, 365 * DAY);
+    expect(long.at).toBeGreaterThanOrEqual(long.before + 30 * DAY);
+    expect(long.at).toBeLessThanOrEqual(long.after + 30 * DAY);
+  });
+
   it("grants events.defaultTtlMs to ttlMs: null", async () => {
     const { at, before, after } = await refreshBefore(null, 2 * 60 * 60 * 1000);
     expect(at).toBeGreaterThanOrEqual(before + 2 * 60 * 60 * 1000);

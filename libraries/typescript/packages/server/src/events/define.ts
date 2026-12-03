@@ -222,7 +222,9 @@ export interface EventsOptions {
   pollIntervalMs?: number;
   /**
    * Lifetime granted when `ttlMs` is omitted or `null`. Default 24 hours,
-   * clamped between 1 minute and 30 days. Every subscription expires.
+   * clamped between 1 minute and 30 days. New and renewed subscriptions
+   * always expire; ones stored by older versions with no expiry keep it until
+   * renewed or unsubscribed.
    */
   defaultTtlMs?: number;
   /**

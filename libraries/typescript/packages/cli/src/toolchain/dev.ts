@@ -409,6 +409,23 @@ function serverFrom(moduleExports: Record<string, unknown>): ServerLike {
 }
 
 /**
+ * Warn that `mcp-use dev` accepts anonymous MCP Events webhook subscriptions
+ * from whoever can reach it, when `MCP_USE_EVENTS_INSECURE=1`.
+ *
+ * @param reach - Who can reach the server, for example `the tunnel URL`.
+ */
+function warnInsecureEvents(reach: string): void {
+  if (process.env.MCP_USE_EVENTS_INSECURE !== "1") return;
+  console.warn(
+    `[mcp-use] MCP_USE_EVENTS_INSECURE=1: anyone with ${reach} can create ` +
+      `MCP Events webhook subscriptions without signing in, including to ` +
+      `http: and private callback URLs, unless the server sets ` +
+      `events.allowInsecureCallbacks: false. Set MCP_USE_EVENTS_INSECURE=0 ` +
+      `in .env to refuse them.`
+  );
+}
+
+/**
  * Run the dev server: import the entry through Vite's module runner (full
  * TS/alias support), serve `server.fetch` on one long-lived HTTP
  * listener, and swap the handler on file change.
@@ -1245,6 +1262,7 @@ export async function runDev(options: DevOptions): Promise<void> {
       getBasePath: () => basePath,
       port,
       tunnel: tunnelManager,
+      onTunnelStarted: () => warnInsecureEvents("the tunnel URL"),
     },
     (request) => {
       if (
@@ -1414,18 +1432,14 @@ export async function runDev(options: DevOptions): Promise<void> {
         `validation or authentication — anyone with network access can call ` +
         `the MCP endpoint and dev routes.`
     );
+    warnInsecureEvents("network access");
   }
 
   if (options.tunnel === true) {
     try {
       const { url } = await tunnelManager.start(port);
       console.log(`  ➜ Tunnel:        ${url}${basePath}`);
-      if (process.env.MCP_USE_EVENTS_INSECURE === "1")
-        console.warn(
-          "[mcp-use] MCP Events run insecure in dev: anyone with the tunnel " +
-            "URL can create webhook subscriptions without signing in. Set " +
-            "MCP_USE_EVENTS_INSECURE=0 in .env to refuse them."
-        );
+      warnInsecureEvents("the tunnel URL");
     } catch (error) {
       await teardown();
       throw error;

@@ -256,7 +256,7 @@ To receive webhooks from a server, do one of these:
   `onSubscribe` and `match` still run on every poll.
 - **Allow anonymous webhooks for testing.** `MCP_USE_EVENTS_INSECURE=1` or
   `events.allowInsecureCallbacks: true` allows them, along with `http:` and
-  private callback URLs. `mcp-use dev` always sets `MCP_USE_EVENTS_INSECURE=1`,
+  private callback URLs. `mcp-use dev` sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it,
   including with `--tunnel`, a tunnel started from the Inspector, or a
   non-loopback `--host`. Never enable it on a production server.
 
@@ -288,11 +288,11 @@ Polled events go through the same `onSubscribe` and `match` as webhooks.
 
 Subscriptions and the poll log live in a store. mcp-use picks one for you:
 
-| Where you run  | Store used                                                                                                                                                                                         |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mcp-use dev`  | A JSON file in `.mcp-use/state/events/`, so subscriptions survive hot reloads. Insecure events are on, with or without a tunnel: `http:` and private callbacks and anonymous webhooks are allowed. |
-| Manufact Cloud | Managed Redis. Turn on **MCP Events storage** in the server settings and redeploy.                                                                                                                 |
-| Anywhere else  | In memory, lost on restart. Set `events.store` for production.                                                                                                                                     |
+| Where you run  | Store used                                                                                                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp-use dev`  | A JSON file in `.mcp-use/state/events/`, so subscriptions survive hot reloads. Insecure events are on by default, with or without a tunnel (`MCP_USE_EVENTS_INSECURE=0` in `.env` turns them off): `http:` and private callbacks and anonymous webhooks are allowed. |
+| Manufact Cloud | Managed Redis. Turn on **MCP Events storage** in the server settings and redeploy.                                                                                                                                                                                   |
+| Anywhere else  | In memory, lost on restart. Set `events.store` for production.                                                                                                                                                                                                       |
 
 To use your own Redis, pass an Upstash REST store:
 
@@ -516,8 +516,10 @@ A subscription's id comes from the subscriber, callback URL, event name and
 arguments, so subscribing again with the same values renews it. `ttlMs`
 omitted grants 24 hours, a positive number is clamped between 1 minute and 30
 days, `0` or a negative number is rejected, and `null` grants the default
-(24 hours, `events.defaultTtlMs`). Every subscription expires, so a client
-that stops renewing stops receiving events.
+(24 hours, `events.defaultTtlMs`, also clamped between 1 minute and 30 days).
+New and renewed subscriptions always expire, so a client that stops renewing
+stops receiving events. Subscriptions stored by an older version with no
+expiry keep it until they are renewed or unsubscribed.
 
 </Accordion>
 

@@ -22,6 +22,8 @@ interface DevApiHandlerOptions {
   port: number;
   /** Tunnel lifecycle manager owned by the dev process. */
   tunnel: TunnelManager;
+  /** Called after the Inspector starts a tunnel, for example to print warnings. */
+  onTunnelStarted?: () => void;
 }
 
 /** JSON body for `GET …/inspector/api/dev/info`. */
@@ -83,6 +85,7 @@ export function createDevApiHandler(
     if (request.method === "POST" && pathname === startPath) {
       try {
         await options.tunnel.start(options.port);
+        options.onTunnelStarted?.();
         return Response.json({ ok: true, restarting: false });
       } catch (error) {
         const message =

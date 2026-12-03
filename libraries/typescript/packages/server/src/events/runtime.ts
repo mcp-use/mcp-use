@@ -660,7 +660,12 @@ export class EventsRuntime {
       // A refused renewal revokes the subscription it would have renewed, so
       // access taken away stops deliveries now rather than at expiry. Other
       // errors are failures, not refusals, and leave it in place.
-      if (err instanceof EventsError) await this.#removeSub(def.name, id);
+      if (err instanceof EventsError)
+        await this.#removeSub(def.name, id).catch((removeErr: unknown) =>
+          console.warn(
+            `[mcp-use] events could not revoke ${id}: ${(removeErr as Error)?.message ?? removeErr}`
+          )
+        );
       throw err;
     }
     const secret = delivery.secret;

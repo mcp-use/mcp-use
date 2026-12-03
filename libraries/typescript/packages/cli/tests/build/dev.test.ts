@@ -621,11 +621,13 @@ describe("runDev", () => {
 
       expect(process.env["MCP_USE_EVENTS_INSECURE"]).toBe("1");
       const warning = await waitFor(async () =>
-        dev.logs.find((l) => l.includes("MCP Events run insecure in dev"))
+        dev.logs.find((l) => l.includes("MCP_USE_EVENTS_INSECURE=1:"))
       );
       expect(warning).toBe(
-        "[mcp-use] MCP Events run insecure in dev: anyone with the tunnel " +
-          "URL can create webhook subscriptions without signing in. Set " +
+        "[mcp-use] MCP_USE_EVENTS_INSECURE=1: anyone with the tunnel URL can " +
+          "create MCP Events webhook subscriptions without signing in, " +
+          "including to http: and private callback URLs, unless the server " +
+          "sets events.allowInsecureCallbacks: false. Set " +
           "MCP_USE_EVENTS_INSECURE=0 in .env to refuse them."
       );
     });
