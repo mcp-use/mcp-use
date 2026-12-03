@@ -1,9 +1,13 @@
 """
 Code execution engine for MCP tools.
 
-This module provides secure code execution capabilities for MCP clients,
-allowing agents to interact with tools through Python code instead of
-direct tool calls.
+This module lets MCP clients run agent-written Python code that calls
+tools as functions instead of through direct tool calls.
+
+Code runs in the client's own process with the client's permissions. The
+reduced builtins are a convenience, not a security boundary: code can still
+reach the full Python runtime, including the OS. Only run trusted code, or
+run the whole client inside an isolated sandbox.
 """
 
 import asyncio
@@ -22,8 +26,9 @@ if TYPE_CHECKING:
 class CodeExecutor:
     """Executes Python code with access to MCP tools in a restricted namespace.
 
-    This class provides a secure execution environment where agent-written code
-    can call MCP tools through dynamically generated wrapper functions.
+    Agent-written code can call MCP tools through dynamically generated
+    wrapper functions. This is not a sandbox: the code runs in the client's
+    process with the client's permissions and can reach the OS.
     """
 
     def __init__(self, client: "MCPClient"):

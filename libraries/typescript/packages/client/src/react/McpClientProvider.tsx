@@ -122,6 +122,23 @@ function isSameMcpServer(left: McpServer, right: McpServer): boolean {
   );
 }
 
+/**
+ * Keeps a server listed, in place, while its wrapper remounts.
+ *
+ * `updateServer` and `reconnectServer` remount the wrapper to apply new
+ * options. Dropping the entry in between made consumers briefly see the server
+ * as unknown (the Inspector navigated away from it) and re-appended it at the
+ * end of `servers`, reordering every list built from it. The new wrapper's
+ * first update replaces this placeholder.
+ */
+function markServerRemounting(servers: McpServer[], id: string): McpServer[] {
+  return servers.map((server) =>
+    server.id === id
+      ? { ...server, state: "discovering", error: undefined }
+      : server
+  );
+}
+
 interface ServerConfig {
   id: string;
   options: McpServerConfig;
@@ -1037,7 +1054,10 @@ export function McpClientProvider({
       // the replacement connection.
       await captured?.disconnect();
 
-      setServers((prev) => prev.filter((s) => s.id !== id));
+      setServers((prev) => markServerRemounting(prev, id));
+      if (captured && captured.state !== "discovering") {
+        onServerStateChange?.(id, "discovering");
+      }
       setServerConfigs((prev) =>
         prev.map((server) =>
           server.id === id ? { id, options: updatedOptions } : server
@@ -1048,7 +1068,7 @@ export function McpClientProvider({
         [id]: (prev[id] ?? 0) + 1,
       }));
     },
-    [serverConfigs]
+    [serverConfigs, onServerStateChange]
   );
 
   const reconnectServer = useCallback(
@@ -1064,13 +1084,16 @@ export function McpClientProvider({
       const captured = serversRef.current.find((s) => s.id === id);
       await captured?.disconnect();
 
-      setServers((prev) => prev.filter((s) => s.id !== id));
+      setServers((prev) => markServerRemounting(prev, id));
+      if (captured && captured.state !== "discovering") {
+        onServerStateChange?.(id, "discovering");
+      }
       setServerRevisions((prev) => ({
         ...prev,
         [id]: (prev[id] ?? 0) + 1,
       }));
     },
-    [serverConfigs]
+    [serverConfigs, onServerStateChange]
   );
 
   const updateServerMetadata = useCallback(

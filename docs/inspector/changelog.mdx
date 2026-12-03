@@ -6,6 +6,36 @@ rss: true
 tag: "New"
 ---
 
+<Update label="v20.4.1" description="December 2026">
+  ## Events webhook subscription fixes
+  Patch release paired with `mcp-use` v2.13.1 and @mcp-use/cli v5.6.1. MCP Events are experimental.
+
+- **Fix**: when the stored webhook inbox is gone (404) or can't be reached while restoring, its saved subscriptions are still listed with an error and stay stored, instead of being dropped while they remain live on the MCP server. A temporary failure is retried, and no new inbox replaces one that may still exist (`#3214`)
+- **Fix**: unsubscribing a subscription the server no longer has (`-32023` in the official dialect, for example after it expired) removes the row (`#3214`)
+- **Fix**: a lost subscription keeps its error after a reload, also once it is stored under a new inbox (`#3214`)
+- **Update**: Updated mcp-use to v2.13.1
+</Update>
+
+<Update label="v20.4.0" description="December 2026">
+  ## MCP Events tab and aliased servers
+  Minor release paired with `mcp-use` v2.13.0 and @mcp-use/cli v5.6.0. MCP Events are experimental.
+
+- **New** (experimental): an Events tab that loads the server's events catalog on connect and on `notifications/events/list_changed`, subscribes by webhook or poll, and shows the webhook inbox and deliveries. Subscriptions, the poll loop and the inbox live outside the tab, so leaving the tab keeps them and polling continues on other tabs; loops pause on disconnect or when another server is selected. The tab no longer needs a react-router `<Router>` (`#3184`, `#3206`)
+- **New**: a banner when the server allows anonymous webhook subscriptions (`MCP_USE_EVENTS_INSECURE=1`) (`#3206`)
+- **Fix**: saving connection settings or reconnecting keeps you on the server instead of returning to the dashboard, and the server keeps its place in the list (`#3208`)
+- **Fix**: auto-connected servers show their own name instead of the alias "Auto-connected Server", and saved placeholders are cleared. Aliases survive OAuth redirects and tunnel recovery (`#3208`)
+- **Fix**: server avatars keep their colors when the list reorders (`#3208`)
+- **Update**: Updated mcp-use to v2.13.0
+</Update>
+
+<Update label="v20.3.35" description="December 2026">
+  ## CLI eval suite format release alignment
+  Patch release paired with `mcp-use` v2.12.11 and @mcp-use/cli v5.5.0. There are no Inspector-specific runtime changes.
+
+- **Update**: rebuild bundled workspace code and synchronize internal package metadata; see the [TypeScript changelog](/typescript/changelog) for the new eval suite file format and `mcp-use evals migrate`
+- **Update**: Updated mcp-use to v2.12.11
+</Update>
+
 <Update label="v20.3.34" description="November 2026">
   ## Model-only chat content
   Patch release paired with `mcp-use` v2.12.10 and @mcp-use/cli v5.4.1.

@@ -85,6 +85,7 @@ const OPERATIONS = [
   "POST /api/v1/server-evals/{serverId}/suites",
   "PATCH /api/v1/server-evals/{serverId}/suites/{suiteId}",
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}",
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate",
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs",
   "GET /api/v1/server-evals/{serverId}/runs",
   "GET /api/v1/server-evals/{serverId}/runs/{runId}",
@@ -268,26 +269,35 @@ const RESPONSE_FIELDS = {
   ],
   "GET /api/v1/server-evals/{serverId}/suites": [
     "[].id",
+    "[].slug",
     "[].name",
     "[].enabled",
     "[].threshold",
-    "[].prompt",
-    "[].flow",
+    "[].task",
+    "[].judge",
     "[].requiredTools",
-    "[].rubric",
-    "[].models",
     "[].disallowedTools",
-    "[].clientTargets",
-    "[].clientSettings",
+    "[].clients",
+    "[].warnings",
     "[].runs[].id",
     "[].runs[].status",
     "[].runs[].pass",
     "[].runs[].score",
     "[].runs[].createdAt",
   ],
-  "POST /api/v1/server-evals/{serverId}/suites": ["id", "name"],
-  "PATCH /api/v1/server-evals/{serverId}/suites/{suiteId}": ["id", "name"],
+  "POST /api/v1/server-evals/{serverId}/suites": ["id", "slug", "name"],
+  "PATCH /api/v1/server-evals/{serverId}/suites/{suiteId}": [
+    "id",
+    "slug",
+    "name",
+  ],
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}": ["success"],
+  "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate": [
+    "migrated",
+    "suite.id",
+    "suite.slug",
+    "suite.name",
+  ],
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/runs": [
     "id",
     "suiteId",
@@ -385,25 +395,27 @@ const REQUEST_FIELDS = {
     "reason",
     "expectedRevision",
   ],
+  // The suite definition only: the deprecated fields (prompt, flow, rubric,
+  // models, clientTargets) stay out of the CLI's types.
   "POST /api/v1/server-evals/{serverId}/suites": [
     "name",
-    "flow",
-    "rubric",
+    "slug",
+    "task",
+    "judge",
     "threshold",
+    "requiredTools",
     "disallowedTools",
-    "models",
-    "clientTargets",
-    "clientSettings",
+    "clients",
+    "enabled",
   ],
   "PATCH /api/v1/server-evals/{serverId}/suites/{suiteId}": [
     "name",
-    "flow",
-    "rubric",
+    "task",
+    "judge",
     "threshold",
+    "requiredTools",
     "disallowedTools",
-    "models",
-    "clientTargets",
-    "clientSettings",
+    "clients",
     "enabled",
   ],
 };
@@ -585,14 +597,21 @@ function keepFields(schema, paths, where) {
   const resolved = resolveRef(schema);
   for (const union of ["anyOf", "oneOf"]) {
     if (resolved[union] !== undefined) {
-      return {
-        ...resolved,
-        [union]: resolved[union].map((variant) =>
-          resolveRef(variant).type === "null"
-            ? variant
-            : keepFields(variant, paths, where)
-        ),
-      };
+      // A variant without every selected field (such as the suite list's
+      // projection for CI tokens) is left out; one variant must have them all.
+      const variants = resolved[union].flatMap((variant) => {
+        if (resolveRef(variant).type === "null") return [variant];
+        try {
+          return [keepFields(variant, paths, where)];
+        } catch {
+          return [];
+        }
+      });
+      if (variants.every((variant) => resolveRef(variant).type === "null"))
+        keepFields(resolved[union].at(-1), paths, where);
+      return variants.length === 1
+        ? variants[0]
+        : { ...resolved, [union]: variants };
     }
   }
   if (resolved.type === "array" || resolved.items !== undefined) {

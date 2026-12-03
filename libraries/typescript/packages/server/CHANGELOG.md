@@ -1,5 +1,108 @@
 # mcp-use
 
+## 2.13.1
+
+### Patch Changes
+
+- 218c94a: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+- Updated dependencies [218c94a]
+- Updated dependencies [218c94a]
+- Updated dependencies [218c94a]
+  - @mcp-use/cli@5.6.1
+  - @mcp-use/inspector@20.4.1
+
+## 2.13.1-canary.1
+
+### Patch Changes
+
+- 1a6a4f0: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+- Updated dependencies [1a6a4f0]
+  - @mcp-use/cli@5.6.1-canary.1
+
+## 2.13.1-canary.0
+
+### Patch Changes
+
+- Updated dependencies [d9cd403]
+- Updated dependencies
+  - @mcp-use/inspector@20.4.1-canary.0
+  - @mcp-use/cli@5.6.1-canary.0
+
+## 2.13.0
+
+### Minor Changes
+
+- 626382e: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- 626382e: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+
+### Patch Changes
+
+- 626382e: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+  - @mcp-use/inspector@20.4.0
+  - @mcp-use/cli@5.6.0
+
+## 2.13.0-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0330529]
+  - @mcp-use/inspector@20.4.0-canary.1
+  - @mcp-use/cli@5.6.0-canary.0
+
+## 2.13.0-canary.0
+
+### Minor Changes
+
+- 9e4210b: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- fd5900f: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+
+### Patch Changes
+
+- fd5900f: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+- Updated dependencies [fd5900f]
+- Updated dependencies [4f806d7]
+- Updated dependencies [9e4210b]
+- Updated dependencies [fd5900f]
+  - @mcp-use/inspector@20.4.0-canary.0
+  - @mcp-use/cli@5.6.0-canary.0
+
+## 2.12.11
+
+### Patch Changes
+
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+  - @mcp-use/cli@5.5.0
+  - @mcp-use/inspector@20.3.35
+
+## 2.12.11-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0b0f4ed]
+  - @mcp-use/cli@5.5.0-canary.1
+
+## 2.12.11-canary.0
+
+### Patch Changes
+
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies
+  - @mcp-use/cli@5.5.0-canary.0
+  - @mcp-use/inspector@20.3.35-canary.0
+
 ## 2.12.10
 
 ### Patch Changes
