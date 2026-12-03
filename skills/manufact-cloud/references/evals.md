@@ -49,7 +49,7 @@ required-tools:
       date: { any: true, require-present: true }
 disallowed-tools: [delete_city]
 clients:
-  manufact-inspector: { models: [openai/gpt-5] }
+  manufact-inspector: { models: [openai/gpt-6.2-sol] }
   claude-code: { model: anthropic/claude-sonnet-5.5, tool-search: true }
   claude-web: { model: default }
 enabled: true
