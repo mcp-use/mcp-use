@@ -774,10 +774,10 @@ required-tools:              # each must be called at least once, anywhere in th
 disallowed-tools:            # hidden from the model (Inspector and harnesses only)
   - delete_city
 clients:                     # required; at least one client
-  manufact-inspector: { models: [openai/gpt-5, anthropic/claude-sonnet-5.5] }
+  manufact-inspector: { models: [openai/gpt-6.2-sol, anthropic/claude-sonnet-5.5] }
   claude-code: { model: anthropic/claude-sonnet-5.5, tool-search: true }
-  codex: { model: openai/gpt-5 }
-  pi: { model: openai/gpt-5-mini }
+  codex: { model: openai/gpt-6.2-sol }
+  pi: { model: openai/gpt-6.1-terra }
   chatgpt-web: { model: default }   # the app's default model, or model IDs from `evals options`
   claude-web: { models: [<id>, <id>] }
 enabled: true                # false excludes the suite from run --all
