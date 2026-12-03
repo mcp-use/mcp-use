@@ -241,8 +241,9 @@ describe("events scoped to the subscriber", () => {
     expect((await poll(runtime, user("bob"))).error?.code).toBe(-32024);
     expect((await poll(runtime, user("alice"))).result).toBeDefined();
   });
-  it("onSubscribe runs on a webhook refresh and can refuse it", async () => {
+  it("a refused webhook refresh deletes the existing subscription", async () => {
     let allowed = true;
+    const { delivered, fetch } = recording();
     const runtime = new EventsRuntime(
       new Map([
         [
@@ -255,7 +256,7 @@ describe("events scoped to the subscriber", () => {
           },
         ],
       ]),
-      { fetch: echo }
+      { fetch }
     );
     const first = await runtime.handle(
       "events/subscribe",
@@ -275,6 +276,63 @@ describe("events scoped to the subscriber", () => {
     expect((refresh.outcome as { error: { code: number } }).error.code).toBe(
       -32024
     );
+
+    const result = await runtime.emit("note.created", { ownerId: "alice" });
+    expect(result.deliveries).toBe(0);
+    expect(delivered).toEqual([]);
+    const unsubscribe = await runtime.handle(
+      "events/unsubscribe",
+      webhook(ALICE_HOOK),
+      user("alice"),
+      ctx()
+    );
+    expect(unsubscribe.outcome).toEqual({
+      error: {
+        code: -32023,
+        message: "Subscription not found",
+        data: { kind: "subscription" },
+      },
+    });
+  });
+
+  it("an onSubscribe failure that is not a refusal keeps the subscription", async () => {
+    let failing = false;
+    const { delivered, fetch } = recording();
+    const runtime = new EventsRuntime(
+      new Map([
+        [
+          "note.created",
+          {
+            ...note,
+            onSubscribe: () => {
+              if (failing) throw new Error("database unavailable");
+            },
+          },
+        ],
+      ]),
+      { fetch }
+    );
+    await runtime.handle(
+      "events/subscribe",
+      webhook(ALICE_HOOK),
+      user("alice"),
+      ctx()
+    );
+
+    failing = true;
+    const refresh = await runtime.handle(
+      "events/subscribe",
+      webhook(ALICE_HOOK),
+      user("alice"),
+      ctx()
+    );
+    expect(refresh.outcome).toEqual({
+      error: { code: -32603, message: "database unavailable" },
+    });
+
+    const result = await runtime.emit("note.created", { ownerId: "alice" });
+    expect(result.deliveries).toBe(1);
+    expect(delivered).toEqual([ALICE_HOOK]);
   });
 
   it("uses the mapped user id when the token payload has no sub", async () => {
@@ -297,5 +355,50 @@ describe("events scoped to the subscriber", () => {
     await poll(runtime, mapped("alice"));
     await poll(runtime, mapped("bob"));
     expect(seen).toEqual(["alice", "bob"]);
+  });
+});
+
+describe("events subscription lifetime", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  async function refreshBefore(ttlMs: unknown, defaultTtlMs?: number) {
+    const runtime = new EventsRuntime(
+      new Map([["note.created", { name: "note.created" }]]),
+      { fetch: echo, ...(defaultTtlMs !== undefined && { defaultTtlMs }) }
+    );
+    const before = Date.now();
+    const { outcome } = await runtime.handle(
+      "events/subscribe",
+      { ...subscribe, ttlMs },
+      user("alice"),
+      ctx()
+    );
+    const after = Date.now();
+    const at = Date.parse(
+      (outcome as { result: { refreshBefore: string } }).result.refreshBefore
+    );
+    return { at, before, after };
+  }
+
+  it("grants the default lifetime to ttlMs: null", async () => {
+    const { at, before, after } = await refreshBefore(null);
+    expect(at).toBeGreaterThanOrEqual(before + DAY);
+    expect(at).toBeLessThanOrEqual(after + DAY);
+  });
+
+  it("clamps events.defaultTtlMs between 1 minute and 30 days", async () => {
+    const short = await refreshBefore(null, 1000);
+    expect(short.at).toBeGreaterThanOrEqual(short.before + 60_000);
+    expect(short.at).toBeLessThanOrEqual(short.after + 60_000);
+
+    const long = await refreshBefore(undefined, 365 * DAY);
+    expect(long.at).toBeGreaterThanOrEqual(long.before + 30 * DAY);
+    expect(long.at).toBeLessThanOrEqual(long.after + 30 * DAY);
+  });
+
+  it("grants events.defaultTtlMs to ttlMs: null", async () => {
+    const { at, before, after } = await refreshBefore(null, 2 * 60 * 60 * 1000);
+    expect(at).toBeGreaterThanOrEqual(before + 2 * 60 * 60 * 1000);
+    expect(at).toBeLessThanOrEqual(after + 2 * 60 * 60 * 1000);
   });
 });
