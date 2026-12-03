@@ -6,6 +6,16 @@ rss: true
 tag: "New"
 ---
 
+<Update label="v20.4.1" description="December 2026">
+  ## Events webhook subscription fixes
+  Patch release paired with `mcp-use` v2.13.1 and @mcp-use/cli v5.6.1. MCP Events are experimental.
+
+- **Fix**: when the stored webhook inbox is gone (404) or can't be reached while restoring, its saved subscriptions are still listed with an error and stay stored, instead of being dropped while they remain live on the MCP server. A temporary failure is retried, and no new inbox replaces one that may still exist (`#3214`)
+- **Fix**: unsubscribing a subscription the server no longer has (`-32023` in the official dialect, for example after it expired) removes the row (`#3214`)
+- **Fix**: a lost subscription keeps its error after a reload, also once it is stored under a new inbox (`#3214`)
+- **Update**: Updated mcp-use to v2.13.1
+</Update>
+
 <Update label="v20.4.0" description="December 2026">
   ## MCP Events tab and aliased servers
   Minor release paired with `mcp-use` v2.13.0 and @mcp-use/cli v5.6.0. MCP Events are experimental.
