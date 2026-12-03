@@ -305,12 +305,18 @@ describe("Skills over MCP wire", () => {
             frontmatter: { name: "refunds" },
           },
         ],
+        ttlMs: 0,
+        cacheScope: "private",
       },
     });
     expect(
       await request(server, "skills/get", { uri: "skill://refunds/SKILL.md" })
     ).toMatchObject({
-      result: { skill: { uri: "skill://refunds/SKILL.md" } },
+      result: {
+        skill: { uri: "skill://refunds/SKILL.md" },
+        ttlMs: 0,
+        cacheScope: "private",
+      },
     });
     expect(
       await request(server, "resources/read", {
@@ -335,13 +341,17 @@ describe("Skills over MCP wire", () => {
           { name: "empty", mimeType: "inode/directory" },
           { name: "regional", mimeType: "inode/directory" },
         ],
+        ttlMs: 0,
+        cacheScope: "private",
       },
     });
     expect(
       await request(server, "resources/directory/read", {
         uri: "skill://refunds/templates/empty",
       })
-    ).toMatchObject({ result: { resources: [] } });
+    ).toMatchObject({
+      result: { resources: [], ttlMs: 0, cacheScope: "private" },
+    });
   });
 
   it("serves same-named files from multiple skills", async () => {
@@ -425,6 +435,75 @@ describe("Skills over MCP wire", () => {
       await listening.close();
     }
   });
+
+  it.each([
+    {
+      era: "2026-07-28",
+      mode: { pin: "2026-07-28" },
+      hints: { ttlMs: 0, cacheScope: "private" },
+    },
+    { era: "2025-11-25", mode: "legacy", hints: undefined },
+  ] as const)(
+    "sends cache hints only on protocol revisions that define them ($era)",
+    async ({ mode, hints }) => {
+      const server = serverWith({
+        skills: [
+          {
+            uri: "skill://refunds/SKILL.md",
+            frontmatter: { name: "refunds", description: "Refund orders" },
+            resources: [
+              {
+                uri: "skill://refunds/SKILL.md",
+                digest: `sha256:${"0".repeat(64)}`,
+              },
+            ],
+          },
+        ],
+        resources: [
+          {
+            uri: "skill://refunds/SKILL.md",
+            name: "SKILL.md",
+            mimeType: "text/markdown",
+            digest: `sha256:${"0".repeat(64)}`,
+            text: "---\nname: refunds\ndescription: Refund orders\n---\n",
+          },
+        ],
+        directories: [{ uri: "skill://refunds", name: "refunds" }],
+      });
+      const listening = await listenFetch(server.fetch);
+      const client = new Client(
+        { name: "skills-client", version: "1.0.0" },
+        { versionNegotiation: { mode } }
+      );
+      const raw: StandardSchemaV1<unknown, Record<string, unknown>> = {
+        "~standard": {
+          version: 1,
+          vendor: "skills-test",
+          validate: (value) => ({ value: value as Record<string, unknown> }),
+        },
+      };
+      const cacheFields = (result: Record<string, unknown>) =>
+        "ttlMs" in result || "cacheScope" in result
+          ? { ttlMs: result["ttlMs"], cacheScope: result["cacheScope"] }
+          : undefined;
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/mcp", listening.url))
+        );
+        for (const [method, params] of [
+          ["skills/list", {}],
+          ["skills/get", { uri: "skill://refunds/SKILL.md" }],
+          ["resources/directory/read", { uri: "skill://refunds" }],
+        ] as const) {
+          const result = await client.request({ method, params }, raw);
+          expect(cacheFields(result), method).toEqual(hints);
+        }
+      } finally {
+        await client.close();
+        await listening.close();
+      }
+    }
+  );
 
   it("returns -32602 for unknown skills and does not expose an index resource", async () => {
     const server = serverWith({ skills: [], resources: [], directories: [] });
