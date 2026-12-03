@@ -121,6 +121,9 @@ export interface EventDefinition<
    * (`forbidden`) to refuse. Runs on every webhook `events/subscribe`,
    * including refreshes, before the callback is verified, and on every
    * `events/poll`, since poll keeps no subscription state: keep it cheap.
+   * Refusing a refresh deletes the existing subscription, so deliveries stop
+   * at once. Throwing anything other than an `EventsError` is an internal
+   * error and leaves an existing subscription in place.
    */
   onSubscribe?: (
     ctx: EventContext,
@@ -217,12 +220,16 @@ export interface EventsOptions {
   store?: EventsStore;
   /** `nextPollMs` returned by `events/poll`. Default 5000. */
   pollIntervalMs?: number;
-  /** Lifetime granted when `ttlMs` is omitted. Default 24 hours. */
+  /**
+   * Lifetime granted when `ttlMs` is omitted or `null`. Default 24 hours,
+   * clamped between 1 minute and 30 days. Every subscription expires.
+   */
   defaultTtlMs?: number;
   /**
    * Allow `http:` and private callback addresses, and webhook subscriptions
    * from unauthenticated clients (official dialect). Development only; the
-   * `mcp-use dev` runtime sets `MCP_USE_EVENTS_INSECURE=1`.
+   * `mcp-use dev` runtime sets `MCP_USE_EVENTS_INSECURE=1`, also when the
+   * server is reachable through a tunnel.
    */
   allowInsecureCallbacks?: boolean;
   /**

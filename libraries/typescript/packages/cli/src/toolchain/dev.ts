@@ -442,12 +442,13 @@ export async function runDev(options: DevOptions): Promise<void> {
   const wildcardBind = host === "0.0.0.0" || host === "::";
 
   // MCP Events in development: keep subscriptions and the poll log in a file
-  // so they survive hot reloads and restarts. On a loopback-only listener
-  // without a tunnel, also allow http and loopback callbacks (the Inspector
-  // webhook inbox); anything reachable from outside keeps the SSRF guards.
-  // Set after loadProjectEnv so the project's .env can override both.
-  if (localhostBind && options.tunnel !== true)
-    process.env.MCP_USE_EVENTS_INSECURE ??= "1";
+  // so they survive hot reloads and restarts, and always run insecure: allow
+  // http and private callbacks (the Inspector webhook inbox) and anonymous
+  // webhook subscriptions. This holds with --tunnel or a non-loopback host
+  // too, so a tunnel opened later from the Inspector behaves the same as
+  // --tunnel. Set after loadProjectEnv so the project's .env can override both
+  // (MCP_USE_EVENTS_INSECURE=0 restores the production checks).
+  process.env.MCP_USE_EVENTS_INSECURE ??= "1";
   process.env.MCP_USE_EVENTS_STATE_DIR ??= join(
     options.cwd,
     ".mcp-use",
@@ -1419,6 +1420,12 @@ export async function runDev(options: DevOptions): Promise<void> {
     try {
       const { url } = await tunnelManager.start(port);
       console.log(`  ➜ Tunnel:        ${url}${basePath}`);
+      if (process.env.MCP_USE_EVENTS_INSECURE === "1")
+        console.warn(
+          "[mcp-use] MCP Events run insecure in dev: anyone with the tunnel " +
+            "URL can create webhook subscriptions without signing in. Set " +
+            "MCP_USE_EVENTS_INSECURE=0 in .env to refuse them."
+        );
     } catch (error) {
       await teardown();
       throw error;

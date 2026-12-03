@@ -97,6 +97,7 @@ interface Subscription {
   /** Sealed secrets, current first; the previous one until `previousUntil`. */
   secrets: string[];
   previousUntil?: number;
+  /** New subscriptions always expire; `null` only in records stored before. */
   expiresAt: number | null;
 }
 
@@ -653,7 +654,15 @@ export class EventsRuntime {
       principal,
       dialect
     );
-    await def.onSubscribe?.(contextOf(def.name, principal, "webhook"), args);
+    try {
+      await def.onSubscribe?.(contextOf(def.name, principal, "webhook"), args);
+    } catch (err) {
+      // A refused renewal revokes the subscription it would have renewed, so
+      // access taken away stops deliveries now rather than at expiry. Other
+      // errors are failures, not refusals, and leave it in place.
+      if (err instanceof EventsError) await this.#removeSub(def.name, id);
+      throw err;
+    }
     const secret = delivery.secret;
     if (parseWebhookSecret(secret) === undefined)
       throw new RpcError(
@@ -694,16 +703,16 @@ export class EventsRuntime {
         previousUntil = existing.previousUntil;
       }
     }
+    // Every subscription expires: `ttlMs: null` (no expiry in the spec) gets
+    // the default lifetime, so a client that stops renewing stops receiving.
     const expiresAt =
-      ttl === null
-        ? null
-        : now +
-          (typeof ttl === "number"
-            ? Math.min(Math.max(ttl, MIN_TTL), MAX_TTL)
-            : Math.min(
-                Math.max(this.#options.defaultTtlMs ?? DAY, MIN_TTL),
-                MAX_TTL
-              ));
+      now +
+      (typeof ttl === "number"
+        ? Math.min(Math.max(ttl, MIN_TTL), MAX_TTL)
+        : Math.min(
+            Math.max(this.#options.defaultTtlMs ?? DAY, MIN_TTL),
+            MAX_TTL
+          ));
     const sub: Subscription = {
       id,
       dialect,
@@ -718,11 +727,7 @@ export class EventsRuntime {
     // Write the record, then the index. If indexing fails, roll the record
     // back to its previous state so a failed subscribe leaves nothing behind.
     const key = `sub:${id}`;
-    await this.#store.set(
-      key,
-      JSON.stringify(sub),
-      expiresAt === null ? undefined : expiresAt - now
-    );
+    await this.#store.set(key, JSON.stringify(sub), expiresAt - now);
     try {
       await this.#store.sadd(`subs:${def.name}`, id);
     } catch (err) {
@@ -741,8 +746,7 @@ export class EventsRuntime {
     }
     return {
       id,
-      refreshBefore:
-        expiresAt === null ? null : new Date(expiresAt).toISOString(),
+      refreshBefore: new Date(expiresAt).toISOString(),
       cursor: null,
       truncated: false,
     };
@@ -758,9 +762,14 @@ export class EventsRuntime {
       throw new RpcError(CODES.sep.notFound, "Subscription not found", {
         kind: "subscription",
       });
-    await this.#store.del(`sub:${id}`);
-    await this.#store.srem(`subs:${def.name}`, id);
+    await this.#removeSub(def.name, id);
     return {};
+  }
+
+  /** Delete a subscription and drop it from its event's index. */
+  async #removeSub(name: string, id: string) {
+    await this.#store.del(`sub:${id}`);
+    await this.#store.srem(`subs:${name}`, id);
   }
 
   /** Send the verification challenge unless this principal+URL verified recently. */
