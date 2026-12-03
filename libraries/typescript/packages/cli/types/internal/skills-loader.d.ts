@@ -8,13 +8,15 @@ export type SkillResourceSnapshot = {
   name: string;
   mimeType: string;
   digest: string;
+  /** Length in bytes of the raw file content covered by `digest`. */
+  size: number;
 } & ({ text: string; blob?: never } | { blob: string; text?: never });
 
 export interface SkillsSnapshot {
   skills: Array<{
     uri: string;
     frontmatter: Record<string, unknown>;
-    resources: Array<{ uri: string; digest: string }>;
+    resources: Array<{ uri: string; digest: string; size: number }>;
   }>;
   resources: SkillResourceSnapshot[];
   directories: Array<{ uri: string; name: string }>;
