@@ -1,5 +1,22 @@
 # mcp-use
 
+## 2.13.1-canary.1
+
+### Patch Changes
+
+- 1a6a4f0: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+- Updated dependencies [1a6a4f0]
+  - @mcp-use/cli@5.6.1-canary.1
+
+## 2.13.1-canary.0
+
+### Patch Changes
+
+- Updated dependencies [d9cd403]
+- Updated dependencies
+  - @mcp-use/inspector@20.4.1-canary.0
+  - @mcp-use/cli@5.6.1-canary.0
+
 ## 2.13.0
 
 ### Minor Changes

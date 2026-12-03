@@ -6,6 +6,17 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.13.1" description="December 2026">
+  ## MCP Events subscription fixes
+  Patch release bundling @mcp-use/cli v5.6.1 and @mcp-use/inspector v20.4.1, with fixes to MCP Events (experimental) subscriptions.
+
+- **Fix** (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry (`#3215`)
+- **Fix** (experimental): new and renewed subscriptions always expire. `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed (`#3215`)
+- **Fix** (@mcp-use/cli): `mcp-use dev` sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`. It prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks (`#3215`)
+- **Update**: Updated @mcp-use/cli to v5.6.1
+- **Update**: Updated @mcp-use/inspector to v20.4.1; see the [Inspector changelog](/inspector/changelog)
+</Update>
+
 <Update label="v2.13.0" description="December 2026">
   ## MCP Events (experimental)
   Minor release adding MCP Events across the server, client, Inspector and CLI, bundling @mcp-use/cli v5.6.0, @mcp-use/client v2.5.0 and @mcp-use/inspector v20.4.0. MCP Events are experimental: the API may change in a minor release.

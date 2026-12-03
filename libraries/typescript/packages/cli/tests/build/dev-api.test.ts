@@ -94,6 +94,33 @@ describe("createDevApiHandler", () => {
     expect(tunnel.start).toHaveBeenCalledWith(port);
   });
 
+  it("calls onTunnelStarted after start-tunnel succeeds, not after a failure", async () => {
+    const tunnel = fakeTunnel();
+    const started: string[] = [];
+    const handler = createDevApiHandler(
+      {
+        getBasePath: () => basePath,
+        port,
+        tunnel: tunnel.manager,
+        onTunnelStarted: () => started.push("started"),
+      },
+      async () => new Response("fallback")
+    );
+    const start = () =>
+      handler(
+        new Request(`${origin}${basePath}/inspector/api/dev/start-tunnel`, {
+          method: "POST",
+        })
+      );
+
+    tunnel.start.mockRejectedValueOnce(new Error("tunnel setup timed out"));
+    expect((await start()).status).toBe(500);
+    expect(started).toEqual([]);
+
+    expect((await start()).status).toBe(200);
+    expect(started).toEqual(["started"]);
+  });
+
   it("returns 500 when start-tunnel fails", async () => {
     const tunnel = fakeTunnel();
     tunnel.start.mockRejectedValueOnce(new Error("tunnel setup timed out"));
