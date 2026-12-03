@@ -697,6 +697,44 @@ Cancel a checklist run.
 mcp-use checklist cancel <run-id> [options]
 ```
 
+## Profiles commands
+
+A profile is a saved sign-in, such as a test account, that `checklist run` and `evals run` use with `--profile <id>`.
+
+### `profiles list`
+
+List the organization's profiles with their account, status, and the servers they are bound to.
+
+```bash
+mcp-use profiles list [--org <id-or-slug>] [--json]
+```
+
+### `profiles create`
+
+Create a profile by signing in to an MCP server with OAuth.
+
+```bash
+mcp-use profiles create [--url <mcp-url> | --server <id-or-slug>] [--name <name>] [--wait] [--timeout <seconds>] [--no-open] [options]
+```
+
+The command creates an empty profile and prints a Manufact link. Open it, sign in to the server in the browser, and the profile holds that sign-in. In a terminal the command opens the link and waits until sign-in finishes. With `--json` or without a terminal, it prints the link and exits unless you pass `--wait`. A profile nobody signs in to before `--timeout` (default 900 seconds) is deleted.
+
+- `--url <mcp-url>` is the https MCP URL to sign in to. Without it, the command uses the MCP URL of `--server` or the linked project's server.
+- `--name <name>` names the profile, for example the account it signs in as.
+
+```bash
+mcp-use profiles create --url https://mcp.neon.tech/mcp --name "Neon test account"
+mcp-use evals run --all --profile <profile-id>
+```
+
+### `profiles rm`
+
+Delete a profile, its bindings, and its stored sign-in.
+
+```bash
+mcp-use profiles rm <profile-id> [--yes] [options]
+```
+
 ## Alerts commands
 
 ### `alerts list`

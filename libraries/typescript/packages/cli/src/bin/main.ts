@@ -76,6 +76,7 @@ Cloud projects:
   alerts       Manage alert rules
   evals        Define and run eval suites
   checklist    Run publishing checks
+  profiles     List and create sign-in profiles for evals and checklists
 
 Account:
   login        Sign in to Manufact Cloud
@@ -240,6 +241,10 @@ export async function main(
   if (command === "checklist") {
     const { runChecklist } = await import("../cloud/checklist/index.js");
     return runChecklist(commandArgs);
+  }
+  if (command === "profiles") {
+    const { runProfiles } = await import("../cloud/profiles/index.js");
+    return runProfiles(commandArgs);
   }
   if (command === "domains") {
     const { runDomains } = await import("../cloud/domains/index.js");
