@@ -7,7 +7,7 @@ import type { UseMcpResult } from "@mcp-use/client/react";
 import { useState } from "react";
 
 interface ServerIconProps {
-  server: UseMcpResult;
+  server: UseMcpResult & { id?: string; url?: string };
   className?: string;
   size?: "sm" | "md" | "lg" | "xs";
 }
@@ -70,6 +70,9 @@ export function ServerIcon({
     return (
       <BlurFade delay={0.05} offset={0}>
         <RandomGradientBackground
+          // Seed by connection so a server keeps its colors when lists
+          // reorder or remount (the fallback seed follows render position).
+          seed={server.id || server.url || displayName}
           className={cn(
             "flex items-center justify-center rounded-full overflow-hidden",
             sizeClasses[size],

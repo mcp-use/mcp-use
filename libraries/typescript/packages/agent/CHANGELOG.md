@@ -1,5 +1,22 @@
 # @mcp-use/agent
 
+## 2.0.28-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0330529]
+  - @mcp-use/client@2.5.0-canary.1
+
+## 2.0.28-canary.0
+
+### Patch Changes
+
+- Updated dependencies [4f806d7]
+- Updated dependencies [9e4210b]
+- Updated dependencies [fd5900f]
+- Updated dependencies [fd5900f]
+  - @mcp-use/client@2.5.0-canary.0
+
 ## 2.0.27
 
 ### Patch Changes
