@@ -197,6 +197,25 @@ describe("unsubscribing", () => {
   });
 });
 
+describe("unsubscribing while disconnected", () => {
+  it("refuses and keeps the webhook row", async () => {
+    storeInbox("old", OLD_PATH, [savedSub]);
+    inboxStatus.old = 200;
+    const c = new EventsSubscriptions(SERVER);
+    const release = c.resume(sessionWith(() => ({})));
+    await settle();
+    release();
+
+    await expect(c.unsubscribe(c.state.subs[0])).rejects.toThrow(
+      "Not connected"
+    );
+    expect(c.state.subs).toHaveLength(1);
+    expect(stored().subs.map((s: OwnSubscription) => s.key)).toEqual([
+      "webhook-sub-1",
+    ]);
+  });
+});
+
 describe("a lost subscription stored under a new inbox", () => {
   it("still shows as lost after a reload", async () => {
     storeInbox("old", OLD_PATH, [savedSub]);
