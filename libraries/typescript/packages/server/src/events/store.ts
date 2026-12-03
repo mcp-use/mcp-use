@@ -48,6 +48,17 @@ interface State {
 
 const empty = (): State => ({ kv: {}, sets: {}, zsets: {} });
 
+/** Drops trailing `/` (and `\\` when `backslash` is set) without a regex. */
+function trimTrailingSlashes(value: string, backslash = false): string {
+  let end = value.length;
+  while (
+    end > 0 &&
+    (value[end - 1] === "/" || (backslash && value[end - 1] === "\\"))
+  )
+    end--;
+  return value.slice(0, end);
+}
+
 function sorted(z: Record<string, number> | undefined): [string, number][] {
   return Object.entries(z ?? {}).sort((a, b) => a[1] - b[1]);
 }
@@ -164,7 +175,7 @@ export function memoryEventsStore(): EventsStore {
  */
 export function fileEventsStore(dir: string): EventsStore {
   const fs = import("node:fs");
-  const file = `${dir.replace(/[\\/]+$/, "")}/store.json`;
+  const file = `${trimTrailingSlashes(dir, true)}/store.json`;
   return stateStore(
     async () => {
       const { readFileSync } = await fs;
@@ -222,7 +233,7 @@ export function upstashEventsStore(
 ): EventsStore {
   if (!options.url || !options.token)
     throw new TypeError("upstashEventsStore requires url and token");
-  const url = options.url.replace(/\/+$/, "");
+  const url = trimTrailingSlashes(options.url);
   const p = options.prefix ?? "";
   const doFetch = options.fetch ?? ((i, init) => fetch(i, init));
   const cmd = async (...args: (string | number)[]): Promise<unknown> => {
