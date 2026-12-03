@@ -1,5 +1,18 @@
 # @mcp-use/client
 
+## 2.5.0
+
+### Minor Changes
+
+- 626382e: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- 626382e: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+- 626382e: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+
+### Patch Changes
+
+- 626382e: Ship the Inspector server-list fix from #3208. `client@2.5.0-canary.0` and `inspector@20.4.0-canary.0` were published before that fix merged: the Inspector keeps you on a server after you save its connection settings, reconnecting no longer moves it to the end of the list, auto-connected servers no longer get "Auto-connected Server" as their alias, and aliases survive OAuth redirects and tunnel recovery.
+- 626382e: Keep servers in place in the Inspector's server list. `McpClientProvider` no longer drops a server from `servers` while `updateServer` or `reconnectServer` remounts it, so the Inspector stays on the server after you save connection settings instead of falling back to the dashboard, and reconnecting no longer moves the server to the end of the list. Auto-connected servers no longer get "Auto-connected Server" as their alias (existing saved placeholders are cleared), OAuth redirects and tunnel recovery keep the user's alias, and server avatars keep their colors when the list changes.
+
 ## 2.5.0-canary.1
 
 ### Patch Changes
