@@ -125,6 +125,10 @@ test("profiles create --wait returns once the sign-in connects the profile", asy
   );
 
   expect(result.exitCode).toBe(0);
+  // --json keeps stdout for the result, so the link goes to stderr.
+  expect(result.stderr).toContain(
+    "https://manufact.com/cloud/authenticate/profile/profile_new?org=org_1&url=https%3A%2F%2Fmcp.neon.example%2Fmcp"
+  );
   expect(result.json).toMatchObject({
     id: "profile_new",
     kind: "oauth",
@@ -136,37 +140,56 @@ test("profiles create --wait returns once the sign-in connects the profile", asy
   ]);
 });
 
-test("profiles create --wait deletes a profile nobody signed in to", async ({
-  cloud,
-  cli,
-}) => {
-  signIn(cloud);
-  cloud.on("POST", PROFILES, { body: { profileId: "profile_new" } });
-  cloud.on("GET", PROFILES, {
-    body: { items: [profile({ id: "profile_new" })] },
-  });
-  cloud.on("DELETE", `${PROFILES}/profile_new`, { status: 204 });
+const START_AGAIN = {
+  description: "Start again",
+  command: "mcp-use profiles create --url <mcp-url>",
+};
 
-  const result = await cli.run(
+test.for([
+  [204, [START_AGAIN]],
+  [
+    500,
     [
-      "profiles",
-      "create",
-      "--url",
-      "https://mcp.neon.example/mcp",
-      "--wait",
-      "--timeout",
-      "1",
-      "--json",
+      {
+        description: "Delete the empty profile",
+        command: "mcp-use profiles rm profile_new --yes",
+      },
+      START_AGAIN,
     ],
-    { env: { ...SIGNED_IN, MCP_USE_POLL_INTERVAL_MS: "200" } }
-  );
+  ],
+] as const)(
+  "profiles create --wait deletes a profile nobody signed in to (DELETE %i)",
+  async ([deleteStatus, nextSteps], { cloud, cli }) => {
+    signIn(cloud);
+    cloud.on("POST", PROFILES, { body: { profileId: "profile_new" } });
+    cloud.on("GET", PROFILES, {
+      body: { items: [profile({ id: "profile_new" })] },
+    });
+    cloud.on("DELETE", `${PROFILES}/profile_new`, { status: deleteStatus });
 
-  expect(result.exitCode).toBe(1);
-  expect(result.json).toMatchObject({
-    error: { code: "profile_sign_in_timeout" },
-  });
-  expect(cloud.requestsTo("DELETE", `${PROFILES}/profile_new`)).toHaveLength(1);
-});
+    const result = await cli.run(
+      [
+        "profiles",
+        "create",
+        "--url",
+        "https://mcp.neon.example/mcp",
+        "--wait",
+        "--timeout",
+        "1",
+        "--json",
+      ],
+      { env: { ...SIGNED_IN, MCP_USE_POLL_INTERVAL_MS: "200" } }
+    );
+
+    expect(result.exitCode).toBe(1);
+    expect(result.json).toMatchObject({
+      error: { code: "profile_sign_in_timeout", nextSteps },
+    });
+    expect(cloud.requestsTo("DELETE", `${PROFILES}/profile_new`)).toHaveLength(
+      1
+    );
+  }
+);
 
 test("profiles create --server signs in to that server's MCP URL", async ({
   cloud,
@@ -223,6 +246,7 @@ test("profiles rm needs --yes without a terminal, then deletes the profile", asy
     env: SIGNED_IN,
   });
   expect(refused.exitCode).toBe(2);
+  expect(refused.json).toMatchObject({ error: { code: "usage_error" } });
   expect(cloud.requestsTo("DELETE", `${PROFILES}/profile_1`)).toEqual([]);
 
   const deleted = await cli.run(

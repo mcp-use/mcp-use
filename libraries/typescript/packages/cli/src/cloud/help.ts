@@ -461,14 +461,14 @@ const pages: Record<string, Page> = {
           ],
           [
             "--name <name>",
-            "Profile name, e.g. the test account it signs in as",
+            "Profile name (1–120 characters), e.g. the test account it signs in as",
           ],
           org,
           path,
           ["--wait", "Wait for sign-in even with --json or without a terminal"],
           [
             "--timeout <seconds>",
-            "Stop waiting and delete the empty profile after this long (default: 900)",
+            "Stop waiting and delete the empty profile after this long (1–3600; default: 900)",
           ],
           ["--no-open", "Print the link without opening the browser"],
         ],

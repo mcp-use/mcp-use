@@ -196,11 +196,10 @@ export async function runProfiles(argv: readonly string[]): Promise<number> {
       return;
     }
 
-    if (!output.json) {
-      process.stderr.write(
-        `Sign in to ${plain(new URL(target).host)} to finish the profile:\n\n  ${signInUrl}\n\n`
-      );
-    }
+    // Always on stderr, also with --json: it is the only way to finish sign-in.
+    process.stderr.write(
+      `Sign in to ${plain(new URL(target).host)} to finish the profile:\n\n  ${signInUrl}\n\n`
+    );
     if (values["no-open"] !== true && !output.json && interactive())
       openBrowser(signInUrl);
     const profile = await withProgress(
@@ -253,19 +252,32 @@ async function waitForConnection(
       );
     if (profile.kind !== "none") return profile;
     if (Date.now() >= deadline) {
-      await cloud
+      const deleted = await cloud
         .call(
           cloud.client.DELETE(
             "/api/v1/organizations/{id}/profiles/{profileId}",
             { params: { path: { id: cloud.organization.id, profileId } } }
           )
         )
-        .catch(() => undefined);
+        .then(
+          () => true,
+          () => false
+        );
       throw new CommandError(
         "profile_sign_in_timeout",
-        `Sign-in did not finish within ${timeoutSeconds} seconds; the empty profile was deleted.`,
+        deleted
+          ? `Sign-in did not finish within ${timeoutSeconds} seconds; the empty profile was deleted.`
+          : `Sign-in did not finish within ${timeoutSeconds} seconds, and deleting the empty profile ${profileId} failed.`,
         undefined,
         [
+          ...(deleted
+            ? []
+            : [
+                {
+                  description: "Delete the empty profile",
+                  command: `mcp-use profiles rm ${profileId} --yes`,
+                },
+              ]),
           {
             description: "Start again",
             command: "mcp-use profiles create --url <mcp-url>",
