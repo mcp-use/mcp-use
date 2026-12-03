@@ -81,7 +81,11 @@ import {
   type DevInspectorHandler,
   type ProjectInspectorModule,
 } from "./inspector.js";
-import { isInspectorPath, isInspectorRequest } from "./inspector-route.js";
+import {
+  isInspectorEventsHook,
+  isInspectorPath,
+  isInspectorRequest,
+} from "./inspector-route.js";
 // Bundled into the CLI artifact without becoming a runtime dependency.
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { createTunnelManager } from "@mcp-use/tunnel";
@@ -405,6 +409,23 @@ function serverFrom(moduleExports: Record<string, unknown>): ServerLike {
 }
 
 /**
+ * Warn that `mcp-use dev` accepts anonymous MCP Events webhook subscriptions
+ * from whoever can reach it, when `MCP_USE_EVENTS_INSECURE=1`.
+ *
+ * @param reach - Who can reach the server, for example `the tunnel URL`.
+ */
+function warnInsecureEvents(reach: string): void {
+  if (process.env.MCP_USE_EVENTS_INSECURE !== "1") return;
+  console.warn(
+    `[mcp-use] MCP_USE_EVENTS_INSECURE=1: anyone with ${reach} can create ` +
+      `MCP Events webhook subscriptions without signing in, including to ` +
+      `http: and private callback URLs, unless the server sets ` +
+      `events.allowInsecureCallbacks: false. Set MCP_USE_EVENTS_INSECURE=0 ` +
+      `in .env to refuse them.`
+  );
+}
+
+/**
  * Run the dev server: import the entry through Vite's module runner (full
  * TS/alias support), serve `server.fetch` on one long-lived HTTP
  * listener, and swap the handler on file change.
@@ -436,6 +457,21 @@ export async function runDev(options: DevOptions): Promise<void> {
   const host = resolveHost(options.host);
   const localhostBind = ["127.0.0.1", "localhost", "::1"].includes(host);
   const wildcardBind = host === "0.0.0.0" || host === "::";
+
+  // MCP Events in development: keep subscriptions and the poll log in a file
+  // so they survive hot reloads and restarts, and always run insecure: allow
+  // http and private callbacks (the Inspector webhook inbox) and anonymous
+  // webhook subscriptions. This holds with --tunnel or a non-loopback host
+  // too, so a tunnel opened later from the Inspector behaves the same as
+  // --tunnel. Set after loadProjectEnv so the project's .env can override both
+  // (MCP_USE_EVENTS_INSECURE=0 restores the production checks).
+  process.env.MCP_USE_EVENTS_INSECURE ??= "1";
+  process.env.MCP_USE_EVENTS_STATE_DIR ??= join(
+    options.cwd,
+    ".mcp-use",
+    "state",
+    "events"
+  );
 
   // Resolve the listener before importing the entry so module-scope OAuth
   // configuration observes the canonical port that this CLI will own.
@@ -1226,6 +1262,7 @@ export async function runDev(options: DevOptions): Promise<void> {
       getBasePath: () => basePath,
       port,
       tunnel: tunnelManager,
+      onTunnelStarted: () => warnInsecureEvents("the tunnel URL"),
     },
     (request) => {
       if (
@@ -1272,7 +1309,8 @@ export async function runDev(options: DevOptions): Promise<void> {
         (wildcardBind &&
           requestHostname !== undefined &&
           !["localhost", "127.0.0.1", "::1"].includes(requestHostname))) &&
-      isInspectorPath(pathname, basePath)
+      isInspectorPath(pathname, basePath) &&
+      !isInspectorEventsHook(req.method ?? "GET", pathname, basePath)
     ) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("Not Found");
@@ -1394,12 +1432,14 @@ export async function runDev(options: DevOptions): Promise<void> {
         `validation or authentication — anyone with network access can call ` +
         `the MCP endpoint and dev routes.`
     );
+    warnInsecureEvents("network access");
   }
 
   if (options.tunnel === true) {
     try {
       const { url } = await tunnelManager.start(port);
       console.log(`  ➜ Tunnel:        ${url}${basePath}`);
+      warnInsecureEvents("the tunnel URL");
     } catch (error) {
       await teardown();
       throw error;

@@ -11,6 +11,7 @@ import {
   type ConnectionMode,
 } from "@/client/utils/connectionUpdates";
 import { getInspectorBase } from "@/client/utils/basePath";
+import { getConfiguredServerAlias } from "@/client/utils/servers";
 
 /** Survives full page reload; avoids fragile long JSON in query (was resolving to localhost + http). */
 const INSPECTOR_RECONNECT_STORAGE_KEY = "__mcpUseInspectorReconnect";
@@ -20,14 +21,16 @@ const INSPECTOR_RECONNECT_STORAGE_KEY = "__mcpUseInspectorReconnect";
  * full-page OAuth redirect.
  */
 export function storeInspectorReconnectSession(
-  server: Pick<McpServer, "url" | "name"> & { transportType?: string }
+  server: Pick<McpServer, "url" | "displayName"> & { transportType?: string }
 ): void {
   try {
     sessionStorage.setItem(
       INSPECTOR_RECONNECT_STORAGE_KEY,
       JSON.stringify({
         url: server.url,
-        name: server.name || "Auto-connected Server",
+        // Only the user's alias. The server's advertised name or a placeholder
+        // would otherwise be restored as an alias after the OAuth redirect.
+        name: getConfiguredServerAlias(server),
         transportType: server.transportType === "sse" ? "sse" : "http",
         connectionMode: "auto",
       })
@@ -181,7 +184,7 @@ function parseAutoConnectParam(param: string): ConnectionConfig | null {
     );
     return {
       url: trimmed,
-      name: "Auto-connected Server",
+      name: "",
       transportType: "http",
       connectionType: "Direct",
       connectionMode: "auto",
@@ -246,7 +249,7 @@ function parseAutoConnectParam(param: string): ConnectionConfig | null {
         );
         return {
           url: url,
-          name: parsed.name || "Auto-connected Server",
+          name: typeof parsed.name === "string" ? parsed.name : "",
           transportType: parsed.transportType === "sse" ? "sse" : "http",
           connectionMode: normalizeConnectionMode(
             parsed.connectionMode,
@@ -285,7 +288,7 @@ function parseAutoConnectParam(param: string): ConnectionConfig | null {
         );
         return {
           url: parsed,
-          name: "Auto-connected Server",
+          name: "",
           transportType: "http",
           connectionType: "Direct",
           connectionMode: "auto",
@@ -475,10 +478,14 @@ export function useAutoConnect({
           console.warn(
             "[useAutoConnect] Existing connection differs from auto-connect config; replacing it"
           );
-          setAutoConnectConfig(config);
+          // Keep the user's alias when the auto-connect config names none.
+          const replacement = config.name
+            ? config
+            : { ...config, name: getConfiguredServerAlias(existing) };
+          setAutoConnectConfig(replacement);
           setIsAutoConnecting(true);
           void Promise.resolve(removeConnection(existing.id))
-            .then(() => attemptConnection(config))
+            .then(() => attemptConnection(replacement))
             .catch((error: unknown) => {
               console.error(
                 "[useAutoConnect] Failed to replace stale connection:",

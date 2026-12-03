@@ -14,6 +14,10 @@ import { NotificationsTab } from "@/client/components/NotificationsTab";
 import { PromptsTab } from "@/client/components/PromptsTab";
 import { ResourcesTab } from "@/client/components/ResourcesTab";
 import { SkillsTab } from "@/client/components/SkillsTab";
+import { EventsTab } from "@/client/components/EventsTab";
+import { supportsEvents } from "@/client/utils/eventsProtocol";
+import { useEventsCatalog } from "@/client/utils/eventsCatalog";
+import { useEventsSubscriptionsRunner } from "@/client/utils/eventsSubscriptions";
 import { SamplingTab } from "@/client/components/SamplingTab";
 import { ServerMetadataTab } from "@/client/components/ServerMetadataTab";
 import { ToolsTab } from "@/client/components/ToolsTab";
@@ -38,6 +42,7 @@ const ALL_KNOWN_TABS: TabType[] = [
   "prompts",
   "resources",
   "skills",
+  "events",
   "chat",
   "sampling",
   "elicitation",
@@ -88,6 +93,12 @@ export function LayoutContent({
     const tab = normalizeTab(activeTab);
     setMountedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
   }, [activeTab]);
+
+  // Load the events catalog on connect, as the connection does for tools, so
+  // the Events tab opens with it.
+  useEventsCatalog(selectedServer);
+  // Keep the events poll loop and webhook inbox running on every tab.
+  useEventsSubscriptionsRunner(selectedServer);
 
   const {
     accessToken,
@@ -205,6 +216,9 @@ export function LayoutContent({
     if (tab === "skills" && getSkillsState(selectedServer) !== "available") {
       return false;
     }
+    if (tab === "events" && !supportsEvents(selectedServer)) {
+      return false;
+    }
     if (!embeddedConfig.visibleTabs) return true;
     return embeddedConfig.visibleTabs.includes(tab);
   };
@@ -289,6 +303,17 @@ export function LayoutContent({
             getSkill={selectedServer.getSkill}
             readResource={selectedServer.readResource}
             refreshSkills={selectedServer.listSkills}
+          />
+        </div>
+      )}
+      {isTabVisible("events") && mountedTabs.has("events") && (
+        <div
+          style={{ display: activeTab === "events" ? "block" : "none" }}
+          className="h-full"
+        >
+          <EventsTab
+            key={`events-${selectedServer.id}`}
+            server={selectedServer}
           />
         </div>
       )}

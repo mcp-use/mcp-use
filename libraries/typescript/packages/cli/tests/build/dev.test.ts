@@ -99,7 +99,7 @@ async function startDev(
   port: number,
   host?: string,
   inspector?: boolean,
-  directories: Pick<DevOptions, "viewsDir" | "mcpDir"> = {}
+  directories: Pick<DevOptions, "viewsDir" | "mcpDir" | "tunnel"> = {}
 ): Promise<DevHandle> {
   const lines: string[] = [];
   const logSpy = vi
@@ -574,6 +574,77 @@ describe("runDev", () => {
     expect(link).toBeDefined();
     expect(new URL(link!).origin).toBe("https://inspector.manufact.com");
     expect(new URL(link!).searchParams.get("autoConnect")).toBe(dev.url);
+  });
+
+  describe("MCP Events dev defaults", () => {
+    const keys = ["MCP_USE_EVENTS_INSECURE", "MCP_USE_EVENTS_STATE_DIR"];
+    let saved: (string | undefined)[] = [];
+    beforeEach(() => {
+      saved = keys.map((k) => process.env[k]);
+      for (const k of keys) delete process.env[k];
+    });
+    afterEach(() => {
+      keys.forEach((k, i) => {
+        if (saved[i] === undefined) delete process.env[k];
+        else process.env[k] = saved[i];
+      });
+    });
+
+    it("allows insecure event callbacks on a loopback listener", async () => {
+      const cwd = copyFixture("dev-tools-declaration");
+      cleanups.push(() => removeDir(cwd));
+      const dev = await startDev(cwd, await getFreePort());
+      cleanups.push(dev.stop);
+
+      expect(process.env["MCP_USE_EVENTS_INSECURE"]).toBe("1");
+      expect(process.env["MCP_USE_EVENTS_STATE_DIR"]).toBe(
+        join(cwd, ".mcp-use", "state", "events")
+      );
+    });
+
+    it("allows insecure event callbacks on a wildcard listener", async () => {
+      const cwd = copyFixture("dev-tools-declaration");
+      cleanups.push(() => removeDir(cwd));
+      const dev = await startDev(cwd, await getFreePort("0.0.0.0"), "0.0.0.0");
+      cleanups.push(dev.stop);
+
+      expect(process.env["MCP_USE_EVENTS_INSECURE"]).toBe("1");
+    });
+
+    it("allows insecure event callbacks with --tunnel and warns", async () => {
+      const cwd = copyFixture("dev-tools-declaration");
+      cleanups.push(() => removeDir(cwd));
+      const dev = await startDev(cwd, await getFreePort(), undefined, false, {
+        tunnel: true,
+      });
+      cleanups.push(dev.stop);
+
+      expect(process.env["MCP_USE_EVENTS_INSECURE"]).toBe("1");
+      const warning = await waitFor(async () =>
+        dev.logs.find((l) => l.includes("MCP_USE_EVENTS_INSECURE=1:"))
+      );
+      expect(warning).toBe(
+        "[mcp-use] MCP_USE_EVENTS_INSECURE=1: anyone with the tunnel URL can " +
+          "create MCP Events webhook subscriptions without signing in, " +
+          "including to http: and private callback URLs, unless the server " +
+          "sets events.allowInsecureCallbacks: false. Set " +
+          "MCP_USE_EVENTS_INSECURE=0 in .env to refuse them."
+      );
+    });
+
+    it("lets the project .env override the events defaults", async () => {
+      const cwd = copyFixture("dev-tools-declaration");
+      cleanups.push(() => removeDir(cwd));
+      writeFileSync(
+        join(cwd, ".env"),
+        "MCP_USE_EVENTS_INSECURE=0\nMCP_USE_EVENTS_STATE_DIR=/tmp/custom-events\n"
+      );
+      const dev = await startDev(cwd, await getFreePort());
+      cleanups.push(dev.stop);
+
+      expect(process.env["MCP_USE_EVENTS_INSECURE"]).toBe("0");
+      expect(process.env["MCP_USE_EVENTS_STATE_DIR"]).toBe("/tmp/custom-events");
+    });
   });
 
   it("creates a missing root mcp-env.d.ts", async () => {

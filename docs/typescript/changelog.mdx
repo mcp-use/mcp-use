@@ -6,6 +6,47 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.13.1" description="December 2026">
+  ## MCP Events subscription fixes
+  Patch release bundling @mcp-use/cli v5.6.1 and @mcp-use/inspector v20.4.1, with fixes to MCP Events (experimental) subscriptions.
+
+- **Fix** (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry (`#3215`)
+- **Fix** (experimental): new and renewed subscriptions always expire. `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed (`#3215`)
+- **Fix** (@mcp-use/cli): `mcp-use dev` sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`. It prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks (`#3215`)
+- **Update**: Updated @mcp-use/cli to v5.6.1
+- **Update**: Updated @mcp-use/inspector to v20.4.1; see the [Inspector changelog](/inspector/changelog)
+</Update>
+
+<Update label="v2.13.0" description="December 2026">
+  ## MCP Events (experimental)
+  Minor release adding MCP Events across the server, client, Inspector and CLI, bundling @mcp-use/cli v5.6.0, @mcp-use/client v2.5.0 and @mcp-use/inspector v20.4.0. MCP Events are experimental: the API may change in a minor release.
+
+- **New** (experimental): `server.event()` declares an event and `emit(data, { eventId })` sends it. Each request is served in the dialect the client speaks: ChatGPT's webhook delivery, or the official `io.modelcontextprotocol/events` extension with webhooks, `events/poll`, `notifications/events/list_changed`, `Mcp-Name` / `Mcp-Param-*` validation and the SEP error codes. Webhooks are verified on subscribe and signed with Standard Webhooks, with retries; see [MCP Events](/typescript/server/events) (`#3184`)
+- **New** (experimental): event storage in memory, on disk (the default under `mcp-use dev`, kept in `.mcp-use/state/events/`) or in Upstash Redis over REST, from `mcp-use/events` (`#3184`)
+- **New** (experimental): event filters see the subscriber. `match(ctx, event, args)` replaces `matches(args, data)` and runs on each webhook delivery and each `events/poll`. The new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` and runs when a client subscribes or renews a webhook subscription, and on each poll. Throw `new EventsError("forbidden", message)` from it to refuse with `-32024` (`#3206`)
+- **New** (@mcp-use/client, experimental): poll, subscribe and webhook receiver helpers in `@mcp-use/client/events`, `getEventsCatalog()`, and the `useMcpEvent` React hook (`#3184`, `#3206`)
+- **New** (@mcp-use/cli, experimental): `mcp-use client <server> events` and `mcp-use events subscriptions` (`#3184`)
+- **New** (@mcp-use/inspector, experimental): an Events tab to browse the catalog, subscribe, poll and inspect webhook deliveries; see the [Inspector changelog](/inspector/changelog) (`#3184`)
+- **Enhancement**: an anonymous webhook subscription that is refused explains that webhooks need an authenticated client and links to the docs in `data.docs`. With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure` (`#3206`)
+- **Fix** (@mcp-use/client): `McpClientProvider` keeps a server in `servers`, in place and marked `discovering`, while `updateServer` or `reconnectServer` remounts it, and reports that transition through `onServerStateChange` (`#3208`)
+- **Documentation**: new [MCP Events](/typescript/server/events) guide and the `mcp-events` example server
+- **Update**: Updated @mcp-use/cli to v5.6.0
+- **Update**: Updated @mcp-use/inspector to v20.4.0; see the [Inspector changelog](/inspector/changelog)
+</Update>
+
+<Update label="v2.12.11" description="December 2026">
+  ## Eval suite files: task, judge, IDs and migration
+  Patch release bundling @mcp-use/cli v5.5.0, which moves eval suite files to the new suite format with per-server IDs, adds `mcp-use evals migrate`, and matches the publishing-check Markdown report to the Manufact GitHub app.
+
+- **Breaking** (@mcp-use/cli): eval suite files use `task`, `judge`, `required-tools`, `disallowed-tools` and a keyed `clients` map (`manufact-inspector`, `claude-code`, `codex`, `pi`, `chatgpt-web`, `claude-web`) instead of `flow` and `rubric`. `clients` is required, `disallowed-tools` hides tools from Manufact Inspector and the agent harnesses, and every key is kebab-case (`#3162`)
+- **Breaking** (@mcp-use/cli): suite files need a top-level `id`, the suite's slug or UUID. `evals push` matches files to suites by `id`, checks every file before writing any, and prints `Created` or `Updated` per file; `--dry-run` shows what it would do. Commands that select a suite (`get`, `export`, `update`, `rm`, `run`, `runs --suite`) take a UUID or slug only, not a name or file (`#3162`)
+- **New** (@mcp-use/cli): `mcp-use evals migrate [--dry-run] [suite-id…]` moves suites in the old multi-turn format to the new one, folding their turns into the task and their per-turn checks into `required-tools`. `evals export` and `get` refuse old-format suites with `eval_suite_needs_migration`, and `evals run` runs them with a warning and lists them under `needsMigration` (`#3162`)
+- **Breaking** (@mcp-use/cli): `checklist run` and `get` `--markdown-file` write the same report as the Manufact GitHub app's publishing check, and the JSON result adds `fixPrompt` (`#3162`)
+- **Documentation**: document the new suite file format and `evals migrate` in the [CLI reference](/typescript/api-reference/cli-reference#evals-commands) and the Manufact Cloud agent skill
+- **Update**: Updated @mcp-use/cli to v5.5.0
+- **Update**: Updated @mcp-use/inspector to v20.3.35; see the [Inspector changelog](/inspector/changelog)
+</Update>
+
 <Update label="v2.12.10" description="November 2026">
   ## Stable view URIs and CLI eval resilience
   Patch release bundling @mcp-use/cli v5.4.1, which keeps `evals run` going when a suite fails to start, and @mcp-use/inspector v20.3.34.

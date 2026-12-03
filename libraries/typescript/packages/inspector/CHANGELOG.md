@@ -1,5 +1,66 @@
 # @mcp-use/inspector
 
+## 20.4.1
+
+### Patch Changes
+
+- 218c94a: fix(inspector): keep Events webhook subscriptions unsubscribable when their inbox is gone or unreachable
+  - When the stored webhook inbox is gone (404) or can't be reached while restoring, its saved subscriptions are now still listed with an error and stay stored, instead of being dropped while they remain live on the MCP server. A temporary failure is retried, and no new inbox replaces one that may still exist.
+  - Unsubscribing a subscription the server no longer has (`-32023` in the official dialect, for example after it expired) now removes the row.
+  - A lost subscription keeps its error after a reload, also once it is stored under a new inbox.
+
+## 20.4.1-canary.0
+
+### Patch Changes
+
+- d9cd403: fix(inspector): keep Events webhook subscriptions unsubscribable when their inbox is gone or unreachable
+  - When the stored webhook inbox is gone (404) or can't be reached while restoring, its saved subscriptions are now still listed with an error and stay stored, instead of being dropped while they remain live on the MCP server. A temporary failure is retried, and no new inbox replaces one that may still exist.
+  - Unsubscribing a subscription the server no longer has (`-32023` in the official dialect, for example after it expired) now removes the row.
+  - A lost subscription keeps its error after a reload, also once it is stored under a new inbox.
+
+## 20.4.0
+
+### Minor Changes
+
+- 626382e: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+
+### Patch Changes
+
+- 626382e: Ship the Inspector server-list fix from #3208. `client@2.5.0-canary.0` and `inspector@20.4.0-canary.0` were published before that fix merged: the Inspector keeps you on a server after you save its connection settings, reconnecting no longer moves it to the end of the list, auto-connected servers no longer get "Auto-connected Server" as their alias, and aliases survive OAuth redirects and tunnel recovery.
+- 626382e: Inspector: MCP Events subscriptions, the poll loop, the webhook inbox and deliveries now live outside the Events tab, next to the events catalog, so leaving or remounting the tab keeps them and polling continues on other tabs. Loops pause on disconnect or when another server is selected. The Events tab no longer needs a react-router `<Router>`.
+- 626382e: Keep servers in place in the Inspector's server list. `McpClientProvider` no longer drops a server from `servers` while `updateServer` or `reconnectServer` remounts it, so the Inspector stays on the server after you save connection settings instead of falling back to the dashboard, and reconnecting no longer moves the server to the end of the list. Auto-connected servers no longer get "Auto-connected Server" as their alias (existing saved placeholders are cleared), OAuth redirects and tunnel recovery keep the user's alias, and server avatars keep their colors when the list changes.
+- 626382e: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+
+## 20.4.0-canary.1
+
+### Patch Changes
+
+- 0330529: Ship the Inspector server-list fix from #3208. `client@2.5.0-canary.0` and `inspector@20.4.0-canary.0` were published before that fix merged: the Inspector keeps you on a server after you save its connection settings, reconnecting no longer moves it to the end of the list, auto-connected servers no longer get "Auto-connected Server" as their alias, and aliases survive OAuth redirects and tunnel recovery.
+
+## 20.4.0-canary.0
+
+### Minor Changes
+
+- 9e4210b: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+
+### Patch Changes
+
+- fd5900f: Inspector: MCP Events subscriptions, the poll loop, the webhook inbox and deliveries now live outside the Events tab, next to the events catalog, so leaving or remounting the tab keeps them and polling continues on other tabs. Loops pause on disconnect or when another server is selected. The Events tab no longer needs a react-router `<Router>`.
+- 4f806d7: Keep servers in place in the Inspector's server list. `McpClientProvider` no longer drops a server from `servers` while `updateServer` or `reconnectServer` remounts it, so the Inspector stays on the server after you save connection settings instead of falling back to the dashboard, and reconnecting no longer moves the server to the end of the list. Auto-connected servers no longer get "Auto-connected Server" as their alias (existing saved placeholders are cleared), OAuth redirects and tunnel recovery keep the user's alias, and server avatars keep their colors when the list changes.
+- fd5900f: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+
+## 20.3.35
+
+### Patch Changes
+
+- 5564559: Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 20.3.35-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+
 ## 20.3.34
 
 ### Patch Changes
