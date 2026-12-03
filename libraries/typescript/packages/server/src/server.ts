@@ -392,6 +392,29 @@ function registerFetchMiddleware<TEnv extends Env>(
 }
 
 /**
+ * Convert a schema to JSON Schema at registration so one without a JSON form
+ * fails here, naming its owner, instead of breaking every list request.
+ * Schemas without `~standard.jsonSchema` are left to the SDK's fallback.
+ */
+function assertJsonSchemaConvertible(
+  schema: StandardSchemaWithJSON | undefined,
+  io: "input" | "output",
+  owner: string
+): void {
+  const jsonSchema = schema?.["~standard"]?.jsonSchema;
+  if (!jsonSchema) return;
+  try {
+    jsonSchema[io]({ target: "draft-2020-12" });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new TypeError(
+      `${owner} cannot be represented as JSON Schema: ${reason}`,
+      { cause: error }
+    );
+  }
+}
+
+/**
  * MCP server with declarative tool/resource/prompt registration, served
  * statelessly over a composed fetch handler.
  *
@@ -666,7 +689,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
    * @returns A {@link ToolRef} carrying the tool name and phantom types for
    * inference-based view typing.
    * @throws TypeError When `definition.securitySchemes` is invalid for this
-   * server.
+   * server, or an input or output schema cannot be represented as JSON Schema.
    */
   tool<const T extends ToolDefinition>(
     definition: T,
@@ -689,6 +712,16 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       throw new Error(`Tool "${definition.name}" is reserved for settings`);
     }
     const schemes = this.#resolveSecuritySchemes(definition);
+    assertJsonSchemaConvertible(
+      resolveToolInputSchema(definition),
+      "input",
+      `Tool "${definition.name}" ${definition.inputSchema ? "inputSchema" : "schema"}`
+    );
+    assertJsonSchemaConvertible(
+      definition.outputSchema,
+      "output",
+      `Tool "${definition.name}" outputSchema`
+    );
     validateEntrypointInput(definition);
     this.#validateToolViewBinding(definition);
     this.#openApiTools.delete(definition.name);
@@ -971,12 +1004,20 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   /**
    * Register a prompt template. Schema fields wrapped with `completable()`
    * gain autocomplete via `completion/complete`.
+   *
+   * @throws TypeError When `definition.schema` cannot be represented as JSON
+   * Schema.
    */
   prompt<T extends PromptDefinition>(
     definition: T,
     callback: PromptCallback<InferPromptInput<T>, TUser, HasOAuth<TUser>, TEnv>
   ): this {
     this.#assertNotStarted("prompt", definition.name);
+    assertJsonSchemaConvertible(
+      definition.schema,
+      "input",
+      `Prompt "${definition.name}" schema`
+    );
     this.#proxiedPrompts.delete(definition.name);
     this.#prompts.set(definition.name, {
       definition,
