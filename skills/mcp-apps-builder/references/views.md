@@ -107,8 +107,9 @@ handling, not as the origin it serves Views from. ChatGPT serves every View from
 first 32 hex characters of SHA-256 of the exact registered MCP server URL (scheme,
 host, port, path, trailing slash, query). Read it from the
 `data-mcp-app-origin-generated` attribute on the View iframe in ChatGPT DevTools, or
-compute it (`printf '%s' '<registered MCP server URL>' | shasum -a 256 | cut -c1-32`), and allow it
-wherever the browser checks the View's origin: CORS scoped to the routes a View
+compute the hash (`printf '%s' '<registered MCP server URL>' | shasum -a 256 | cut -c1-32`)
+and set `chatgptOrigin` to `https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`.
+Allow it wherever the browser checks the View's origin: CORS scoped to the routes a View
 calls with `fetch` (e.g. `server.use("/api/*", cors({ origin: [chatgptOrigin] }))`
 with `cors` from `hono/cors`, adding `hono` as a direct dependency; the global `cors`
 option also governs View assets, so restricting it to one origin breaks other
