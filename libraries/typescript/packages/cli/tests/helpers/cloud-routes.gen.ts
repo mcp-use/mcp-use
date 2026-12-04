@@ -26,6 +26,31 @@ export interface CloudRoutes {
       >;
     };
   };
+  "DELETE /api/v1/organizations/{id}/profiles/{profileId}": {
+    data: T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["parameters"];
+    responses: {
+      204: ResponseBody<
+        T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["responses"][204]
+      >;
+    };
+    errors: {
+      400: ResponseBody<
+        T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["responses"][400]
+      >;
+      401: ResponseBody<
+        T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["responses"][401]
+      >;
+      403: ResponseBody<
+        T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["responses"][403]
+      >;
+      404: ResponseBody<
+        T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["responses"][404]
+      >;
+      409: ResponseBody<
+        T.operations["deleteApiV1OrganizationsByIdProfilesByProfileId"]["responses"][409]
+      >;
+    };
+  };
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}": {
     data: T.operations["deleteApiV1ServerEvalsByServerIdSuitesBySuiteId"]["parameters"];
     responses: {
@@ -1088,6 +1113,31 @@ export interface CloudRoutes {
       >;
     };
   };
+  "POST /api/v1/organizations/{id}/profiles": {
+    data: T.operations["postApiV1OrganizationsByIdProfiles"]["parameters"];
+    responses: {
+      200: ResponseBody<
+        T.operations["postApiV1OrganizationsByIdProfiles"]["responses"][200]
+      >;
+    };
+    errors: {
+      400: ResponseBody<
+        T.operations["postApiV1OrganizationsByIdProfiles"]["responses"][400]
+      >;
+      401: ResponseBody<
+        T.operations["postApiV1OrganizationsByIdProfiles"]["responses"][401]
+      >;
+      403: ResponseBody<
+        T.operations["postApiV1OrganizationsByIdProfiles"]["responses"][403]
+      >;
+      404: ResponseBody<
+        T.operations["postApiV1OrganizationsByIdProfiles"]["responses"][404]
+      >;
+      409: ResponseBody<
+        T.operations["postApiV1OrganizationsByIdProfiles"]["responses"][409]
+      >;
+    };
+  };
   "POST /api/v1/server-evals/{serverId}/runs/{runId}/cancel": {
     data: T.operations["postApiV1ServerEvalsByServerIdRunsByRunIdCancel"]["parameters"];
     responses: {
@@ -1387,6 +1437,7 @@ export interface CloudRoutes {
 /** Route templates used by the fake Cloud at runtime. */
 export const cloudRouteKeys: readonly (keyof CloudRoutes)[] = [
   "DELETE /api/v1/deployments/{id}",
+  "DELETE /api/v1/organizations/{id}/profiles/{profileId}",
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}",
   "DELETE /api/v1/servers/{id}",
   "DELETE /api/v1/servers/{id}/alerts/rules/{ruleId}",
@@ -1436,6 +1487,7 @@ export const cloudRouteKeys: readonly (keyof CloudRoutes)[] = [
   "POST /api/v1/organizations/{id}/invitations",
   "POST /api/v1/organizations/{id}/invitations/{invitationId}/cancel",
   "POST /api/v1/organizations/{id}/logo",
+  "POST /api/v1/organizations/{id}/profiles",
   "POST /api/v1/server-evals/{serverId}/runs/{runId}/cancel",
   "POST /api/v1/server-evals/{serverId}/suites",
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate",
@@ -1456,6 +1508,7 @@ export const cloudRouteSuccessStatus: Readonly<
   Record<keyof CloudRoutes, number>
 > = {
   "DELETE /api/v1/deployments/{id}": 200,
+  "DELETE /api/v1/organizations/{id}/profiles/{profileId}": 204,
   "DELETE /api/v1/server-evals/{serverId}/suites/{suiteId}": 200,
   "DELETE /api/v1/servers/{id}": 200,
   "DELETE /api/v1/servers/{id}/alerts/rules/{ruleId}": 200,
@@ -1505,6 +1558,7 @@ export const cloudRouteSuccessStatus: Readonly<
   "POST /api/v1/organizations/{id}/invitations": 201,
   "POST /api/v1/organizations/{id}/invitations/{invitationId}/cancel": 200,
   "POST /api/v1/organizations/{id}/logo": 200,
+  "POST /api/v1/organizations/{id}/profiles": 200,
   "POST /api/v1/server-evals/{serverId}/runs/{runId}/cancel": 200,
   "POST /api/v1/server-evals/{serverId}/suites": 201,
   "POST /api/v1/server-evals/{serverId}/suites/{suiteId}/migrate": 200,

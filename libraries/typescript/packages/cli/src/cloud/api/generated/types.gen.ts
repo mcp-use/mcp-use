@@ -542,8 +542,26 @@ export interface paths {
         /** @description List the organization's profiles (website logins, OAuth connections and static headers or bearer tokens) with their status, account, sites and the servers and environments they are bound to. Secret values read as "[REDACTED]". */
         get: operations["getApiV1OrganizationsByIdProfiles"];
         put?: never;
-        post?: never;
+        /** @description Create a profile: website logins (`login.sites`, with an own address or a generated inbox), static MCP authentication, or an empty standalone profile to connect OAuth into. Omit serverId to keep it standalone; binding static auth to a server also requires server update permission. */
+        post: operations["postApiV1OrganizationsByIdProfiles"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/profiles/{profileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete a profile, its bindings and inbox; revoke its MCP grant. An active execution lease prevents deletion. */
+        delete: operations["deleteApiV1OrganizationsByIdProfilesByProfileId"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5610,6 +5628,33 @@ export interface operations {
                                 name: string | null;
                                 issuerHost: string;
                             } | null;
+                            /** @enum {string} */
+                            kind: "oauth" | "static" | "none";
+                            /** @enum {string} */
+                            status: "active" | "degraded" | "reauth_required" | "config_error" | "audience_mismatch";
+                            reason: string | null;
+                            /** @enum {string} */
+                            sharing: "org" | "owner";
+                            owner: {
+                                id: string | null;
+                                name: string | null;
+                            };
+                            /** @description Whether the requesting user may use or bind this profile (owner-only rule). */
+                            canUse: boolean;
+                            /** Format: date-time */
+                            connectedAt: string;
+                            bindings: {
+                                id: string;
+                                serverId: string;
+                                serverName: string | null;
+                                /**
+                                 * @description Where a binding applies: `production`; `preview`, every non-production environment (branch and per-deployment previews) without a binding of its own, so a new branch inherits it; `branch`, one branch.
+                                 * @enum {string}
+                                 */
+                                target: "production" | "preview" | "branch";
+                                /** @description The branch of target `branch`, else null. */
+                                branch: string | null;
+                            }[];
                         }[];
                     };
                 };
@@ -5658,6 +5703,231 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+        };
+    };
+    postApiV1OrganizationsByIdProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description Optionally bind static MCP auth to this server.
+                     */
+                    serverId?: string;
+                    login?: {
+                        /** @description The profile's websites (full list; one left out is removed with its credentials). */
+                        sites?: {
+                            name: string;
+                            /** Format: uri */
+                            loginUrl: string;
+                            /** @description Omit to keep the saved password, null to remove it. */
+                            password?: string | null;
+                            totpSecret?: string | null;
+                        }[];
+                        /** @description The account's own email or username; only while the profile has none. */
+                        email?: string;
+                        /**
+                         * @description Generate an inbox address for the persona; only while the profile has none.
+                         * @constant
+                         */
+                        inbox?: true;
+                    };
+                    /** @description Where on that server; omit for every environment (production and preview). */
+                    target?: ("production" | "preview") | {
+                        branch: string;
+                    };
+                    bearer?: {
+                        token: string;
+                        tokenType?: string;
+                    } | null;
+                    headers?: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        profileId: string;
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @constant */
+                        code: "VALIDATION_ERROR";
+                        details: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description BINDING_SLOT_TAKEN / OAUTH_CREDENTIALS_CONNECTED / TARGET_NOT_AVAILABLE (a non-production target on an external server) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        code: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    deleteApiV1OrganizationsByIdProfilesByProfileId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @constant */
+                        code: "VALIDATION_ERROR";
+                        details: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        /** @description Stable application error code, when available. */
+                        code?: string;
+                        details?: unknown;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6557,7 +6827,7 @@ export interface operations {
                         /** @description Where the suite runs: one entry per execution. */
                         clients: {
                             /** @enum {string} */
-                            client: "inspector" | "chatgpt" | "claude" | "windows-codex" | "android-chatgpt" | "windows-claude" | "pi" | "codex" | "claude-code" | "cursor";
+                            client: "inspector" | "chatgpt" | "claude" | "windows-codex" | "android-chatgpt" | "windows-claude" | "windows-cursor" | "pi" | "codex" | "claude-code" | "cursor";
                             model: string | null;
                             name?: string;
                             /** @enum {string} */
@@ -6672,7 +6942,7 @@ export interface operations {
                     /** @description Where the suite runs, one entry per execution. Defaults to Inspector with the default model. */
                     clients?: {
                         /** @enum {string} */
-                        client: "inspector" | "chatgpt" | "claude" | "windows-codex" | "android-chatgpt" | "windows-claude" | "pi" | "codex" | "claude-code" | "cursor";
+                        client: "inspector" | "chatgpt" | "claude" | "windows-codex" | "android-chatgpt" | "windows-claude" | "windows-cursor" | "pi" | "codex" | "claude-code" | "cursor";
                         model: string | null;
                         name?: string;
                         /** @enum {string} */
@@ -6870,7 +7140,7 @@ export interface operations {
                     /** @description Where the suite runs, one entry per execution. Defaults to Inspector with the default model. */
                     clients?: {
                         /** @enum {string} */
-                        client: "inspector" | "chatgpt" | "claude" | "windows-codex" | "android-chatgpt" | "windows-claude" | "pi" | "codex" | "claude-code" | "cursor";
+                        client: "inspector" | "chatgpt" | "claude" | "windows-codex" | "android-chatgpt" | "windows-claude" | "windows-cursor" | "pi" | "codex" | "claude-code" | "cursor";
                         model: string | null;
                         name?: string;
                         /** @enum {string} */
@@ -7440,7 +7710,7 @@ export interface operations {
                     "application/json": {
                         captureClients: {
                             /** @enum {string} */
-                            id: "windows-codex" | "android-chatgpt" | "windows-claude" | "claude" | "chatgpt";
+                            id: "windows-codex" | "android-chatgpt" | "windows-claude" | "windows-cursor" | "claude" | "chatgpt";
                             available: boolean;
                             reason: string | null;
                         }[];
