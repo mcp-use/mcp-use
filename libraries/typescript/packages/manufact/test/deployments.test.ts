@@ -14,7 +14,7 @@ let cli: Cli;
 
 const TOKEN = { MANUFACT_TOKEN: "mcp_env" };
 const ID = "3f4693ad-22eb-40f3-87f5-77db64e9dd47";
-const OTHER = "71a45eb4-d8fd-4270-b959-a7a8bc378bfe";
+const OTHER = "c7d2a9e4-1b3f-4a8c-b5e6-9f0a2d4c6e81";
 
 beforeEach(() => {
   cloud = startCloud();
