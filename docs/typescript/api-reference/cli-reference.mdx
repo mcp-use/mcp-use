@@ -720,7 +720,7 @@ mcp-use profiles create [--bearer <token>] [-H <name:value>]... [--name <name>] 
 
 With `--url` or `--server`, the command creates an empty profile and prints a Manufact link. Open it, sign in to the server in the browser, and the profile holds that sign-in. In a terminal the command opens the link and waits until sign-in finishes; Ctrl-C stops waiting, and the link keeps working. With `--json` or without a terminal, it prints the link and exits; check the profile with `mcp-use profiles list`.
 
-With `--bearer` or `--header`, the command stores those credentials and the profile is ready at once.
+With `--bearer` or `--header`, the command stores those credentials and the profile is ready at once. Static flags can't be combined with `--url` or `--server`. A token is up to 8192 characters, a profile takes up to 50 headers with unique names, and `--name` is 1 to 120 characters.
 
 - `--url <mcp-url>` is the https MCP URL to sign in to. Without it, the command uses the MCP URL of `--server` or the linked project's server.
 - `--bearer <token>` stores a bearer token.

@@ -120,6 +120,8 @@ test("profiles create --bearer and --header store a static profile at once", asy
       "X-Tenant: acme",
       "--header",
       "X-Region:eu",
+      "-H",
+      "__proto__: kept",
       "--name",
       "CI token",
       "--json",
@@ -138,7 +140,9 @@ test("profiles create --bearer and --header store a static profile at once", asy
       body: {
         label: "CI token",
         bearer: { token: "secret-token" },
-        headers: { "X-Tenant": "acme", "X-Region": "eu" },
+        headers: JSON.parse(
+          '{"X-Tenant":"acme","X-Region":"eu","__proto__":"kept"}'
+        ),
       },
     },
   ]);
@@ -178,6 +182,7 @@ test.for([
     "usage_error",
   ],
   [["-H", "no-separator"], "usage_error"],
+  [["-H", "X-Key: a", "-H", "x-key: b"], "usage_error"],
   [[], "profile_target_required"],
 ] as const)(
   "profiles create %j is a usage error and creates nothing",

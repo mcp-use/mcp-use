@@ -258,15 +258,22 @@ function ready(profile: Profile): string {
 function parseHeaders(values: readonly string[]): Record<string, string> {
   if (values.length > 50)
     throw new UsageError("Pass at most 50 --header options.");
-  const headers: Record<string, string> = {};
+  // A Map, so a name such as __proto__ is kept like any other.
+  const headers = new Map<string, string>();
+  const seen = new Set<string>();
   for (const value of values) {
     const separator = value.indexOf(":");
     const headerName = value.slice(0, separator).trim();
     if (separator <= 0 || headerName === "" || headerName.length > 255)
       throw new UsageError('Pass each --header as "Name: value".');
-    headers[headerName] = value.slice(separator + 1).trim();
+    if (seen.has(headerName.toLowerCase()))
+      throw new UsageError(
+        `Pass each --header name once; ${headerName} repeats.`
+      );
+    seen.add(headerName.toLowerCase());
+    headers.set(headerName, value.slice(separator + 1).trim());
   }
-  return headers;
+  return Object.fromEntries(headers);
 }
 
 /** The organization's profiles, as the list endpoint returns them. */
