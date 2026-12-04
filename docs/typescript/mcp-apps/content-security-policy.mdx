@@ -130,7 +130,8 @@ to a CDN or storage bucket, that host must send CORS headers that allow the view
 origin (or `*`), because view bundles load as module scripts.
 
 When a view calls your own HTTP routes with `fetch`, compute the origin with
-`chatgptViewOrigin` and allow it on those routes:
+`chatgptViewOrigin` and allow it on those routes. The example uses Hono's `cors`
+middleware, so add `hono` to your app's dependencies (`npm install hono`):
 
 ```typescript
 import { cors } from "hono/cors";
