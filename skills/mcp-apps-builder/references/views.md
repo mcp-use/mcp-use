@@ -101,6 +101,19 @@ middleware remain author-controlled.
 `frameDomains` allows nested iframes inside the View. It does not set the View origin
 or fix domain validation. Add it only for actual nested embeds.
 
+`view.domain` is the app's own origin; ChatGPT uses it for "Open in app" and link
+handling, not as the origin it serves Views from. ChatGPT serves every View from
+`https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`, where `<hash>` is the
+first 32 hex characters of SHA-256 of the exact registered MCP server URL (scheme,
+host, port, path, trailing slash, query). Compute it with
+`await chatgptViewOrigin("https://wave-by-vento.run.mcp-use.com/mcp")` from
+`mcp-use` and allow it wherever the browser checks the View's origin: server `cors`
+(and `allowedOrigins` hostnames, if set) for routes a View calls with `fetch`, CORS
+and referrer allowlists on other APIs, and `frame-ancestors` on pages embedded
+through `frameDomains`. View assets and tool calls need no change. Changing the MCP
+server URL changes the origin, so allow the new one before switching. Browser
+storage is per origin: load persistent View state from the backend.
+
 Verify `resources/read` for ChatGPT and Claude, including an endpoint with `/mcp` and
 a UI origin on another host. Claude detection uses advertised client name, falling
 back to User-Agent when no name is present; unknown clients receive the UI origin.

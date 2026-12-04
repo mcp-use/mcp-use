@@ -1,6 +1,7 @@
 import type { Implementation } from "@modelcontextprotocol/server";
 
 import { UI_META_KEY } from "./constants.js";
+import { hashMcpEndpoint } from "./endpoint-hash.js";
 
 /**
  * Suffix of the sandbox origin Claude serves view resources from.
@@ -9,9 +10,6 @@ import { UI_META_KEY } from "./constants.js";
  * idempotent.
  */
 const CLAUDE_RESOURCE_DOMAIN_SUFFIX = ".claudemcpcontent.com";
-
-/** Number of leading hex characters of the digest used as the subdomain. */
-const CLAUDE_RESOURCE_DOMAIN_HASH_LENGTH = 32;
 
 /**
  * Whether the requesting client is a Claude host.
@@ -48,15 +46,7 @@ export async function computeClaudeResourceDomain(
     return domain;
   }
 
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(domain)
-  );
-  const hex = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
-
-  return `${hex.slice(0, CLAUDE_RESOURCE_DOMAIN_HASH_LENGTH)}${CLAUDE_RESOURCE_DOMAIN_SUFFIX}`;
+  return `${await hashMcpEndpoint(domain)}${CLAUDE_RESOURCE_DOMAIN_SUFFIX}`;
 }
 
 /**

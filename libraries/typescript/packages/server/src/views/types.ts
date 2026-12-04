@@ -33,7 +33,9 @@ export interface ViewResourceFacts {
   /** Sandbox permissions the view needs → `_meta.ui.permissions`. */
   permissions?: UiPermissions;
   /**
-   * Dedicated UI origin for ChatGPT and other hosts → `_meta.ui.domain`.
+   * Your app's own origin → `_meta.ui.domain`. ChatGPT uses it for features
+   * such as "Open in app" and link handling; it does not select the origin
+   * ChatGPT serves views from (see `chatgptViewOrigin`).
    * Use an HTTPS origin such as `https://app.example.com`. HTTP(S) URL values
    * are normalized to their origin for compatibility with older configs.
    * On Claude resource reads, the framework instead hashes the full public

@@ -35,7 +35,7 @@ export {
   pathnameOf,
 } from "./fetch-app.js";
 export type { FetchHandler, FetchMiddleware, RequestBag } from "./fetch-app.js";
-export { registerViews } from "./views/index.js";
+export { chatgptViewOrigin, registerViews } from "./views/index.js";
 export { requestLogger } from "./logging.js";
 export type {
   LoggingOptions,
