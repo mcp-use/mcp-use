@@ -108,11 +108,15 @@ type Poll =
   | { readonly _tag: "Approved"; readonly token: string };
 const pending: Poll = { _tag: "Pending" };
 
-/** Poll until the code is approved, denied, or expires. */
+/**
+ * Poll until the code is approved, denied, or expires. A resumed login may
+ * already be approved, so it checks once before the first wait.
+ */
 const waitForApproval = Effect.fnUntraced(function* (
   client: CloudClient,
   device: PendingLogin,
-  override: Option.Option<number>
+  override: Option.Option<number>,
+  resumed: boolean
 ) {
   const interval = yield* Ref.make(
     Option.match(override, {
@@ -124,75 +128,82 @@ const waitForApproval = Effect.fnUntraced(function* (
     instruction: "Start a new login",
     argv: ["manufact", "login"],
   };
-  const poll = Effect.gen(function* () {
-    yield* Effect.sleep(yield* Ref.get(interval));
-    return yield* client.api
-      .pollDeviceToken({
-        payload: {
-          grant_type: DEVICE_GRANT,
-          device_code: device.deviceCode,
-          client_id: CLIENT_ID,
-        },
-      })
-      .pipe(
-        Effect.map(
-          (response): Poll => ({
-            _tag: "Approved",
-            token: response.access_token,
-          })
-        ),
-        Effect.catchTag("PollDeviceToken400", (error) => {
-          switch (error.cause.error) {
-            case "authorization_pending":
-              return Effect.succeed(pending);
-            case "slow_down":
-              return Option.isSome(override)
-                ? Effect.succeed(pending)
-                : Effect.as(
-                    Ref.update(interval, Duration.sum(Duration.seconds(5))),
-                    pending
-                  );
-            case "access_denied":
-              return Effect.fail(
-                new Failure({
-                  reason: "login_denied",
-                  message: "The login was denied in the browser.",
-                  next: [startOver],
-                })
-              );
-            case "expired_token":
-              return Effect.fail(
-                new Failure({
-                  reason: "login_expired",
-                  message: "The login code expired before it was approved.",
-                  next: [startOver],
-                })
-              );
-            default:
-              // Don't echo Cloud's description: it may reflect the device code.
-              return Effect.fail(
-                new Failure({
-                  reason: "login_expired",
-                  message: "Manufact Cloud no longer accepts this login code.",
-                  next: [startOver],
-                })
-              );
-          }
-        }),
-        client.attempt({ action: "check the login" }),
-        // A dropped connection while waiting shouldn't end the login.
-        Effect.retry({
-          schedule: Schedule.exponential(Duration.seconds(1)),
-          times: 3,
-          while: (failure) => failure.reason === "network_error",
-        })
-      );
-  });
-  return yield* poll.pipe(
-    Effect.repeat({
-      until: (result): result is Extract<Poll, { _tag: "Approved" }> =>
-        result._tag === "Approved",
+  const check = client.api
+    .pollDeviceToken({
+      payload: {
+        grant_type: DEVICE_GRANT,
+        device_code: device.deviceCode,
+        client_id: CLIENT_ID,
+      },
     })
+    .pipe(
+      Effect.map(
+        (response): Poll => ({
+          _tag: "Approved",
+          token: response.access_token,
+        })
+      ),
+      Effect.catchTag("PollDeviceToken400", (error) => {
+        switch (error.cause.error) {
+          case "authorization_pending":
+            return Effect.succeed(pending);
+          case "slow_down":
+            return Option.isSome(override)
+              ? Effect.succeed(pending)
+              : Effect.as(
+                  Ref.update(interval, Duration.sum(Duration.seconds(5))),
+                  pending
+                );
+          case "access_denied":
+            return Effect.fail(
+              new Failure({
+                reason: "login_denied",
+                message: "The login was denied in the browser.",
+                next: [startOver],
+              })
+            );
+          case "expired_token":
+            return Effect.fail(
+              new Failure({
+                reason: "login_expired",
+                message: "The login code expired before it was approved.",
+                next: [startOver],
+              })
+            );
+          default:
+            // Don't echo Cloud's description: it may reflect the device code.
+            return Effect.fail(
+              new Failure({
+                reason: "login_expired",
+                message: "Manufact Cloud no longer accepts this login code.",
+                next: [startOver],
+              })
+            );
+        }
+      }),
+      client.attempt({ action: "check the login" }),
+      // A dropped connection while waiting shouldn't end the login.
+      Effect.retry({
+        schedule: Schedule.exponential(Duration.seconds(1)),
+        times: 3,
+        while: (failure) => failure.reason === "network_error",
+      })
+    );
+  const poll = Ref.get(interval).pipe(
+    Effect.flatMap(Effect.sleep),
+    Effect.andThen(check)
+  );
+  return yield* (resumed ? check : poll).pipe(
+    Effect.flatMap((first) =>
+      first._tag === "Approved"
+        ? Effect.succeed(first)
+        : poll.pipe(
+            Effect.repeat({
+              until: (result): result is Extract<Poll, { _tag: "Approved" }> =>
+                result._tag === "Approved",
+            })
+          )
+    )
   );
 });
 
@@ -389,7 +400,8 @@ export const login = Command.make(
     const approved = yield* waitForApproval(
       anonymous,
       device,
-      env.pollIntervalMs
+      env.pollIntervalMs,
+      Option.isSome(resumable)
     ).pipe(
       Effect.timeoutOrElse({
         duration: limit,

@@ -157,6 +157,31 @@ describe("login", () => {
       device_code: "device-secret",
     });
   });
+
+  test("finishes a login approved since --no-wait without waiting a poll interval first", async () => {
+    cloud.on("POST", "/api/auth/device/code", { body: deviceCode });
+    cloud.on("POST", "/api/auth/device/token", {
+      body: { access_token: "session-token" },
+    });
+    cloud.on("POST", "/api/auth/api-key/create", {
+      body: { id: "key_2", key: "mcp_new", name: "manufact CLI" },
+    });
+    cloud.on("GET", "/api/auth/get-session", { body: account });
+    cloud.on("GET", "/api/v1/organizations", {
+      body: { organizations: [ACME] },
+    });
+    await cli.run(["login", "--no-wait", "--json"]);
+
+    // A poll interval longer than the test timeout: waiting before the
+    // first check would time the test out.
+    const finished = await cli.run(["login", "--json"], {
+      __MANUFACT_POLL_INTERVAL_MS: "60000",
+    });
+
+    expect(finished.exitCode).toBe(0);
+    expect(JSON.parse(finished.stdout)).toMatchObject({ outcome: "logged_in" });
+    expect(cloud.requestsTo("POST", "/api/auth/device/token")).toHaveLength(1);
+  });
 });
 
 describe("logout", () => {
