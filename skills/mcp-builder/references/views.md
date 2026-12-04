@@ -107,15 +107,17 @@ handling, not as the origin it serves Views from. ChatGPT serves every View from
 first 32 hex characters of SHA-256 of the exact registered MCP server URL (scheme,
 host, port, path, trailing slash, query). Compute it with
 `await chatgptViewOrigin("https://wave-by-vento.run.mcp-use.com/mcp")` from
-`mcp-use` and allow it wherever the browser checks the View's origin: server `cors`
-(and `allowedOrigins` hostnames, if set) for routes a View calls with `fetch`, CORS
+`mcp-use` and allow it wherever the browser checks the View's origin: CORS scoped to
+the routes a View calls with `fetch` (e.g. `server.use("/api/*", cors({ origin }))`
+from `hono/cors`; the global `cors` option also governs View assets, so restricting
+it to one origin breaks other hosts), `allowedOrigins` hostnames if set, CORS
 and referrer allowlists on other APIs, CORS on an external `MCP_ASSETS_URL` host
 (View bundles load as module scripts), and `frame-ancestors` on pages embedded
 through `frameDomains` (list every ancestor: the View origin and
 `https://chatgpt.com`). Server-hosted View assets and tool calls need no change.
-Changing the MCP
-server URL changes the origin, so allow the new one before switching. Browser
-storage is per origin: load persistent View state from the backend.
+Changing the MCP server URL changes the origin, so allow the new one before
+switching. Browser storage is per origin: load persistent View state from the
+backend.
 
 Verify `resources/read` for ChatGPT and Claude, including an endpoint with `/mcp` and
 a UI origin on another host. Claude detection uses advertised client name, falling

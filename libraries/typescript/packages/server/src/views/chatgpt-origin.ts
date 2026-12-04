@@ -20,15 +20,15 @@ import { hashMcpEndpoint } from "./endpoint-hash.js";
  *
  * @example
  * ```ts
+ * import { cors } from "hono/cors";
  * import { MCPServer, chatgptViewOrigin } from "mcp-use";
  *
- * const viewOrigin = await chatgptViewOrigin("https://example.com/mcp");
+ * const server = new MCPServer({ name: "app", version: "1.0.0" });
+ * const chatgptOrigin = await chatgptViewOrigin("https://example.com/mcp");
  *
- * const server = new MCPServer({
- *   name: "app",
- *   version: "1.0.0",
- *   cors: { origin: [viewOrigin] },
- * });
+ * // Scope CORS to the routes views call: the global `cors` option also
+ * // governs view assets, which other hosts must still be able to load.
+ * server.use("/api/*", cors({ origin: [chatgptOrigin] }));
  * ```
  */
 export async function chatgptViewOrigin(mcpEndpoint: string): Promise<string> {
