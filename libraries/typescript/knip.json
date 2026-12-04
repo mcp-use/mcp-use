@@ -34,6 +34,11 @@
       "ignore": ["src/cloud/api/generated/**"],
       "ignoreDependencies": ["@types/react-dom", "mcp-use", "react-dom"]
     },
+    "packages/manufact": {
+      "entry": ["test/**/*.test.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"],
+      "ignore": ["src/api/ManufactApi.gen.ts"]
+    },
     "packages/client": {
       "entry": ["tests/**/*.{ts,tsx}"],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"]

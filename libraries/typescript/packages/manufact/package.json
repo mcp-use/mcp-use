@@ -1,0 +1,42 @@
+{
+  "name": "@manufact/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The manufact command-line interface for Manufact Cloud",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://github.com/mcp-use/mcp-use/tree/main/libraries/typescript/packages/manufact#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mcp-use/mcp-use.git",
+    "directory": "libraries/typescript/packages/manufact"
+  },
+  "bin": {
+    "manufact": "./dist/manufact.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "start": "bun src/bin.ts",
+    "bundle": "bun build src/bin.ts --target=bun --minify --outfile=dist/manufact.js",
+    "compile": "bun build src/bin.ts --compile --minify --outfile=dist/manufact",
+    "typecheck": "tsc --noEmit",
+    "lint:effect": "effect-language-service diagnostics --project tsconfig.json --format text --strict",
+    "api:generate": "bun scripts/generate-api.ts",
+    "api:check": "bun scripts/generate-api.ts --check",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.1.7",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@effect/language-service": "0.87.5",
+    "@effect/openapi-generator": "4.1.7",
+    "@effect/platform-node": "4.1.7",
+    "@types/bun": "1.4.5",
+    "typescript": "^5.9.3"
+  }
+}

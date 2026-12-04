@@ -1,0 +1,61 @@
+name: manufact CLI
+permissions:
+  contents: read
+
+# The new `manufact` CLI (libraries/typescript/packages/manufact) runs on Bun,
+# so it has its own job rather than the Node test matrix in ci.yml. Lint,
+# format, and knip for it run with the rest of the TypeScript workspace there.
+on:
+  pull_request:
+    paths:
+      - "libraries/typescript/packages/manufact/**"
+      - "libraries/typescript/pnpm-lock.yaml"
+      - ".github/workflows/manufact-cli.yml"
+  push:
+    branches: [main]
+    paths:
+      - "libraries/typescript/packages/manufact/**"
+      - "libraries/typescript/pnpm-lock.yaml"
+      - ".github/workflows/manufact-cli.yml"
+  # Catch Cloud API changes that break the generated client between PRs.
+  schedule:
+    - cron: "0 7 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: manufact-cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: manufact CLI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: libraries/typescript/packages/manufact
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.13.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.1
+          cache: "pnpm"
+          cache-dependency-path: libraries/typescript/pnpm-lock.yaml
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        working-directory: libraries/typescript
+        run: pnpm install --frozen-lockfile --filter @manufact/cli...
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Effect diagnostics
+        run: pnpm lint:effect
+      - name: Test
+        run: bun test
+      - name: Bundle
+        run: bun run bundle && ls -l dist/manufact.js
+      - name: Generated client matches Cloud's OpenAPI document
+        run: pnpm api:check
