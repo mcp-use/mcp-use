@@ -2,10 +2,12 @@
  * `mcp-use profiles`: the organization's sign-in profiles, which `evals run`
  * and `checklist run` use with `--profile <id>`.
  *
- * `create` makes an empty profile, then hands the user a dashboard link where
+ * `create --bearer` / `--header` stores static credentials right away.
+ * `create --url` makes an empty profile, then hands the user a dashboard link where
  * they sign in to the MCP server with OAuth. Cloud runs that consent only for
  * a signed-in browser session, never for an API key, so the CLI cannot finish
- * it itself: it waits for the profile to hold the connection instead.
+ * it itself. In a terminal it waits until the profile holds the connection;
+ * with --json or without a terminal it prints the link and exits.
  */
 import { cloudWebUrl } from "../cloud-api.js";
 import { connectCloud } from "../api/client.js";
@@ -21,8 +23,6 @@ import { confirm } from "../../core/prompt.js";
 const COMMANDS = ["list", "create", "rm"];
 const USAGE = "mcp-use profiles <list|create|rm> [options]";
 
-/** Consent attempts expire after ten minutes; leave a little slack. */
-const DEFAULT_TIMEOUT_SECONDS = 15 * 60;
 const POLL_INTERVAL_MS = 2000;
 
 /**
@@ -118,21 +118,58 @@ export async function runProfiles(argv: readonly string[]): Promise<number> {
         name: { type: "string" },
         org: { type: "string" },
         path: { type: "string" },
-        wait: { type: "boolean" },
-        timeout: { type: "string" },
+        bearer: { type: "string" },
+        header: { type: "string", short: "H", multiple: true },
         "no-open": { type: "boolean" },
         json: { type: "boolean" },
       },
       positionals: 0,
       usage:
-        "mcp-use profiles create [--url <mcp-url> | --server <id-or-slug>] [--name <name>] [--wait] [--json]",
+        "mcp-use profiles create [--url <mcp-url> | --server <id-or-slug> | --bearer <token> | --header <name:value>] [--name <name>] [--json]",
     });
+    const isStatic =
+      values.bearer !== undefined || (values.header ?? []).length > 0;
+    if (isStatic && (values.url !== undefined || values.server !== undefined))
+      throw new UsageError(
+        "Pass --bearer or --header for a static profile, or --url or --server to sign in with OAuth, not both."
+      );
     if (values.url !== undefined && values.server !== undefined)
       throw new UsageError("Pass --url or --server, not both.");
     const name = values.name?.trim();
     if (name !== undefined && (name === "" || name.length > 120))
       throw new UsageError("Pass --name with 1 to 120 characters.");
-    const timeoutSeconds = seconds(values.timeout);
+
+    if (isStatic) {
+      const bearer = values.bearer?.trim();
+      if (bearer !== undefined && (bearer === "" || bearer.length > 8192))
+        throw new UsageError(
+          "Pass --bearer with a token of 1 to 8192 characters."
+        );
+      const headers = parseHeaders(values.header ?? []);
+      const cloud = await connectCloud({
+        organization: values.org ?? process.env["MANUFACT_ORG"],
+      });
+      const { profileId } = await cloud.call(
+        cloud.client.POST("/api/v1/organizations/{id}/profiles", {
+          params: { path: { id: cloud.organization.id } },
+          body: {
+            label: name ?? null,
+            ...(bearer !== undefined ? { bearer: { token: bearer } } : {}),
+            ...(Object.keys(headers).length > 0 ? { headers } : {}),
+          },
+        })
+      );
+      const profile = (await listProfiles(cloud)).find(
+        (item) => item.id === profileId
+      );
+      if (profile === undefined)
+        throw new CommandError(
+          "profile_not_found",
+          `Profile ${profileId} was deleted right after it was created.`
+        );
+      output.result(profile, ready(profile));
+      return;
+    }
 
     let cloud: CloudConnection;
     let target: string;
@@ -175,8 +212,7 @@ export async function runProfiles(argv: readonly string[]): Promise<number> {
       })
     );
     const signInUrl = signInLink(cloud.organization.id, profileId, target);
-    const waiting = values.wait === true || !(output.json || !interactive());
-    if (!waiting) {
+    if (output.json || !interactive()) {
       output.result(
         {
           id: profileId,
@@ -196,27 +232,41 @@ export async function runProfiles(argv: readonly string[]): Promise<number> {
       return;
     }
 
-    // Always on stderr, also with --json: it is the only way to finish sign-in.
     process.stderr.write(
-      `Sign in to ${plain(new URL(target).host)} to finish the profile:\n\n  ${signInUrl}\n\n`
+      `Sign in to ${plain(new URL(target).host)} to finish the profile:\n\n  ${signInUrl}\n\nCtrl-C stops waiting; the link keeps working.\n\n`
     );
-    if (values["no-open"] !== true && !output.json && interactive())
-      openBrowser(signInUrl);
+    if (values["no-open"] !== true) openBrowser(signInUrl);
     const profile = await withProgress(
       "Waiting for you to sign in in the browser",
-      output.json,
-      () => waitForConnection(cloud, profileId, timeoutSeconds)
+      false,
+      () => waitForConnection(cloud, profileId)
     );
-    output.result(
-      { ...profile, url: target },
-      `✓ Profile ready\n${fields([
-        ["ID", profile.id],
-        ["Name", profile.label],
-        ["Account", accountOf(profile)],
-        ["Status", statusOf(profile)],
-      ])}\n\nUse it with: mcp-use evals run --profile ${profile.id}`
-    );
+    output.result({ ...profile, url: target }, ready(profile));
   });
+}
+
+function ready(profile: Profile): string {
+  return `✓ Profile ready\n${fields([
+    ["ID", profile.id],
+    ["Name", profile.label],
+    ["Account", accountOf(profile)],
+    ["Status", statusOf(profile)],
+  ])}\n\nUse it with: mcp-use evals run --profile ${profile.id}`;
+}
+
+/** `Name: value` pairs, as `mcp-use client -H` takes them. */
+function parseHeaders(values: readonly string[]): Record<string, string> {
+  if (values.length > 50)
+    throw new UsageError("Pass at most 50 --header options.");
+  const headers: Record<string, string> = {};
+  for (const value of values) {
+    const separator = value.indexOf(":");
+    const headerName = value.slice(0, separator).trim();
+    if (separator <= 0 || headerName === "" || headerName.length > 255)
+      throw new UsageError('Pass each --header as "Name: value".');
+    headers[headerName] = value.slice(separator + 1).trim();
+  }
+  return headers;
 }
 
 /** The organization's profiles, as the list endpoint returns them. */
@@ -229,17 +279,12 @@ async function listProfiles(cloud: CloudConnection) {
   return items;
 }
 
-/**
- * Poll until the empty profile holds an OAuth connection. A profile still
- * empty at the deadline is deleted, so an abandoned sign-in leaves nothing.
- */
+/** Poll until the empty profile holds a connection (Ctrl-C stops). */
 async function waitForConnection(
   cloud: CloudConnection,
-  profileId: string,
-  timeoutSeconds: number
+  profileId: string
 ): Promise<Profile> {
   const interval = pollIntervalMs();
-  const deadline = Date.now() + timeoutSeconds * 1000;
   for (let first = true; ; first = false) {
     if (!first) await new Promise((done) => setTimeout(done, interval));
     const profile = (await listProfiles(cloud)).find(
@@ -251,40 +296,6 @@ async function waitForConnection(
         `Profile ${profileId} was deleted before sign-in finished.`
       );
     if (profile.kind !== "none") return profile;
-    if (Date.now() >= deadline) {
-      const deleted = await cloud
-        .call(
-          cloud.client.DELETE(
-            "/api/v1/organizations/{id}/profiles/{profileId}",
-            { params: { path: { id: cloud.organization.id, profileId } } }
-          )
-        )
-        .then(
-          () => true,
-          () => false
-        );
-      throw new CommandError(
-        "profile_sign_in_timeout",
-        deleted
-          ? `Sign-in did not finish within ${timeoutSeconds} seconds; the empty profile was deleted.`
-          : `Sign-in did not finish within ${timeoutSeconds} seconds, and deleting the empty profile ${profileId} failed.`,
-        undefined,
-        [
-          ...(deleted
-            ? []
-            : [
-                {
-                  description: "Delete the empty profile",
-                  command: `mcp-use profiles rm ${profileId} --yes`,
-                },
-              ]),
-          {
-            description: "Start again",
-            command: "mcp-use profiles create --url <mcp-url>",
-          },
-        ]
-      );
-    }
   }
 }
 
@@ -319,16 +330,8 @@ function httpsUrl(value: string): string {
   return url.href;
 }
 
-function seconds(value: string | undefined): number {
-  if (value === undefined) return DEFAULT_TIMEOUT_SECONDS;
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 3600)
-    throw new UsageError("Pass --timeout as seconds between 1 and 3600.");
-  return parsed;
-}
-
 function accountOf(profile: Profile): string {
-  if (profile.kind === "static") return "static headers";
+  if (profile.kind === "static") return "static credentials";
   if (!profile.account) return "";
   const { email, name, issuerHost } = profile.account;
   return `${email ?? name ?? "signed in"} (${issuerHost})`;

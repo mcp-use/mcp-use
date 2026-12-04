@@ -711,19 +711,25 @@ mcp-use profiles list [--org <id-or-slug>] [--json]
 
 ### `profiles create`
 
-Create a profile by signing in to an MCP server with OAuth.
+Create a profile that signs in to an MCP server with OAuth, or one that holds a static bearer token or headers.
 
 ```bash
-mcp-use profiles create [--url <mcp-url> | --server <id-or-slug>] [--name <name>] [--wait] [--timeout <seconds>] [--no-open] [options]
+mcp-use profiles create [--url <mcp-url> | --server <id-or-slug>] [--name <name>] [--no-open] [options]
+mcp-use profiles create [--bearer <token>] [-H <name:value>]... [--name <name>] [options]
 ```
 
-The command creates an empty profile and prints a Manufact link. Open it, sign in to the server in the browser, and the profile holds that sign-in. In a terminal the command opens the link and waits until sign-in finishes. With `--json` or without a terminal, it prints the link and exits unless you pass `--wait`. With `--wait --json`, the link goes to stderr and the JSON result stays on stdout. While the command is waiting, a profile nobody signs in to before `--timeout` (default 900 seconds) is deleted. If that delete fails, the command says so; remove the profile with `mcp-use profiles rm <profile-id> --yes`.
+With `--url` or `--server`, the command creates an empty profile and prints a Manufact link. Open it, sign in to the server in the browser, and the profile holds that sign-in. In a terminal the command opens the link and waits until sign-in finishes; Ctrl-C stops waiting, and the link keeps working. With `--json` or without a terminal, it prints the link and exits; check the profile with `mcp-use profiles list`.
+
+With `--bearer` or `--header`, the command stores those credentials and the profile is ready at once.
 
 - `--url <mcp-url>` is the https MCP URL to sign in to. Without it, the command uses the MCP URL of `--server` or the linked project's server.
+- `--bearer <token>` stores a bearer token.
+- `-H, --header <name:value>` stores a header. Repeat it for more headers.
 - `--name <name>` names the profile, for example the account it signs in as.
 
 ```bash
 mcp-use profiles create --url https://mcp.neon.tech/mcp --name "Neon test account"
+mcp-use profiles create --bearer "$TEST_TOKEN" --name "CI token"
 mcp-use evals run --all --profile <profile-id>
 ```
 

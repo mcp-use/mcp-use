@@ -9,7 +9,6 @@ const NEON = {
   name: null,
   issuerHost: "console.neon.tech",
 };
-const NO_SLEEP = { ...SIGNED_IN, MCP_USE_POLL_INTERVAL_MS: "0" };
 
 test("profiles list returns the organization's profiles", async ({
   cloud,
@@ -97,99 +96,53 @@ test("profiles create without a terminal creates the profile and prints its sign
   expect(cloud.requestsTo("GET", PROFILES)).toEqual([]);
 });
 
-test("profiles create --wait returns once the sign-in connects the profile", async ({
+test("profiles create --bearer and --header store a static profile at once", async ({
   cloud,
   cli,
 }) => {
   signIn(cloud);
-  cloud.on("POST", PROFILES, { body: { profileId: "profile_new" } });
-  cloud.sequence("GET", PROFILES, [
-    { body: { items: [profile({ id: "profile_new" })] } },
-    {
-      body: {
-        items: [profile({ id: "profile_new", kind: "oauth", account: NEON })],
-      },
+  cloud.on("POST", PROFILES, { body: { profileId: "profile_static" } });
+  cloud.on("GET", PROFILES, {
+    body: {
+      items: [
+        profile({ id: "profile_static", label: "CI token", kind: "static" }),
+      ],
     },
-  ]);
+  });
 
   const result = await cli.run(
     [
       "profiles",
       "create",
-      "--url",
-      "https://mcp.neon.example/mcp",
-      "--wait",
+      "--bearer",
+      "secret-token",
+      "-H",
+      "X-Tenant: acme",
+      "--header",
+      "X-Region:eu",
+      "--name",
+      "CI token",
       "--json",
     ],
-    { env: NO_SLEEP }
+    { env: SIGNED_IN }
   );
 
   expect(result.exitCode).toBe(0);
-  // --json keeps stdout for the result, so the link goes to stderr.
-  expect(result.stderr).toContain(
-    "https://manufact.com/cloud/authenticate/profile/profile_new?org=org_1&url=https%3A%2F%2Fmcp.neon.example%2Fmcp"
-  );
   expect(result.json).toMatchObject({
-    id: "profile_new",
-    kind: "oauth",
-    account: NEON,
-    url: "https://mcp.neon.example/mcp",
+    id: "profile_static",
+    label: "CI token",
+    kind: "static",
   });
   expect(cloud.requestsTo("POST", PROFILES)).toMatchObject([
-    { body: { label: null } },
+    {
+      body: {
+        label: "CI token",
+        bearer: { token: "secret-token" },
+        headers: { "X-Tenant": "acme", "X-Region": "eu" },
+      },
+    },
   ]);
 });
-
-const START_AGAIN = {
-  description: "Start again",
-  command: "mcp-use profiles create --url <mcp-url>",
-};
-
-test.for([
-  [204, [START_AGAIN]],
-  [
-    500,
-    [
-      {
-        description: "Delete the empty profile",
-        command: "mcp-use profiles rm profile_new --yes",
-      },
-      START_AGAIN,
-    ],
-  ],
-] as const)(
-  "profiles create --wait deletes a profile nobody signed in to (DELETE %i)",
-  async ([deleteStatus, nextSteps], { cloud, cli }) => {
-    signIn(cloud);
-    cloud.on("POST", PROFILES, { body: { profileId: "profile_new" } });
-    cloud.on("GET", PROFILES, {
-      body: { items: [profile({ id: "profile_new" })] },
-    });
-    cloud.on("DELETE", `${PROFILES}/profile_new`, { status: deleteStatus });
-
-    const result = await cli.run(
-      [
-        "profiles",
-        "create",
-        "--url",
-        "https://mcp.neon.example/mcp",
-        "--wait",
-        "--timeout",
-        "1",
-        "--json",
-      ],
-      { env: { ...SIGNED_IN, MCP_USE_POLL_INTERVAL_MS: "200" } }
-    );
-
-    expect(result.exitCode).toBe(1);
-    expect(result.json).toMatchObject({
-      error: { code: "profile_sign_in_timeout", nextSteps },
-    });
-    expect(cloud.requestsTo("DELETE", `${PROFILES}/profile_new`)).toHaveLength(
-      1
-    );
-  }
-);
 
 test("profiles create --server signs in to that server's MCP URL", async ({
   cloud,
@@ -220,6 +173,11 @@ test("profiles create --server signs in to that server's MCP URL", async ({
 
 test.for([
   [["--url", "http://mcp.neon.example/mcp"], "usage_error"],
+  [
+    ["--bearer", "token", "--url", "https://mcp.neon.example/mcp"],
+    "usage_error",
+  ],
+  [["-H", "no-separator"], "usage_error"],
   [[], "profile_target_required"],
 ] as const)(
   "profiles create %j is a usage error and creates nothing",

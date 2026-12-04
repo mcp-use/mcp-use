@@ -452,12 +452,17 @@ const pages: Record<string, Page> = {
       },
       create: {
         summary:
-          "Create a profile by signing in to an MCP server with OAuth. Prints a sign-in link; in a terminal it opens the browser and waits until you finish signing in. With --json or without a terminal it prints the link and exits unless --wait is passed.",
+          "Create a profile. With --url or --server you sign in to the MCP server with OAuth: in a terminal it opens a sign-in link and waits until you finish (Ctrl-C stops waiting; the link keeps working); with --json or without a terminal it prints the link and exits. With --bearer or --header it stores those credentials and is ready at once.",
         options: [
           ["--url <mcp-url>", "MCP server URL to sign in to (https)"],
           [
             "--server <id-or-slug>",
             "Use this Cloud server's MCP URL; otherwise the project link",
+          ],
+          ["--bearer <token>", "Static bearer token instead of OAuth"],
+          [
+            "-H, --header <name:value>",
+            "Static header instead of OAuth (repeatable)",
           ],
           [
             "--name <name>",
@@ -465,16 +470,13 @@ const pages: Record<string, Page> = {
           ],
           org,
           path,
-          ["--wait", "Wait for sign-in even with --json or without a terminal"],
-          [
-            "--timeout <seconds>",
-            "Stop waiting and delete the empty profile after this long (1–3600; default: 900)",
-          ],
           ["--no-open", "Print the link without opening the browser"],
         ],
         examples: [
           'mcp-use profiles create --url https://mcp.neon.tech/mcp --name "Neon test account"',
           "mcp-use profiles create --server my-server",
+          'mcp-use profiles create --bearer "$TEST_TOKEN" --name "CI token"',
+          'mcp-use profiles create -H "X-API-Key: $TEST_KEY"',
           "mcp-use profiles create --url https://mcp.example.com/mcp --json",
         ],
       },
