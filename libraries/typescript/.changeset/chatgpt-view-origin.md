@@ -1,5 +1,5 @@
 ---
-"mcp-use": minor
+"mcp-use": patch
 ---
 
-Add `chatgptViewOrigin(mcpEndpoint)`, which returns the origin ChatGPT serves an app's Views from (`https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`, derived from the registered MCP server URL). Use it in `cors`, `allowedOrigins`, and `frame-ancestors` where a View's origin is checked. `view.domain` remains the app's own origin, used by ChatGPT for "Open in app" and link handling.
+Docs: `view.domain` is the app's own origin, which ChatGPT uses for "Open in app" and link handling. ChatGPT serves Views from `https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`, derived from the registered MCP server URL; the MCP Apps CSP docs describe where to allow it.

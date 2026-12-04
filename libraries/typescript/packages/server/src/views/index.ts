@@ -22,4 +22,3 @@ export {
 } from "./wire.js";
 export { resolveViewResourceUri, viewResourceUri } from "./constants.js";
 export { applyClaudeResourceDomain } from "./claude-domain.js";
-export { chatgptViewOrigin } from "./chatgpt-origin.js";

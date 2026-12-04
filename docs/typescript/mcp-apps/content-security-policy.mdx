@@ -129,21 +129,26 @@ origin unless you set the server's global `cors` option. When `MCP_ASSETS_URL` p
 to a CDN or storage bucket, that host must send CORS headers that allow the view
 origin (or `*`), because view bundles load as module scripts.
 
-When a view calls your own HTTP routes with `fetch`, compute the origin with
-`chatgptViewOrigin` and allow it on those routes. The example uses Hono's `cors`
-middleware, so add `hono` to your app's dependencies (`npm install hono`):
+To find your app's origin, open DevTools in ChatGPT and read the
+`data-mcp-app-origin-generated` attribute on the view's iframe, or compute it from
+the registered MCP server URL:
+
+```bash
+printf '%s' 'https://wave-by-vento.run.mcp-use.com/mcp' | shasum -a 256 | cut -c1-32
+```
+
+When a view calls your own HTTP routes with `fetch`, allow the origin on those
+routes. The example uses Hono's `cors` middleware, so add `hono` to your app's
+dependencies (`npm install hono`):
 
 ```typescript
 import { cors } from "hono/cors";
-import { MCPServer, chatgptViewOrigin } from "mcp-use";
+import { MCPServer } from "mcp-use";
 
 const server = new MCPServer({ name: "wave", version: "1.0.0" });
 
-// The MCP server URL exactly as registered in ChatGPT.
-const chatgptOrigin = await chatgptViewOrigin(
-  "https://wave-by-vento.run.mcp-use.com/mcp",
-);
-// → https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com
+const chatgptOrigin =
+  "https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com";
 
 server.use("/api/*", cors({ origin: [chatgptOrigin] }));
 server.get("/api/forecast", (c) => c.json({ forecast: "sunny" }));
@@ -154,13 +159,10 @@ assets, so limiting it to the ChatGPT origin stops other hosts, such as Claude a
 the Inspector, from loading your views. Add the origins of other hosts your views
 run in to the same list.
 
-You can also read the origin from the `data-mcp-app-origin-generated` attribute on
-the view's iframe in ChatGPT's DevTools.
-
 Allow the view origin wherever the browser checks it:
 
 - **CORS on your own routes**, as above. If you set `allowedOrigins`, add the
-  origin's hostname too (`new URL(chatgptOrigin).hostname`).
+  origin's hostname too (`mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`).
 - **CORS on your other APIs** that views call directly, and any referrer or
   domain allowlists in third-party services.
 - **`frame-ancestors`** in the `Content-Security-Policy` response header of pages a

@@ -35,7 +35,7 @@ export interface ViewResourceFacts {
   /**
    * Your app's own origin → `_meta.ui.domain`. ChatGPT uses it for features
    * such as "Open in app" and link handling; it does not select the origin
-   * ChatGPT serves views from (see `chatgptViewOrigin`).
+   * ChatGPT serves views from.
    * Use an HTTPS origin such as `https://app.example.com`. HTTP(S) URL values
    * are normalized to their origin for compatibility with older configs.
    * On Claude resource reads, the framework instead hashes the full public
