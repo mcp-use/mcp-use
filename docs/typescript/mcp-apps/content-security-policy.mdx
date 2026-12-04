@@ -26,9 +26,12 @@ At **`mcp-use build`**, `MCP_ASSETS_URL` rewrites manifest paths to full `https:
 
 ## Separate the UI origin from the MCP endpoint
 
-Set `view.domain` to the dedicated HTTPS origin you want ChatGPT to use, such as
-`https://wavebyvento.com`. The MCP endpoint is the URL clients connect to, such as
-`https://wave-by-vento.run.mcp-use.com/mcp`. These values serve different purposes.
+Set `view.domain` to your app's own HTTPS origin, such as `https://wavebyvento.com`.
+ChatGPT uses it for features such as "Open in app" and link handling. The MCP
+endpoint is the URL clients connect to, such as
+`https://wave-by-vento.run.mcp-use.com/mcp`. These values serve different purposes,
+and neither one is the origin ChatGPT serves your views from (see
+[Allow the ChatGPT view origin](#allow-the-chatgpt-view-origin)).
 
 ```env
 MCP_URL=https://wave-by-vento.run.mcp-use.com
@@ -69,8 +72,8 @@ On `resources/read`, mcp-use emits host-specific `_meta.ui.domain`:
 
 Claude hashes the **full endpoint**, including `/mcp`, not the website origin or
 `MCP_ASSETS_URL`. This follows [Claude's domain handling contract](https://claude.com/docs/connectors/building/mcp-apps/cross-compatibility).
-ChatGPT expects a dedicated origin; `openai/widgetDomain` is a compatibility alias
-for `ui.domain`, not a way to repair a conflicting value. See the
+ChatGPT expects your app's HTTPS origin; `openai/widgetDomain` is a compatibility
+alias for `ui.domain`, not a way to repair a conflicting value. See the
 [OpenAI resource metadata reference](https://developers.openai.com/plugins/reference#component-resource-_meta-fields).
 
 ### Endpoint resolution and migration
@@ -104,6 +107,71 @@ them consistent. Resource listings show the UI origin; Claude conversion happens
 not select the View's sandbox origin, identify the MCP endpoint, or fix domain
 validation. Declare it only when the View embeds another page. ChatGPT applies
 additional review to nested frames.
+
+## Allow the ChatGPT view origin
+
+ChatGPT serves every view of an app from an origin derived from the MCP server URL
+the app is registered with:
+
+```text
+https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com
+```
+
+`<hash>` is the first 32 hexadecimal characters of the SHA-256 digest of the exact
+MCP server URL, including scheme, host, port, path, trailing slash and query.
+`view.domain` does not change it. Registrations that share an MCP server URL share
+the origin, and a different URL gives a different origin, so allow the new origin
+before you move an app to another endpoint.
+
+The MCP endpoint needs no configuration, because ChatGPT calls tools from its own
+backend. View assets served by mcp-use need none either: mcp-use serves them to any
+origin unless you set the server's global `cors` option. When `MCP_ASSETS_URL` points
+to a CDN or storage bucket, that host must send CORS headers that allow the view
+origin (or `*`), because view bundles load as module scripts.
+
+To find your app's origin, open DevTools in ChatGPT and read the
+`data-mcp-app-origin-generated` attribute on the view's iframe, or compute it from
+the registered MCP server URL:
+
+```bash
+printf '%s' 'https://wave-by-vento.run.mcp-use.com/mcp' | shasum -a 256 | cut -c1-32
+```
+
+When a view calls your own HTTP routes with `fetch`, allow the origin on those
+routes. The example uses Hono's `cors` middleware, so add `hono` to your app's
+dependencies (`npm install hono`):
+
+```typescript
+import { cors } from "hono/cors";
+import { MCPServer } from "mcp-use";
+
+const server = new MCPServer({ name: "wave", version: "1.0.0" });
+
+const chatgptOrigin =
+  "https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com";
+
+server.use("/api/*", cors({ origin: [chatgptOrigin] }));
+server.get("/api/forecast", (c) => c.json({ forecast: "sunny" }));
+```
+
+Scope CORS to the routes views call. The global `cors` option also applies to view
+assets, so limiting it to the ChatGPT origin stops other hosts, such as Claude and
+the Inspector, from loading your views. Add the origins of other hosts your views
+run in to the same list.
+
+Allow the view origin wherever the browser checks it:
+
+- **CORS on your own routes**, as above. If you set `allowedOrigins`, add the
+  origin's hostname too (`mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`).
+- **CORS on your other APIs** that views call directly, and any referrer or
+  domain allowlists in third-party services.
+- **`frame-ancestors`** in the `Content-Security-Policy` response header of pages a
+  view embeds through `frameDomains`. List every ancestor: the view origin and
+  ChatGPT's own origin, `https://chatgpt.com`. `frameDomains` only lets the view
+  load the page; the embedded page decides whether it may be framed.
+
+Browser storage such as `localStorage` belongs to the view origin. Load state a view
+must keep from your backend, and make sure a view works with empty storage.
 
 ## CSP merge order
 
