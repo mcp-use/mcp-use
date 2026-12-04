@@ -140,6 +140,7 @@ test("profiles create --bearer and --header store a static profile at once", asy
       body: {
         label: "CI token",
         bearer: { token: "secret-token" },
+        // JSON.parse keeps __proto__ as an own key; an object literal would drop it.
         headers: JSON.parse(
           '{"X-Tenant":"acme","X-Region":"eu","__proto__":"kept"}'
         ),
