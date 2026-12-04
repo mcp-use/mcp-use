@@ -144,9 +144,11 @@ const server = new MCPServer({
 You can also read it from the `data-mcp-app-origin-generated` attribute on the
 view's iframe in ChatGPT's DevTools.
 
-View assets and the MCP endpoint need no configuration: mcp-use serves view assets to
-any origin, and ChatGPT calls tools from its own backend. Allow the view origin
-wherever the browser checks it:
+The MCP endpoint needs no configuration, because ChatGPT calls tools from its own
+backend. View assets served by mcp-use need none either, because mcp-use serves them
+to any origin. When `MCP_ASSETS_URL` points to a CDN or storage bucket, that host must
+send CORS headers that allow the view origin (or `*`), because view bundles load as
+module scripts. Allow the view origin wherever the browser checks it:
 
 - **`cors`** when a view calls your server's own routes with `fetch`. If you set
   `allowedOrigins`, add the origin's hostname too
@@ -154,8 +156,9 @@ wherever the browser checks it:
 - **CORS on your other APIs** that views call directly, and any referrer or
   domain allowlists in third-party services.
 - **`frame-ancestors`** in the `Content-Security-Policy` response header of pages a
-  view embeds through `frameDomains`. `frameDomains` only lets the view load the
-  page; the embedded page decides whether it may be framed.
+  view embeds through `frameDomains`. List every ancestor: the view origin and
+  ChatGPT's own origin, `https://chatgpt.com`. `frameDomains` only lets the view
+  load the page; the embedded page decides whether it may be framed.
 
 Browser storage such as `localStorage` belongs to the view origin. Load state a view
 must keep from your backend, and make sure a view works with empty storage.

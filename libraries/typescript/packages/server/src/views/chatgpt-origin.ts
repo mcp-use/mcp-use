@@ -8,8 +8,9 @@ import { hashMcpEndpoint } from "./endpoint-hash.js";
  * is the first 32 hex characters of the SHA-256 digest of the exact MCP server
  * URL the app is registered with. `_meta.ui.domain` does not select this
  * origin. Use the result wherever the browser checks the view's origin: CORS
- * on routes a view calls with `fetch`, `allowedOrigins`, and `frame-ancestors`
- * on pages a view embeds.
+ * on routes a view calls with `fetch` and `frame-ancestors` on pages a view
+ * embeds. `allowedOrigins` takes hostnames, so pass
+ * `new URL(origin).hostname` there.
  *
  * @param mcpEndpoint - The MCP server URL exactly as registered in ChatGPT,
  * including scheme, host, port, path, trailing slash and query, e.g.

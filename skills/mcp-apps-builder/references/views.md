@@ -109,8 +109,11 @@ host, port, path, trailing slash, query). Compute it with
 `await chatgptViewOrigin("https://wave-by-vento.run.mcp-use.com/mcp")` from
 `mcp-use` and allow it wherever the browser checks the View's origin: server `cors`
 (and `allowedOrigins` hostnames, if set) for routes a View calls with `fetch`, CORS
-and referrer allowlists on other APIs, and `frame-ancestors` on pages embedded
-through `frameDomains`. View assets and tool calls need no change. Changing the MCP
+and referrer allowlists on other APIs, CORS on an external `MCP_ASSETS_URL` host
+(View bundles load as module scripts), and `frame-ancestors` on pages embedded
+through `frameDomains` (list every ancestor: the View origin and
+`https://chatgpt.com`). Server-hosted View assets and tool calls need no change.
+Changing the MCP
 server URL changes the origin, so allow the new one before switching. Browser
 storage is per origin: load persistent View state from the backend.
 
