@@ -14,16 +14,15 @@ import { Contributors } from '/snippets/contributors.jsx'
 ## Major Features
 
 ### Code Mode Integration
-A powerful new feature that enables direct code execution through MCP servers. This allows LLMs to write and execute code in isolated environments with full tool support.
+A powerful new feature that enables direct code execution through MCP servers. This allows LLMs to write and execute code with full tool support.
 
 **Key Capabilities:**
-- Execute Python code in isolated environments
+- Execute Python code that calls MCP tools as functions
 - Full support for MCP tools within code execution
-- Enhanced security with sandboxed code execution
 - Seamless integration with existing MCPClient workflows
 
 **New Components:**
-- `CodeExecutor`: Handles code execution with security and isolation
+- `CodeExecutor`: Runs agent code in-process with MCP tool wrappers (not a sandbox; see the [Code Mode](/python/client/code-mode) docs)
 - `CodeModeConnector`: New connector type for code mode operations
 - Integrated prompts for code mode interactions
 

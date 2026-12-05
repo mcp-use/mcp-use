@@ -24,8 +24,10 @@ export interface ViewResourceFacts {
   /**
    * CSP domains the host must allow → resource `_meta.ui.csp`. The framework
    * appends the server origin to `connectDomains` and the configured assets
-   * origin (or server origin) to `resourceDomains` at emission time. Other
-   * author-set fields (`frameDomains`, `baseUriDomains`, …) pass through.
+   * origin (or server origin) to `resourceDomains` at emission time.
+   * `frameDomains` and `baseUriDomains` merge authored and category-specific
+   * environment lists; each field is omitted when its merged list is empty.
+   * Other author-set fields pass through.
    */
   csp?: McpUiResourceCsp;
   /** Sandbox permissions the view needs → `_meta.ui.permissions`. */
@@ -134,6 +136,8 @@ export interface EmbeddedViewAssets {
 export interface ViewRegistrationOptions {
   /** Whether view URLs target a development module server. */
   dev?: boolean;
+  /** Production build identifier shared by all replicas; ignored in dev. */
+  buildId?: string;
   /** Source project used by filesystem-backed assets. */
   projectRoot?: string;
   /** Bundled assets used instead of filesystem reads, including on misses. */

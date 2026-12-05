@@ -1,5 +1,330 @@
 # @mcp-use/cli
 
+## 5.6.1
+
+### Patch Changes
+
+- 218c94a: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+- 218c94a: Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 5.6.1-canary.1
+
+### Patch Changes
+
+- 1a6a4f0: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+
+## 5.6.1-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 5.6.0
+
+### Minor Changes
+
+- 626382e: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+
+## 5.6.0-canary.0
+
+### Minor Changes
+
+- 9e4210b: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+
+## 5.5.0
+
+### Minor Changes
+
+- 5564559: **Breaking:** eval suite files have a new format. `task` (what the model is asked) replaces `flow`, `judge` replaces `rubric`, and `required-tools` lists tools the model must call at least once, anywhere in the run. `clients` has one key per client (`manufact-inspector`, `claude-code`, `codex`, `pi`, `chatgpt-web`, `claude-web`), each with `model` or `models` (`model: default` runs a web app's default model) and `tool-search` for `claude-code`. `disallowed-tools` lists tools hidden from the model; Manufact Inspector and the agent harnesses hide them, and the web and native apps can't. Every key the format defines is kebab-case. A file's `id` may also be the suite's UUID.
+
+  The CLI owns the format and writes suites through Cloud's JSON API (`task`, `judge`, `requiredTools`, `disallowedTools`, `clients`). `evals push` checks every file before writing any, so an invalid file, an unknown UUID or two files naming the same suite lists each file's error and writes nothing; it then creates or updates one suite per file, and a suite Cloud rejects is reported while the others are written. `clients` is required: a file without it fails the checks, so a push never relies on Cloud's default model. A push keeps the experimental clients (Cursor, the native apps) that files can't name. `evals push --dry-run` runs the checks and prints what would be created or updated. `evals export` and `evals get` render the file locally; a suite that runs only on experimental clients exports without `clients`, with a comment and a warning saying to add one before pushing. `evals list --json` and `get --json` return `task`, `judge`, `requiredTools`, `disallowedTools` and `clients`. A suite in the old multi-turn format is not exported: `evals export` and `evals get` fail with `eval_suite_needs_migration` and tell you to run `mcp-use evals migrate <suite-id>`. `evals migrate` moves old-format suites to the new format (their turns become the task, their per-turn checks become required tools): without suite IDs it migrates every suite still in the old format, and `--dry-run` lists them without changing anything.
+
+- 5564559: **Breaking:** eval suite files need a top-level `id`: the suite's slug, its ID within the server (lowercase letters and digits in groups joined by single hyphens, at most 64 characters), or the UUID of an existing suite. It is never derived from `name`, so a file without one fails, and the error shows how to add one. `evals push` now matches files to suites by `id` instead of by name: it updates the suite with that slug, or creates one with it, and prints `Created` or `Updated` per file, so renaming a suite in its file keeps the same suite. Two files with the same `id` fail the push before anything is sent. `evals create` refuses an `id` a suite already has (`eval_suite_exists`), and `evals update --file` updates only the suite the file's `id` names, keeping its slug; Cloud refuses a slug another suite holds.
+
+  A suite ID is now the suite's UUID or its slug wherever a suite is selected: `evals get`, `export`, `update`, `rm`, `run` and `runs --suite`. A UUID match wins over a slug. Names and file paths are still rejected with `eval_suite_not_found`.
+
+  `evals export` writes `id: <slug>` first, and `--out` with a directory writes `<slug>.yaml` inside it. `evals list` and `get --json` add `slug` next to `id` (the UUID); `create`, `update` and `rm` print and return both.
+
+  Suite IDs need a Manufact Cloud that returns suite slugs. Against an older one, selecting suites by UUID still works, and `push` (and a `create` or `update` whose response has no slug) fails with `eval_suite_ids_unsupported` rather than creating duplicates.
+
+- 5564559: **Breaking:** every argument that selects an existing eval suite now takes a suite ID only, because suite names aren't unique: `evals get`, `export`, `update`, `rm`, `run` and `runs --suite`. Suite names, suite files and directories are no longer accepted there; an argument that isn't a suite ID fails with `eval_suite_not_found` and points to `mcp-use evals list`. `evals run --all` is unchanged, and suite files still supply suite content through `evals push` (which matches files to suites by their `id`), `create --file` and `update <suite-id> --file`.
+
+  **Breaking:** `checklist run` and `checklist get` `--markdown-file` now write the same report as the Manufact GitHub app's publishing check: it starts with `## Publishing checks`, then an outcome title (for example `Ready to submit` or `2 required fixes before submission`), a summary, and Required fixes, Policy concerns and Recommendations tables (up to 10 rows each; live tests excluded), and ends with a dashboard link. The collapsible "Prompt for AI agents" block now uses the fix prompt Manufact Cloud returns with the run, and is left out when Cloud returns none. Like the app's output, the report stays under 50,000 bytes: findings that don't fit are cut with "More findings in the checklist.", and a fix prompt that doesn't fit is shortened with a note.
+
+  `checklist run`, `get` and `cancel` add `fixPrompt` (`string | null`) to their `--json` and `--json-file` result: Cloud's copyable prompt for fixing the run's failed checks, or `null` when Cloud returns none.
+
+### Patch Changes
+
+- 5564559: `evals options` labels the web apps `chatgpt-web` and `claude-web`, the keys suite files use. `evals export` warns when `claude-code` models disagree on tool search (one sets it and another leaves it unset, or they set different values), since a file holds one setting for all of them and keeps the first one set.
+- 5564559: `evals run` still runs a suite in the old multi-turn format, but prints a `!` line telling you to run `mcp-use evals migrate <suite-id> --server <server>` (and `mcp-use evals migrate --server <server>` when several suites are old) with a link to the migration docs, and lists those suites under `needsMigration` in `--json` and `--json-file`, each with its `command` and dashboard `editUrl`.
+
+## 5.5.0-canary.1
+
+### Patch Changes
+
+- 0b0f4ed: `evals options` labels the web apps `chatgpt-web` and `claude-web`, the keys suite files use. `evals export` warns when `claude-code` models disagree on tool search (one sets it and another leaves it unset, or they set different values), since a file holds one setting for all of them and keeps the first one set.
+
+## 5.5.0-canary.0
+
+### Minor Changes
+
+- f26e933: **Breaking:** eval suite files have a new format. `task` (what the model is asked) replaces `flow`, `judge` replaces `rubric`, and `required-tools` lists tools the model must call at least once, anywhere in the run. `clients` has one key per client (`manufact-inspector`, `claude-code`, `codex`, `pi`, `chatgpt-web`, `claude-web`), each with `model` or `models` (`model: default` runs a web app's default model) and `tool-search` for `claude-code`. `disallowed-tools` lists tools hidden from the model; Manufact Inspector and the agent harnesses hide them, and the web and native apps can't. Every key the format defines is kebab-case. A file's `id` may also be the suite's UUID.
+
+  The CLI owns the format and writes suites through Cloud's JSON API (`task`, `judge`, `requiredTools`, `disallowedTools`, `clients`). `evals push` checks every file before writing any, so an invalid file, an unknown UUID or two files naming the same suite lists each file's error and writes nothing; it then creates or updates one suite per file, and a suite Cloud rejects is reported while the others are written. `clients` is required: a file without it fails the checks, so a push never relies on Cloud's default model. A push keeps the experimental clients (Cursor, the native apps) that files can't name. `evals push --dry-run` runs the checks and prints what would be created or updated. `evals export` and `evals get` render the file locally; a suite that runs only on experimental clients exports without `clients`, with a comment and a warning saying to add one before pushing. `evals list --json` and `get --json` return `task`, `judge`, `requiredTools`, `disallowedTools` and `clients`. A suite in the old multi-turn format is not exported: `evals export` and `evals get` fail with `eval_suite_needs_migration` and tell you to run `mcp-use evals migrate <suite-id>`. `evals migrate` moves old-format suites to the new format (their turns become the task, their per-turn checks become required tools): without suite IDs it migrates every suite still in the old format, and `--dry-run` lists them without changing anything.
+
+- f26e933: **Breaking:** eval suite files need a top-level `id`: the suite's slug, its ID within the server (lowercase letters and digits in groups joined by single hyphens, at most 64 characters), or the UUID of an existing suite. It is never derived from `name`, so a file without one fails, and the error shows how to add one. `evals push` now matches files to suites by `id` instead of by name: it updates the suite with that slug, or creates one with it, and prints `Created` or `Updated` per file, so renaming a suite in its file keeps the same suite. Two files with the same `id` fail the push before anything is sent. `evals create` refuses an `id` a suite already has (`eval_suite_exists`), and `evals update --file` updates only the suite the file's `id` names, keeping its slug; Cloud refuses a slug another suite holds.
+
+  A suite ID is now the suite's UUID or its slug wherever a suite is selected: `evals get`, `export`, `update`, `rm`, `run` and `runs --suite`. A UUID match wins over a slug. Names and file paths are still rejected with `eval_suite_not_found`.
+
+  `evals export` writes `id: <slug>` first, and `--out` with a directory writes `<slug>.yaml` inside it. `evals list` and `get --json` add `slug` next to `id` (the UUID); `create`, `update` and `rm` print and return both.
+
+  Suite IDs need a Manufact Cloud that returns suite slugs. Against an older one, selecting suites by UUID still works, and `push` (and a `create` or `update` whose response has no slug) fails with `eval_suite_ids_unsupported` rather than creating duplicates.
+
+- f26e933: **Breaking:** every argument that selects an existing eval suite now takes a suite ID only, because suite names aren't unique: `evals get`, `export`, `update`, `rm`, `run` and `runs --suite`. Suite names, suite files and directories are no longer accepted there; an argument that isn't a suite ID fails with `eval_suite_not_found` and points to `mcp-use evals list`. `evals run --all` is unchanged, and suite files still supply suite content through `evals push` (which matches files to suites by their `id`), `create --file` and `update <suite-id> --file`.
+
+  **Breaking:** `checklist run` and `checklist get` `--markdown-file` now write the same report as the Manufact GitHub app's publishing check: it starts with `## Publishing checks`, then an outcome title (for example `Ready to submit` or `2 required fixes before submission`), a summary, and Required fixes, Policy concerns and Recommendations tables (up to 10 rows each; live tests excluded), and ends with a dashboard link. The collapsible "Prompt for AI agents" block now uses the fix prompt Manufact Cloud returns with the run, and is left out when Cloud returns none. Like the app's output, the report stays under 50,000 bytes: findings that don't fit are cut with "More findings in the checklist.", and a fix prompt that doesn't fit is shortened with a note.
+
+  `checklist run`, `get` and `cancel` add `fixPrompt` (`string | null`) to their `--json` and `--json-file` result: Cloud's copyable prompt for fixing the run's failed checks, or `null` when Cloud returns none.
+
+### Patch Changes
+
+- f26e933: `evals run` still runs a suite in the old multi-turn format, but prints a `!` line telling you to run `mcp-use evals migrate <suite-id> --server <server>` (and `mcp-use evals migrate --server <server>` when several suites are old) with a link to the migration docs, and lists those suites under `needsMigration` in `--json` and `--json-file`, each with its `command` and dashboard `editUrl`.
+
+## 5.4.1
+
+### Patch Changes
+
+- 7f2abf9: `evals run` no longer stops at the first suite that fails to start. Dropped connections, timeouts, 5xx and 429 responses get up to 3 attempts. Before a start whose answer was lost is sent again, the CLI looks for a run it created (with the requested `--profile`) and uses it; this is best effort, so a suite can occasionally start twice. A suite Cloud rejects is skipped, and 401/403 stops further starts. The runs that started are still waited for and reported, and the suites without a run are listed under `notStarted` in the JSON, `--json-file` and the Markdown report, including when no suite started. The command exits 1 when any suite didn't start.
+
+  When `evals run --wait` is stopped, each run is reported as it answers, so one slow cancel no longer hides the others, and a cancel Cloud hasn't answered yet is reported as requested (with the command to check it) instead of as a failure.
+
+- 7f2abf9: Project-scoped Cloud commands such as `evals run` now act in the organization that owns `--server` (or `MANUFACT_SERVER`) when no `--org`, `MANUFACT_ORG`, link or active organization chooses one, instead of failing with "No active organization." for users in several organizations without a dashboard default.
+- 7f2abf9: Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 5.4.1-canary.1
+
+### Patch Changes
+
+- 3d64137: `evals run` no longer stops at the first suite that fails to start. Dropped connections, timeouts, 5xx and 429 responses get up to 3 attempts. Before a start whose answer was lost is sent again, the CLI looks for a run it created (with the requested `--profile`) and uses it; this is best effort, so a suite can occasionally start twice. A suite Cloud rejects is skipped, and 401/403 stops further starts. The runs that started are still waited for and reported, and the suites without a run are listed under `notStarted` in the JSON, `--json-file` and the Markdown report, including when no suite started. The command exits 1 when any suite didn't start.
+
+  When `evals run --wait` is stopped, each run is reported as it answers, so one slow cancel no longer hides the others, and a cancel Cloud hasn't answered yet is reported as requested (with the command to check it) instead of as a failure.
+
+- fc3efbe: Project-scoped Cloud commands such as `evals run` now act in the organization that owns `--server` (or `MANUFACT_SERVER`) when no `--org`, `MANUFACT_ORG`, link or active organization chooses one, instead of failing with "No active organization." for users in several organizations without a dashboard default.
+
+## 5.4.1-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 5.4.0
+
+### Minor Changes
+
+- 9663941: feat(cli): add `--profile <id>` to `mcp-use evals run` to sign in with a chosen profile instead of the server's own. If Manufact Cloud doesn't apply the profile, the run is cancelled and the command fails rather than reporting results for the wrong account.
+- 9663941: feat(cli): add `mcp-use evals` to define eval suites as YAML files, push them to Manufact Cloud, run them (`--wait` for CI), and read results. Files are validated locally and match the Manufact MCP eval tools' shape.
+
+### Patch Changes
+
+- 9663941: fix(cli): a key from `MANUFACT_TOKEN` or `MCP_USE_API_KEY` no longer inherits the organization saved with a different logged-in key, which failed with "The saved organization is no longer one of yours" when the two keys belong to different accounts or Clouds.
+
+## 5.4.0-canary.0
+
+### Minor Changes
+
+- d315301: feat(cli): add `--profile <id>` to `mcp-use evals run` to sign in with a chosen profile instead of the server's own. If Manufact Cloud doesn't apply the profile, the run is cancelled and the command fails rather than reporting results for the wrong account.
+- d1fc432: feat(cli): add `mcp-use evals` to define eval suites as YAML files, push them to Manufact Cloud, run them (`--wait` for CI), and read results. Files are validated locally and match the Manufact MCP eval tools' shape.
+
+### Patch Changes
+
+- d1fc432: fix(cli): a key from `MANUFACT_TOKEN` or `MCP_USE_API_KEY` no longer inherits the organization saved with a different logged-in key, which failed with "The saved organization is no longer one of yours" when the two keys belong to different accounts or Clouds.
+
+## 5.3.0
+
+### Minor Changes
+
+- 343a803: `mcp-use checklist run` takes `--url` and `--profile` for External URL servers: check another MCP URL, such as a preview deployment, and authenticate with a chosen profile instead of the server's.
+
+## 5.3.0-canary.0
+
+### Minor Changes
+
+- 2104fb8: `mcp-use checklist run` takes `--url` and `--profile` for External URL servers: check another MCP URL, such as a preview deployment, and authenticate with a chosen profile instead of the server's.
+
+## 5.2.0
+
+### Minor Changes
+
+- 33279c8: Add `--fail-on <none|failed|warnings>` to `mcp-use checklist run` so CI jobs can fail when publishing checks fail. Policy-review findings count as warnings, as on the dashboard. Add `--json-file <path>` to write the JSON result to a file while the readable report still prints. Add `--markdown-file <path>` to `checklist run` and `checklist get` to write a Markdown report laid out like the dashboard. It includes the dashboard's fix prompt in a collapsed "Prompt for AI agents" block. The JSON result now includes the run's `score` and `targetUrl`. The terminal report counts policy concerns the same way as the dashboard. While waiting for a run, `checklist run` now retries status checks that fail with a network error, timeout, rate limit or server error, using exponential backoff, instead of exiting while the run continues on Manufact Cloud.
+
+## 5.2.0-canary.0
+
+### Minor Changes
+
+- c5d21ce: Add `--fail-on <none|failed|warnings>` to `mcp-use checklist run` so CI jobs can fail when publishing checks fail. Policy-review findings count as warnings, as on the dashboard. Add `--json-file <path>` to write the JSON result to a file while the readable report still prints. Add `--markdown-file <path>` to `checklist run` and `checklist get` to write a Markdown report laid out like the dashboard. It includes the dashboard's fix prompt in a collapsed "Prompt for AI agents" block. The JSON result now includes the run's `score` and `targetUrl`. The terminal report counts policy concerns the same way as the dashboard. While waiting for a run, `checklist run` now retries status checks that fail with a network error, timeout, rate limit or server error, using exponential backoff, instead of exiting while the run continues on Manufact Cloud.
+
+## 5.1.1
+
+### Patch Changes
+
+- 4b2e49e: Load `@mcp-use/client` right after `mcp-use client` or `mcp-use screenshot` auto-installs it. On Node 24 and 25 the first run installed the package but still reported `@mcp-use/client is not installed`, because Node cached the failed lookup from the import that triggered the install. The CLI now finds the installed copy with `module.findPackageJSON` and imports its entry file. The CLI also no longer replaces `globalThis.localStorage` at startup and before loading the client; the client and server stop reading it in Node instead.
+- 4b2e49e: `mcp-use client` and `mcp-use screenshot` use the `@mcp-use/client` already installed in your project, including when the CLI runs through `npx`. When no copy is found, they install it into `~/.mcp-use/client-sdk` and no longer add it to your project. Before, running the CLI with `npx` in a pnpm project ran `npm install` there, which crashed with `Cannot read properties of null (reading 'matches')` or wrote a `package-lock.json` next to `pnpm-lock.yaml` (#3081).
+
+  With `--json`, a missing `@mcp-use/client` still fails with `client_install_required`, now without an `npm install` next step: the message says to install it in the project with its package manager.
+
+- 4b2e49e: Interactive OAuth in `mcp-use client` no longer fails after 10 seconds at the "Press Enter to open your browser" prompt. The prompt now runs outside the HTTP connection timeout, so `--auth-timeout` governs the whole sign-in, and it closes when that sign-in succeeds, times out or is cancelled. `mcp-use client` and `mcp-use screenshot` also hide the client SDK's info logs; set `MCP_USE_LOG_LEVEL` or `DEBUG` to show them.
+- 4b2e49e: create-mcp-use-app now applies the same project name rule to the command-line argument as to the interactive prompt: letters, numbers, hyphens and underscores only. A name like `"my app"` is rejected with a suggestion (`my-app`) instead of creating a directory whose `cd` hint breaks when pasted into a shell. `mcp-use build` now prints the output path with one separator style, so Windows shows `.mcp-use\build\index.js` instead of `.mcp-use\build/index.js`.
+- 4b2e49e: Rebuild bundled workspace code and synchronize published internal package metadata.
+- 4b2e49e: Print a failed tool's error text with `mcp-use screenshot`. Before, the text output said only "Tool <name> returned an error." and the reason was visible only with `--json`. JSON output is unchanged.
+
+## 5.1.1-canary.5
+
+### Patch Changes
+
+- 0130e50: `mcp-use client` and `mcp-use screenshot` use the `@mcp-use/client` already installed in your project, including when the CLI runs through `npx`. When no copy is found, they install it into `~/.mcp-use/client-sdk` and no longer add it to your project. Before, running the CLI with `npx` in a pnpm project ran `npm install` there, which crashed with `Cannot read properties of null (reading 'matches')` or wrote a `package-lock.json` next to `pnpm-lock.yaml` (#3081).
+
+  With `--json`, a missing `@mcp-use/client` still fails with `client_install_required`, now without an `npm install` next step: the message says to install it in the project with its package manager.
+
+## 5.1.1-canary.4
+
+### Patch Changes
+
+- c8f90f5: Print a failed tool's error text with `mcp-use screenshot`. Before, the text output said only "Tool <name> returned an error." and the reason was visible only with `--json`. JSON output is unchanged.
+
+## 5.1.1-canary.3
+
+### Patch Changes
+
+- 018ba48: Interactive OAuth in `mcp-use client` no longer fails after 10 seconds at the "Press Enter to open your browser" prompt. The prompt now runs outside the HTTP connection timeout, so `--auth-timeout` governs the whole sign-in, and it closes when that sign-in succeeds, times out or is cancelled. `mcp-use client` and `mcp-use screenshot` also hide the client SDK's info logs; set `MCP_USE_LOG_LEVEL` or `DEBUG` to show them.
+
+## 5.1.1-canary.2
+
+### Patch Changes
+
+- 9eba5b3: create-mcp-use-app now applies the same project name rule to the command-line argument as to the interactive prompt: letters, numbers, hyphens and underscores only. A name like `"my app"` is rejected with a suggestion (`my-app`) instead of creating a directory whose `cd` hint breaks when pasted into a shell. `mcp-use build` now prints the output path with one separator style, so Windows shows `.mcp-use\build\index.js` instead of `.mcp-use\build/index.js`.
+
+## 5.1.1-canary.1
+
+### Patch Changes
+
+- c4c27e0: Load `@mcp-use/client` right after `mcp-use client` or `mcp-use screenshot` auto-installs it. On Node 24 and 25 the first run installed the package but still reported `@mcp-use/client is not installed`, because Node cached the failed lookup from the import that triggered the install. The CLI now finds the installed copy with `module.findPackageJSON` and imports its entry file. The CLI also no longer replaces `globalThis.localStorage` at startup and before loading the client; the client and server stop reading it in Node instead.
+
+## 5.1.1-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 5.1.0
+
+### Minor Changes
+
+- 654523d: Add `mcp-use feedback send` for explicit CLI reports to PostHog, with a single positional message, anonymous identity, JSON receipts, bounded delivery, and actionable errors. Keep report contents separate from passive usage analytics and document the command for people and coding agents.
+- 654523d: Add `mcp-use analytics catalog` and `analytics query` for live schema discovery and scoped read-only ClickHouse SQL through Manufact Cloud. Include time and branch selection, bounded results, JSON metadata, and a bundled `manufact-analytics` skill with SQL and interpretation guidance.
+
+### Patch Changes
+
+- 654523d: Print a failed tool's error text with `mcp-use client <server> tools call`. Before, the text output said only "Tool <name> returned an error." and the reason was visible only with `--json`. JSON output is unchanged.
+- 654523d: Track anonymous CLI adoption and command usage in PostHog with a persistent random installation ID, allowlisted command names, version/platform metadata, and CI filtering. Honor MCP_USE_ANONYMIZED_TELEMETRY=false and DO_NOT_TRACK=1, omit argument values, and keep capture failures silent and bounded.
+- 654523d: Fix dev-server routing for shared view imports when no landing page exists, and respect configured views directories including `--views-dir` and `--mcp-dir`.
+
+  Handle URL-encoded view and shared-module paths consistently, preserve reserved-route exclusions for raw and decoded URLs, and use module-graph routing for views configured at the project root.
+
+- 654523d: Link the landing page to the server's Inspector only when the CLI has mounted it. Pass its request-resolved URL through landing data and the optional `inspectorUrl` input to `getInstallTargets()`, keeping the hosted Inspector fallback for plain servers, `dev --no-inspector`, and `start` without `--with-inspector`. Mounted links prefill the MCP endpoint and open the Chat tab.
+- 654523d: Automatically version production view resource URIs with the build ID, keeping tool metadata, tool results, registered resources, and OAuth view access consistent. Every replica of a build shares the same URI, and a new build gets a fresh host cache key. Development view URIs remain unversioned.
+
+## 5.1.0-canary.4
+
+### Patch Changes
+
+- 98a1850: Link the landing page to the server's Inspector only when the CLI has mounted it. Pass its request-resolved URL through landing data and the optional `inspectorUrl` input to `getInstallTargets()`, keeping the hosted Inspector fallback for plain servers, `dev --no-inspector`, and `start` without `--with-inspector`. Mounted links prefill the MCP endpoint and open the Chat tab.
+
+## 5.1.0-canary.3
+
+### Patch Changes
+
+- 3860a16: Automatically version production view resource URIs with the build ID, keeping tool metadata, tool results, registered resources, and OAuth view access consistent. Every replica of a build shares the same URI, and a new build gets a fresh host cache key. Development view URIs remain unversioned.
+
+## 5.1.0-canary.2
+
+### Patch Changes
+
+- a610070: Print a failed tool's error text with `mcp-use client <server> tools call`. Before, the text output said only "Tool <name> returned an error." and the reason was visible only with `--json`. JSON output is unchanged.
+
+## 5.1.0-canary.1
+
+### Minor Changes
+
+- a22376b: Add `mcp-use feedback send` for explicit CLI reports to PostHog, with a single positional message, anonymous identity, JSON receipts, bounded delivery, and actionable errors. Keep report contents separate from passive usage analytics and document the command for people and coding agents.
+- 3169325: Add `mcp-use analytics catalog` and `analytics query` for live schema discovery and scoped read-only ClickHouse SQL through Manufact Cloud. Include time and branch selection, bounded results, JSON metadata, and a bundled `manufact-analytics` skill with SQL and interpretation guidance.
+
+### Patch Changes
+
+- 4859469: Track anonymous CLI adoption and command usage in PostHog with a persistent random installation ID, allowlisted command names, version/platform metadata, and CI filtering. Honor MCP_USE_ANONYMIZED_TELEMETRY=false and DO_NOT_TRACK=1, omit argument values, and keep capture failures silent and bounded.
+
+## 5.0.1-canary.0
+
+### Patch Changes
+
+- f1da1fa: Fix dev-server routing for shared view imports when no landing page exists, and respect configured views directories including `--views-dir` and `--mcp-dir`.
+
+  Handle URL-encoded view and shared-module paths consistently, preserve reserved-route exclusions for raw and decoded URLs, and use module-graph routing for views configured at the project root.
+
+## 5.0.0
+
+### Major Changes
+
+- d57fa5e: Rewrite the Manufact Cloud CLI for agents with typed requests, consistent JSON results and errors, framework-independent deployment, project links in .manufact, scoped environment variables, and Cloud management commands. Install the version-matched Manufact Cloud skill with skills install. Update the framework's bundled CLI without changing its server APIs.
+
+### Patch Changes
+
+- b97451e: Add organization members and invitations, publishing checklist commands, and alert rules using dashboard-compatible YAML with optimistic concurrency for updates and deletion.
+- a9b6557: `login`, `logout` and `whoami` are rewritten for agents and the current Manufact Cloud API.
+  - Without a TTY, or with `--json`, `login` prints the device code as JSON and exits. `login --device-code <code>` finishes the login once the code is approved.
+  - A device login creates an API key named `CLI · <hostname>` and stores it in `~/.manufact/auth.json` (mode 0600). A credential in `~/.mcp-use/config.json` moves there automatically.
+  - `MANUFACT_TOKEN` overrides the stored key. `MCP_USE_API_KEY` is still read.
+  - `logout` revokes the key `login` created and always deletes the local credential. A failed revoke is a warning, not an error.
+  - `whoami` shows the email, the active organization, the key's name and where the key comes from.
+  - Identity and organization lookups use documented Cloud endpoints.
+
+- 715874b: Add a generated, typed Manufact Cloud client and move `mcp-use deployments get` onto it. With `--json`, `deployments get` now prints errors on stdout as `{ "error": { code, message, nextSteps } }` instead of on stderr, and a network failure exits 1 with `cloud_unreachable` instead of exiting 2. Its successful output is unchanged.
+- 9be9d1f: Rewrite Cloud deployment around typed API calls and framework-independent sources. Deployments wait for a running state by default, with `--no-wait` for immediate results. Add external MCP endpoint registration and validation, scope deployment environment variables to the selected production or preview branch, and use the shared `.manufact/` project link and command output conventions.
+- 4c747f7: Rewrite Cloud deployment, server, organization, log, and environment commands on the shared typed transport. Add deployment promotion, scoped write-only environment commands, repository settings, IP allow ranges, and organization branding. Move log and environment operations into top-level commands and use rm/remove consistently.
+- b085554: Add scriptable domain management and GitHub App connection, installation, and repository commands.
+- 680943b: Reorganize the CLI source by concern (`bin`, `core`, `build`, `client`, `cloud`) with no change to commands or published entry points, and stop ignoring the retired Vibe `.dev-server-logs.txt` file in the dev server's file watcher.
+- ae8c4b8: Add `mcp-use link` and `mcp-use unlink`. `link --server <id-or-slug>` checks that the server exists and that you can access it, then saves `{ orgId, serverId }` in `.manufact/project.json` and adds `.manufact/` to the project's `.gitignore`. Without a terminal, `link` needs `--server` (or `MANUFACT_SERVER`) and otherwise exits 2 with `project_not_linked`. `link` resolves the server from `--server`, then `MANUFACT_SERVER`, then the existing link, and the organization from `--org`, then `MANUFACT_ORG`, then the link, then the active organization. `deploy` now reads and writes the link in `.manufact/project.json`; a link in `.mcp-use/cloud/link.json` from an older CLI is moved there automatically.
+- 30784bc: Rebuild bundled workspace code and synchronize published internal package metadata.
+
+## 5.0.0-canary.1
+
+### Major Changes
+
+- d57fa5e: Rewrite the Manufact Cloud CLI for agents with typed requests, consistent JSON results and errors, framework-independent deployment, project links in .manufact, scoped environment variables, and Cloud management commands. Install the version-matched Manufact Cloud skill with skills install. Update the framework's bundled CLI without changing its server APIs.
+
+### Patch Changes
+
+- b97451e: Add organization members and invitations, publishing checklist commands, and alert rules using dashboard-compatible YAML with optimistic concurrency for updates and deletion.
+- a9b6557: `login`, `logout` and `whoami` are rewritten for agents and the current Manufact Cloud API.
+  - Without a TTY, or with `--json`, `login` prints the device code as JSON and exits. `login --device-code <code>` finishes the login once the code is approved.
+  - A device login creates an API key named `CLI · <hostname>` and stores it in `~/.manufact/auth.json` (mode 0600). A credential in `~/.mcp-use/config.json` moves there automatically.
+  - `MANUFACT_TOKEN` overrides the stored key. `MCP_USE_API_KEY` is still read.
+  - `logout` revokes the key `login` created and always deletes the local credential. A failed revoke is a warning, not an error.
+  - `whoami` shows the email, the active organization, the key's name and where the key comes from.
+  - Identity and organization lookups use documented Cloud endpoints.
+
+- 715874b: Add a generated, typed Manufact Cloud client and move `mcp-use deployments get` onto it. With `--json`, `deployments get` now prints errors on stdout as `{ "error": { code, message, nextSteps } }` instead of on stderr, and a network failure exits 1 with `cloud_unreachable` instead of exiting 2. Its successful output is unchanged.
+- 9be9d1f: Rewrite Cloud deployment around typed API calls and framework-independent sources. Deployments wait for a running state by default, with `--no-wait` for immediate results. Add external MCP endpoint registration and validation, scope deployment environment variables to the selected production or preview branch, and use the shared `.manufact/` project link and command output conventions.
+- 4c747f7: Rewrite Cloud deployment, server, organization, log, and environment commands on the shared typed transport. Add deployment promotion, scoped write-only environment commands, repository settings, IP allow ranges, and organization branding. Move log and environment operations into top-level commands and use rm/remove consistently.
+- b085554: Add scriptable domain management and GitHub App connection, installation, and repository commands.
+- 680943b: Reorganize the CLI source by concern (`bin`, `core`, `build`, `client`, `cloud`) with no change to commands or published entry points, and stop ignoring the retired Vibe `.dev-server-logs.txt` file in the dev server's file watcher.
+- ae8c4b8: Add `mcp-use link` and `mcp-use unlink`. `link --server <id-or-slug>` checks that the server exists and that you can access it, then saves `{ orgId, serverId }` in `.manufact/project.json` and adds `.manufact/` to the project's `.gitignore`. Without a terminal, `link` needs `--server` (or `MANUFACT_SERVER`) and otherwise exits 2 with `project_not_linked`. `link` resolves the server from `--server`, then `MANUFACT_SERVER`, then the existing link, and the organization from `--org`, then `MANUFACT_ORG`, then the link, then the active organization. `deploy` now reads and writes the link in `.manufact/project.json`; a link in `.mcp-use/cloud/link.json` from an older CLI is moved there automatically.
+
+## 4.5.6-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+
 ## 4.5.5
 
 ### Patch Changes

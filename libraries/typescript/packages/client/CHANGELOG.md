@@ -1,5 +1,85 @@
 # @mcp-use/client
 
+## 2.5.0
+
+### Minor Changes
+
+- 626382e: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- 626382e: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+- 626382e: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+
+### Patch Changes
+
+- 626382e: Ship the Inspector server-list fix from #3208. `client@2.5.0-canary.0` and `inspector@20.4.0-canary.0` were published before that fix merged: the Inspector keeps you on a server after you save its connection settings, reconnecting no longer moves it to the end of the list, auto-connected servers no longer get "Auto-connected Server" as their alias, and aliases survive OAuth redirects and tunnel recovery.
+- 626382e: Keep servers in place in the Inspector's server list. `McpClientProvider` no longer drops a server from `servers` while `updateServer` or `reconnectServer` remounts it, so the Inspector stays on the server after you save connection settings instead of falling back to the dashboard, and reconnecting no longer moves the server to the end of the list. Auto-connected servers no longer get "Auto-connected Server" as their alias (existing saved placeholders are cleared), OAuth redirects and tunnel recovery keep the user's alias, and server avatars keep their colors when the list changes.
+
+## 2.5.0-canary.1
+
+### Patch Changes
+
+- 0330529: Ship the Inspector server-list fix from #3208. `client@2.5.0-canary.0` and `inspector@20.4.0-canary.0` were published before that fix merged: the Inspector keeps you on a server after you save its connection settings, reconnecting no longer moves it to the end of the list, auto-connected servers no longer get "Auto-connected Server" as their alias, and aliases survive OAuth redirects and tunnel recovery.
+
+## 2.5.0-canary.0
+
+### Minor Changes
+
+- 9e4210b: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- fd5900f: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+- fd5900f: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+
+### Patch Changes
+
+- 4f806d7: Keep servers in place in the Inspector's server list. `McpClientProvider` no longer drops a server from `servers` while `updateServer` or `reconnectServer` remounts it, so the Inspector stays on the server after you save connection settings instead of falling back to the dashboard, and reconnecting no longer moves the server to the end of the list. Auto-connected servers no longer get "Auto-connected Server" as their alias (existing saved placeholders are cleared), OAuth redirects and tunnel recovery keep the user's alias, and server avatars keep their colors when the list changes.
+
+## 2.4.6
+
+### Patch Changes
+
+- 4b2e49e: Route OAuth discovery, registration, and token requests through `oauthProxyUrl` for `BrowserMCPClient`. `HttpConnector` now wraps the configured fetch with the OAuth provider's scoped fetch, so every client applies the proxy the same way and MCP transport requests stay on the configured fetch.
+- 4b2e49e: Stop telemetry from reading `globalThis.localStorage` outside the browser. The opt-out and source-hint checks fell back to `localStorage` in every runtime. On Node 25, reading a property of that global prints `Warning: --localstorage-file was provided without a valid path` unless Node runs with `--localstorage-file`, so creating an `MCPClient` printed it. The client’s Node runtime now uses the `MCP_USE_ANONYMIZED_TELEMETRY` and `MCP_USE_TELEMETRY_SOURCE` env vars; browsers keep using `localStorage`.
+- 4b2e49e: Code mode's VM executor no longer loses error details or fails the run when the executed code logs something. `console.error(e)` and `console.error({ error: e })` on a caught error used to log `{}` for the error and now log `Error: Boom`. An error's `cause` is logged too, for example `TypeError: fetch failed (cause: Error: connect ECONNREFUSED)`. Logging an object with a circular reference or a BigInt used to throw into the executed code and fail it; those values now appear as `"[Circular]"` and `"1n"`. A value whose getters, `toJSON` or `toString` throw no longer fails the run either: it is logged with `String(value)`, or as `[unserializable value]` when that throws too. Other objects are logged as the same pretty-printed JSON as before.
+- 4b2e49e: fix(client): allow bracketed IPv6 hostnames and prevent path double percent-encoding in sanitizeUrl
+  - Support RFC 3986 and WHATWG bracketed IPv6 hostnames (e.g., `[::1]`) in `sanitizeUrl` instead of falsely rejecting them as malformed.
+  - Preserve already percent-encoded path octets (`%XX`) in `url.pathname` and `url.hash` to prevent double percent-encoding (such as `%20` -> `%2520`).
+  - Preserve forward slashes in fragment identifiers for SPA routes (e.g. `#/routes/profile`).
+
+- 4b2e49e: Start a stdio server whose config has a `command` and no `args`. `MCPClient` used to reject that config with "Cannot determine connector type from config" even though `StdioConnector` already defaults `args` to an empty list.
+- 4b2e49e: `getViewResourceUri()` and `isViewTool()` now also read the deprecated flat `_meta["ui/resourceUri"]` key, so tools from servers that only send that key are detected as MCP Apps views.
+
+## 2.4.6-canary.4
+
+### Patch Changes
+
+- 620471f: `getViewResourceUri()` and `isViewTool()` now also read the deprecated flat `_meta["ui/resourceUri"]` key, so tools from servers that only send that key are detected as MCP Apps views.
+
+## 2.4.6-canary.3
+
+### Patch Changes
+
+- 130bd44: Start a stdio server whose config has a `command` and no `args`. `MCPClient` used to reject that config with "Cannot determine connector type from config" even though `StdioConnector` already defaults `args` to an empty list.
+
+## 2.4.6-canary.2
+
+### Patch Changes
+
+- c4c27e0: Stop telemetry from reading `globalThis.localStorage` outside the browser. The opt-out and source-hint checks fell back to `localStorage` in every runtime. On Node 25, reading a property of that global prints `Warning: --localstorage-file was provided without a valid path` unless Node runs with `--localstorage-file`, so creating an `MCPClient` printed it. The client’s Node runtime now uses the `MCP_USE_ANONYMIZED_TELEMETRY` and `MCP_USE_TELEMETRY_SOURCE` env vars; browsers keep using `localStorage`.
+
+## 2.4.6-canary.1
+
+### Patch Changes
+
+- 8adac01: Route OAuth discovery, registration, and token requests through `oauthProxyUrl` for `BrowserMCPClient`. `HttpConnector` now wraps the configured fetch with the OAuth provider's scoped fetch, so every client applies the proxy the same way and MCP transport requests stay on the configured fetch.
+- db11d54: Code mode's VM executor no longer loses error details or fails the run when the executed code logs something. `console.error(e)` and `console.error({ error: e })` on a caught error used to log `{}` for the error and now log `Error: Boom`. An error's `cause` is logged too, for example `TypeError: fetch failed (cause: Error: connect ECONNREFUSED)`. Logging an object with a circular reference or a BigInt used to throw into the executed code and fail it; those values now appear as `"[Circular]"` and `"1n"`. A value whose getters, `toJSON` or `toString` throw no longer fails the run either: it is logged with `String(value)`, or as `[unserializable value]` when that throws too. Other objects are logged as the same pretty-printed JSON as before.
+
+## 2.4.6-canary.0
+
+### Patch Changes
+
+- 00aa1a9: fix(client): allow bracketed IPv6 hostnames and prevent path double percent-encoding in sanitizeUrl
+  - Support RFC 3986 and WHATWG bracketed IPv6 hostnames (e.g., `[::1]`) in `sanitizeUrl` instead of falsely rejecting them as malformed.
+  - Preserve already percent-encoded path octets (`%XX`) in `url.pathname` and `url.hash` to prevent double percent-encoding (such as `%20` -> `%2520`).
+  - Preserve forward slashes in fragment identifiers for SPA routes (e.g. `#/routes/profile`).
+
 ## 2.4.5
 
 ### Patch Changes

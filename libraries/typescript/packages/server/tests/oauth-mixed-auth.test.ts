@@ -282,9 +282,12 @@ function shopServer(options: { requiredScopes?: readonly string[] } = {}) {
     ],
   }));
 
-  server.__primeViews({
-    "catalog-card": { kind: "external", entry: "assets/card.js", css: [] },
-  });
+  server.__primeViews(
+    {
+      "catalog-card": { kind: "external", entry: "assets/card.js", css: [] },
+    },
+    { buildId: "a1b2c3" }
+  );
   server.__primeSkills(undefined);
   return server;
 }
@@ -335,6 +338,26 @@ describe("mixed auth: signed-out discovery", () => {
       const response = await handler(request);
       expect(response.status).toBe(401);
       expect(challenge(response)).toContain('scope="shop"');
+    }
+  });
+
+  it("lists MCP Events signed out but requires sign-in to subscribe or poll", async () => {
+    const server = oauthServer();
+    server.event({ name: "note.created" });
+    const list = await server.fetch(post(rpc("events/list")));
+    expect(list.status).toBe(200);
+    const body = (await list.json()) as {
+      result: { events: Array<{ name: string }> };
+    };
+    expect(body.result.events.map((event) => event.name)).toEqual([
+      "note.created",
+    ]);
+
+    for (const method of ["events/subscribe", "events/poll"]) {
+      const response = await server.fetch(
+        post(rpc(method, { name: "note.created", arguments: {} }))
+      );
+      expect(response.status, method).toBe(401);
     }
   });
 
@@ -681,39 +704,99 @@ describe("mixed auth: resources, prompts, and views", () => {
     expect(values.result.completion.values).toEqual(["coffee", "tea"]);
   });
 
-  it("serves every tool's view signed out, whatever the tool declares", async () => {
+  it("serves every tool's view signed out under its advertised URI", async () => {
     // ChatGPT reads every view while an app is created, before sign-in.
-    expect((await shopServer().fetch(read(catalogView))).status).toBe(200);
+    const shop = shopServer();
+    const listed = await shop.fetch(post(rpc("resources/list", {})));
+    const { result } = (await listed.json()) as {
+      result: { resources: Array<{ name: string; uri: string }> };
+    };
+    const catalogUri = result.resources.find(
+      (item) => item.name === "catalog-card"
+    )?.uri;
+    expect(catalogUri).toBe("ui://views/catalog-card.html?v=a1b2c3");
+    const catalog = await shop.fetch(read(catalogUri!));
+    expect(catalog.status).toBe(200);
+    expect(await resourceText(catalog)).toContain("<!doctype html>");
+  });
 
-    // A view of a tool that requires sign-in loads signed out too.
-    const server = oauthServer();
-    server.tool(
-      {
-        name: "private_card",
-        outputSchema: z.object({ ok: z.boolean() }),
-        view: { name: "private-card" },
-      },
-      async () => ({ structuredContent: { ok: true }, content: [] })
-    );
-    server.__primeViews({
-      "private-card": { kind: "external", entry: "assets/p.js", css: [] },
-      // No tool binds this view, so it stays behind sign-in.
-      orphan: { kind: "external", entry: "assets/o.js", css: [] },
-    });
-    server.__primeSkills(undefined);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      expect(
-        (await server.fetch(read(viewResourceUri("private-card")))).status
-      ).toBe(200);
-      expect((await server.fetch(read(viewResourceUri("orphan")))).status).toBe(
-        401
+  it.each([
+    "ui://views/%s.html",
+    "ui://views/%s.html?v=0123abcd",
+    "ui://views/%s-0123456789abcdef.html",
+  ])(
+    "gates views by tool binding for URIs like %s from earlier deployments",
+    async (pattern) => {
+      const uri = (name: string) => pattern.replace("%s", name);
+      // A view of a tool that requires sign-in loads signed out too.
+      const server = oauthServer();
+      server.tool(
+        {
+          name: "private_card",
+          outputSchema: z.object({ ok: z.boolean() }),
+          view: { name: "private-card" },
+        },
+        async () => ({ structuredContent: { ok: true }, content: [] })
       );
-    } finally {
-      warn.mockRestore();
+      server.__primeViews({
+        "private-card": { kind: "external", entry: "assets/p.js", css: [] },
+        // No tool binds this view, so it stays behind sign-in.
+        orphan: { kind: "external", entry: "assets/o.js", css: [] },
+      });
+      server.__primeSkills(undefined);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const card = await server.fetch(read(uri("private-card")));
+        expect(card.status).toBe(200);
+        expect(await resourceText(card)).toContain("<!doctype html>");
+        expect((await server.fetch(read(uri("orphan")))).status).toBe(401);
+      } finally {
+        warn.mockRestore();
+      }
+      // The tool behind the view still requires sign-in.
+      expect((await server.fetch(call("private_card"))).status).toBe(401);
     }
-    // The tool behind the view still requires sign-in.
-    expect((await server.fetch(call("private_card"))).status).toBe(401);
+  );
+
+  it("challenges view-like URIs that name no current view and reports them missing after sign-in", async () => {
+    const server = shopServer();
+    for (const uri of [
+      "ui://views/catalog-card-old.html",
+      "ui://views/retired-0123456789abcdef.html",
+    ]) {
+      const signedOut = await server.fetch(read(uri));
+      expect(signedOut.status).toBe(401);
+      expect(challenge(signedOut)).toContain('scope="shop"');
+      const signedIn = await server.fetch(read(uri, bearer("ok")));
+      expect(signedIn.status).toBe(200);
+      const body = await signedIn.json();
+      expect(body.error.message).toContain("Resource not found");
+      expect(body).not.toHaveProperty("result");
+    }
+  });
+
+  it("marks signed-out view reads with ctx.view for resources/read middleware", async () => {
+    const server = shopServer();
+    const seen: Array<{ uri: string; view: unknown; auth: string }> = [];
+    server.use("mcp:resources/read", async (ctx, next) => {
+      seen.push({
+        uri: ctx.params.uri,
+        view: ctx.view,
+        auth: ctx.auth === undefined ? "signed-out" : "signed-in",
+      });
+      return next();
+    });
+
+    const view = await server.fetch(read(catalogView));
+    expect(view.status).toBe(200);
+    expect(await resourceText(view)).toContain("<!doctype html>");
+    const profile = await server.fetch(read("shop://me", bearer("user:ada")));
+    expect(await resourceText(profile)).toBe("me:ada");
+
+    expect(seen).toEqual([
+      { uri: catalogView, view: { name: "catalog-card" }, auth: "signed-out" },
+      { uri: "shop://me", view: undefined, auth: "signed-in" },
+    ]);
   });
 
   it("opens subscriptions/listen signed out only without resource subscriptions", async () => {

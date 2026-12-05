@@ -10,6 +10,7 @@ Thank you for your interest in contributing to mcp-use! This document provides g
 
 - [Code of Conduct](#code-of-conduct)
 - [Ways to Contribute](#ways-to-contribute)
+- [Contribution Requirements](#contribution-requirements)
 - [Repository Structure](#repository-structure)
 - [Python Development](#python-development)
 - [TypeScript Development](#typescript-development)
@@ -30,6 +31,13 @@ We welcome all kinds of contributions! Here are some ways you can help:
 - **Improve documentation**: Fix typos, clarify explanations, or add examples
 
 If you have any questions or need guidance, join our [Discord](https://discord.gg/XkNkSkMz3V), we're super happy to help!
+
+## Contribution Requirements
+
+- Start with an existing GitHub issue, or open one describing the problem and its reproduction or proposed change. Wait for maintainer feedback before investing in an implementation; an issue or discussion is not a promise that a PR will be accepted.
+- Every PR from a contributor who is not a repository maintainer or admin, including documentation and small fixes, must link a GitHub issue in this repository. Put `Closes #123` in the PR description or ask a maintainer to link it in the Development sidebar. PRs without a linked issue are automatically closed; after linking an issue, ask a maintainer to reopen the PR.
+- Search for existing issues and PRs first. Keep the change focused, explain why it is needed, and include concrete test results and any limitations.
+- You are responsible for understanding and maintaining everything you submit. Disclose material AI assistance and follow the [AI contribution policy](./AI_POLICY.md).
 
 ## Repository Structure
 
@@ -289,6 +297,14 @@ pnpm --filter mcp-use test:run
 pnpm --filter @mcp-use/agent test:integration:agent
 ```
 
+#### Writing and reviewing tests
+
+Tests should check behaviour callers can observe, not implementation details. A contributor skill in [`.claude/skills/`](.claude/skills/) spells out how; coding agents load it automatically, and people can read it as a guide:
+
+- [`writing-tests`](.claude/skills/writing-tests/SKILL.md): the rules, the workflow, and how to test `@mcp-use/cli` commands against a local fake of Manufact Cloud ([`tests/helpers/`](libraries/typescript/packages/cli/tests/helpers/)).
+
+The root [`skills/`](skills/) folder is different: it holds the skills we ship to mcp-use users.
+
 ### Changesets
 
 **All TypeScript changes require a changeset** describing what changed. This is enforced in CI for PRs to `main`.
@@ -343,7 +359,9 @@ concurrent branch updates.
 >
 > If the existing PR has gone inactive and the author doesn't respond to a comment, ask a maintainer on the PR or in [Discord](https://discord.gg/XkNkSkMz3V) before taking it over.
 
-### 1. Create a Branch
+### 1. Link an Issue and Create a Branch
+
+Discuss the work in a GitHub issue first, and wait for maintainer feedback. Include `Closes #123` in the PR description, replacing `123` with the issue number. Repository maintainers and admins are exempt from the automatic linked issue requirement.
 
 ```bash
 # Create a feature branch from main

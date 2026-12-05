@@ -1,5 +1,93 @@
 # @mcp-use/agent
 
+## 2.0.28
+
+### Patch Changes
+
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+  - @mcp-use/client@2.5.0
+
+## 2.0.28-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0330529]
+  - @mcp-use/client@2.5.0-canary.1
+
+## 2.0.28-canary.0
+
+### Patch Changes
+
+- Updated dependencies [4f806d7]
+- Updated dependencies [9e4210b]
+- Updated dependencies [fd5900f]
+- Updated dependencies [fd5900f]
+  - @mcp-use/client@2.5.0-canary.0
+
+## 2.0.27
+
+### Patch Changes
+
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+  - @mcp-use/client@2.4.6
+
+## 2.0.27-canary.4
+
+### Patch Changes
+
+- Updated dependencies [620471f]
+  - @mcp-use/client@2.4.6-canary.4
+
+## 2.0.27-canary.3
+
+### Patch Changes
+
+- Updated dependencies [130bd44]
+  - @mcp-use/client@2.4.6-canary.3
+
+## 2.0.27-canary.2
+
+### Patch Changes
+
+- Updated dependencies [c4c27e0]
+  - @mcp-use/client@2.4.6-canary.2
+
+## 2.0.27-canary.1
+
+### Patch Changes
+
+- Updated dependencies [8adac01]
+- Updated dependencies [db11d54]
+  - @mcp-use/client@2.4.6-canary.1
+
+## 2.0.27-canary.0
+
+### Patch Changes
+
+- Updated dependencies [00aa1a9]
+  - @mcp-use/client@2.4.6-canary.0
+
+## 2.0.26
+
+### Patch Changes
+
+- 5467242: Gemini tool calls now keep the `thoughtSignature` the model returns and send it back on the next turn of the tool loop. Gemini 3 models reject a replayed function call without its signature, so any agent or inspector chat that called a tool failed on the following request with a 400.
+
+## 2.0.26-canary.0
+
+### Patch Changes
+
+- 5467242: Gemini tool calls now keep the `thoughtSignature` the model returns and send it back on the next turn of the tool loop. Gemini 3 models reject a replayed function call without its signature, so any agent or inspector chat that called a tool failed on the following request with a 400.
+
 ## 2.0.25
 
 ### Patch Changes

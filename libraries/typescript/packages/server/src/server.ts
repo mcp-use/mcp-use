@@ -9,6 +9,8 @@ import {
   PROTOCOL_VERSION_META_KEY,
   isJSONRPCRequest,
   isInputRequiredResult,
+  isLegacyRequest,
+  ResourceNotFoundError,
   type ClientCapabilities,
   type McpHttpHandler,
   type McpRequestContext,
@@ -69,6 +71,19 @@ import {
 } from "./middleware/mcp-middleware.js";
 import { requestLogger } from "./logging.js";
 import { createMcpMount } from "./mount-mcp.js";
+import type {
+  AnyEventDefinition,
+  EventDefinition,
+  EventHandle,
+} from "./events/define.js";
+import type { EventsRuntime } from "./events/runtime.js";
+import {
+  EVENTS_EXTENSION_ID,
+  asEventsListenRequest,
+  asEventsRequest,
+  rpcResponse,
+  stampModernResult,
+} from "./events/sdk-adapter.js";
 import {
   prepareSettings,
   type SettingsFields,
@@ -162,6 +177,7 @@ import {
   synthesizeViewDocument,
   viewResourceConfig,
   viewResourceUri,
+  resolveViewResourceUri,
   applyClaudeResourceDomain,
   buildResourceUiMeta,
   buildToolResultUiMeta,
@@ -177,6 +193,12 @@ import {
  * Safe because the SDK validates params against the definition's schema
  * before any callback runs.
  */
+/** Reads one view resource for a requested URI, through MCP middleware. */
+type ViewResourceReader = (
+  uri: URL,
+  ctx: ServerContext
+) => Promise<McpMiddlewareResult<"resources/read">>;
+
 type HasOAuth<TUser> = [TUser] extends [never] ? false : true;
 
 /**
@@ -217,6 +239,23 @@ function productId(value: unknown, fallback: string): string {
     })
     ? normalized
     : fallback;
+}
+
+function eventsClientName(params: unknown): string | null {
+  const meta = record(record(params)?.["_meta"]);
+  const name = record(meta?.[CLIENT_INFO_META_KEY])?.["name"];
+  if (typeof name !== "string") return null;
+  // Keep long names such as "openai-mcp (Codex)/<version>" (cut, not dropped);
+  // strip control characters so the name is safe to display.
+  const clean = [...name]
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join("")
+    .trim()
+    .slice(0, 128);
+  return clean.length > 0 ? clean : null;
 }
 
 function clientUsageFromBody(body: unknown): ClientUsage | undefined {
@@ -389,6 +428,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   #settings: ReturnType<typeof prepareSettings> | undefined;
   #landingPage: LandingPageRegistration | undefined;
   readonly #landingHtmlCache = new Map<string, Promise<string>>();
+  #inspectorPath: string | undefined;
   #skills: SkillsSnapshot | undefined;
   #skillsPrimed = false;
   #skillsDiscovery: Promise<void> | undefined;
@@ -408,6 +448,9 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   #embeddedViewAssets: EmbeddedViewAssets | undefined;
   /** When true, resource CSP emission includes the HMR websocket origin. */
   #viewsDevMode = false;
+
+  /** Immutable build identity used by every view URI on this instance. */
+  #viewBuildId: string | undefined;
   /** Project root for filesystem-backed view bundle and public routes. */
   #viewsProjectRoot = process.cwd();
 
@@ -415,6 +458,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   #httpApp: Hono<TEnv> | undefined;
   #handler: McpHttpHandler | undefined;
   #eventBus: ServerEventBus | undefined;
+  readonly #events = new Map<string, AnyEventDefinition>();
+  #eventsRuntime: Promise<EventsRuntime> | undefined;
   #httpServer: NodeHttpListener | undefined;
   #oauthResource: URL | undefined;
   #oauthResourceResolved = false;
@@ -753,7 +798,10 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
    * emission appends the serving origin's websocket variant to
    * `connectDomains` so Vite HMR passes host-enforced CSP. Pass
    * `projectRoot` in dev so the `public/` route resolves against the user's
-   * project directory rather than the CLI process cwd.
+   * project directory rather than the CLI process cwd. Production builds pass
+   * an immutable `buildId`, sent as the `?v=` cache key of every view
+   * resource URI and shared by all replicas of the build; development
+   * ignores it and keeps bare URIs.
    * @throws If views are already primed, or after the server has started.
    *
    * @internal
@@ -781,6 +829,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       }
     }
     this.#viewsDevMode = options?.dev === true;
+    this.#viewBuildId = this.#viewsDevMode ? undefined : options?.buildId;
     this.#embeddedViewAssets = options?.assets;
     if (options?.projectRoot !== undefined) {
       this.#viewsProjectRoot = options.projectRoot;
@@ -939,6 +988,47 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       >,
     });
     return this;
+  }
+
+  /**
+   * Register an MCP Event, served in the ChatGPT and official dialects.
+   * Clients discover it with `events/list`, then subscribe with a callback
+   * URL or poll with `events/poll`.
+   *
+   * Experimental: MCP Events may change in a minor release.
+   *
+   * @experimental
+   * @returns A handle whose `emit(data, { eventId })` delivers the event to
+   * every matching subscription.
+   */
+  event<
+    I extends StandardSchemaWithJSON | undefined = undefined,
+    P extends StandardSchemaWithJSON | undefined = undefined,
+  >(
+    definition: EventDefinition<I, P>
+  ): EventHandle<
+    P extends StandardSchemaWithJSON
+      ? StandardSchemaWithJSON.InferInput<P>
+      : unknown
+  > {
+    this.#assertNotStarted("event", definition.name);
+    if (this.#events.has(definition.name))
+      throw new Error(`Event "${definition.name}" is already registered`);
+    this.#events.set(definition.name, definition as AnyEventDefinition);
+    const name = definition.name;
+    return {
+      name,
+      emit: async (data, options) =>
+        (await this.#eventsRuntimeInstance()).emit(name, data, options),
+    };
+  }
+
+  #eventsRuntimeInstance(): Promise<EventsRuntime> {
+    this.#eventsRuntime ??= import("./events/runtime.js").then(
+      ({ EventsRuntime }) =>
+        new EventsRuntime(this.#events, this.#config.events)
+    );
+    return this.#eventsRuntime;
   }
 
   /**
@@ -1110,6 +1200,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     this.#requestLogPrefix = prefix;
   }
 
+  /** Register an Inspector mounted by CLI tooling before the app is mounted. @internal */
+  __setInspectorPath(path: string | undefined): void {
+    this.#assertNotStarted("Inspector path", "landing page");
+    this.#inspectorPath = path;
+  }
+
   /** Mount and validate the Hono/MCP application without serving a request. @internal */
   __mount(): void {
     if (!this.#skillsPrimed) {
@@ -1279,6 +1375,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
    */
   async close(): Promise<void> {
     this.#closed = true;
+    // A runtime that failed to start has nothing to close; its error was
+    // already reported when it was created.
+    void this.#eventsRuntime?.then(
+      (runtime) => runtime.close(),
+      () => undefined
+    );
     await Promise.allSettled([...this.#proxyOperations]);
 
     const errors: unknown[] = [];
@@ -1818,6 +1920,41 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         (ctx) => this.#buildSdkServer(ctx),
         {
           path: basePath,
+          ...(this.#events.size > 0 && {
+            preflight: async (request, body, authInfo) => {
+              const listen = asEventsListenRequest(body);
+              if (listen !== undefined) {
+                if (await isLegacyRequest(request, body)) return undefined;
+                return (await this.#eventsRuntimeInstance()).listen(
+                  listen,
+                  request.signal,
+                  this.#eventBus
+                );
+              }
+              const rpc = asEventsRequest(body);
+              if (rpc === undefined) return undefined;
+              const runtime = await this.#eventsRuntimeInstance();
+              const legacy = await isLegacyRequest(request, body);
+              const { outcome, status } = await runtime.handle(
+                rpc.method,
+                rpc.params,
+                authInfo,
+                { request, legacy, clientName: eventsClientName(rpc.params) }
+              );
+              return rpcResponse(
+                rpc.id,
+                "result" in outcome && !legacy
+                  ? {
+                      result: stampModernResult(
+                        outcome.result,
+                        this.#implementationInfo(request)
+                      ),
+                    }
+                  : outcome,
+                status
+              );
+            },
+          }),
           ...((this.#config.legacy !== undefined ||
             this.#eventBus !== undefined) && {
             handler: {
@@ -1844,7 +1981,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
           mixedAuth,
           toolSchemes: (name) => this.#tools.get(name)?.schemes,
           // Only views a tool binds; an unbound manifest entry stays gated.
-          openResourceUris: [...this.#viewBindings.keys()].map(viewResourceUri),
+          // Any URI a client may hold for such a view counts, including one
+          // advertised by an earlier deployment.
+          isOpenResourceUri: (uri) => {
+            const name = resolveViewResourceUri(uri, this.#views.keys());
+            return name !== undefined && this.#viewBindings.has(name);
+          },
         };
         // The gate and its challenge builder load on the first MCP request,
         // keeping them out of the static graph of servers without OAuth.
@@ -1906,7 +2048,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
             this.#prompts.values(),
             this.#resources.values(),
             this.#landingPage,
-            this.#landingHtmlCache
+            this.#landingHtmlCache,
+            this.#inspectorPath
           );
         };
         return respond();
@@ -1986,6 +2129,16 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         );
       }
 
+      if (this.#events.size > 0) {
+        // Start the runtime now so a changed catalog (hot reload, deploy)
+        // is detected and announced without waiting for a request.
+        // The cached promise still rejects for events requests and `emit`;
+        // this handler only keeps the eager start from becoming an
+        // unhandled rejection.
+        this.#eventsRuntimeInstance().catch((error: unknown) => {
+          console.error("[mcp-use] MCP Events runtime failed to start:", error);
+        });
+      }
       this.app.all(basePath, (context) => endpointHandler(context.req.raw));
       httpApp.route("/", this.app);
       this.#httpApp = httpApp;
@@ -2067,56 +2220,64 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     }
   }
 
+  /** The server's `Implementation` identity (`serverInfo`) for a request. */
+  #implementationInfo(request: Request | undefined) {
+    const { name, version, title, description } = this.#config;
+    return {
+      name,
+      version,
+      ...(title !== undefined && { title }),
+      ...(description !== undefined && { description }),
+      ...(this.#branding.websiteUrl !== undefined && {
+        websiteUrl: this.#branding.websiteUrl,
+      }),
+      ...(this.#branding.icons !== undefined && {
+        icons: resolveImplementationIcons(
+          this.#branding.icons,
+          request,
+          this.#basePath()
+        ),
+      }),
+    };
+  }
+
   /** Build a fully registered SDK server from the immutable registry. */
   #buildSdkServer(ctx: McpRequestContext): SdkMcpServer {
-    const { name, version, title, description } = this.#config;
     const instructions =
       this.#instructionsOverride ?? this.#config.instructions;
     const authInfo = ctx.authInfo;
-    const server = new SdkMcpServer(
-      {
-        name,
-        version,
-        ...(title !== undefined && { title }),
-        ...(description !== undefined && { description }),
-        ...(this.#branding.websiteUrl !== undefined && {
-          websiteUrl: this.#branding.websiteUrl,
+    const server = new SdkMcpServer(this.#implementationInfo(ctx.requestInfo), {
+      capabilities: {
+        logging: {},
+        tools: { listChanged: true },
+        prompts: { listChanged: true },
+        resources: { listChanged: true, subscribe: true },
+        ...(this.#events.size > 0 && { events: {} }),
+        ...((this.#skills !== undefined ||
+          this.#settings !== undefined ||
+          this.#events.size > 0) && {
+          extensions: {
+            ...(this.#events.size > 0 && {
+              [EVENTS_EXTENSION_ID]: { listChanged: true },
+            }),
+            ...(this.#skills !== undefined && {
+              [SKILLS_EXTENSION_ID]: { directoryRead: true },
+            }),
+            ...(this.#settings !== undefined && {
+              "openai/settings": this.#settings.capability,
+            }),
+          },
         }),
-        ...(this.#branding.icons !== undefined && {
-          icons: resolveImplementationIcons(
-            this.#branding.icons,
-            ctx.requestInfo,
-            this.#basePath()
-          ),
+        ...(this.#settings !== undefined && {
+          experimental: { "openai/settings": this.#settings.capability },
         }),
       },
-      {
-        capabilities: {
-          logging: {},
-          tools: { listChanged: true },
-          prompts: { listChanged: true },
-          resources: { listChanged: true, subscribe: true },
-          ...((this.#skills !== undefined || this.#settings !== undefined) && {
-            extensions: {
-              ...(this.#skills !== undefined && {
-                [SKILLS_EXTENSION_ID]: { directoryRead: true },
-              }),
-              ...(this.#settings !== undefined && {
-                "openai/settings": this.#settings.capability,
-              }),
-            },
-          }),
-          ...(this.#settings !== undefined && {
-            experimental: { "openai/settings": this.#settings.capability },
-          }),
-        },
-        ...(instructions !== undefined && { instructions }),
-        ...(authInfo !== undefined && { authInfo }),
-        ...(this.#config.requestState !== undefined && {
-          requestState: this.#config.requestState,
-        }),
-      }
-    );
+      ...(instructions !== undefined && { instructions }),
+      ...(authInfo !== undefined && { authInfo }),
+      ...(this.#config.requestState !== undefined && {
+        requestState: this.#config.requestState,
+      }),
+    });
 
     const request = ctx.requestInfo;
     const viewMetaOptions =
@@ -2137,15 +2298,20 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     for (const entry of this.#prompts.values()) {
       this.#registerPrompt(server, entry);
     }
+    const viewReaders = new Map<string, ViewResourceReader>();
     for (const [viewName, viewEntry] of this.#views.entries()) {
-      this.#registerViewResource(
-        server,
+      viewReaders.set(
         viewName,
-        viewEntry,
-        viewMetaOptions,
-        basePath
+        this.#registerViewResource(
+          server,
+          viewName,
+          viewEntry,
+          viewMetaOptions,
+          basePath
+        )
       );
     }
+    this.#wrapViewResourceRead(server, viewReaders);
     if (this.#skills !== undefined) {
       registerSkillsRuntime(server, this.#skills);
     }
@@ -2156,10 +2322,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   #createMiddlewareContext<M extends McpMiddlewareMethod>(
     method: M,
     params: MiddlewareContext<M, TEnv>["params"],
-    ctx: ServerContext
+    ctx: ServerContext,
+    fields: { view?: { name: string } } = {}
   ): MiddlewareContext<M, TEnv> {
     const requestContext = toRequestContext<TEnv>(ctx);
     return Object.assign(requestContext, {
+      ...fields,
       method,
       params,
       ...(ctx.sessionId !== undefined && {
@@ -2168,6 +2336,28 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       ...(ctx.http?.authInfo !== undefined && { auth: ctx.http.authInfo }),
       state: new Map(),
     }) as unknown as MiddlewareContext<M, TEnv>;
+  }
+
+  /**
+   * Run a `resources/read` handler through MCP middleware, observers, and
+   * usage telemetry. `view` is set only for tool view reads.
+   */
+  #hookResourceRead(
+    uri: URL,
+    ctx: ServerContext,
+    innerFn: () => Promise<McpMiddlewareResult<"resources/read">>,
+    view?: { name: string }
+  ): Promise<McpMiddlewareResult<"resources/read">> {
+    const mwCtx = this.#createMiddlewareContext(
+      "resources/read",
+      {
+        uri: uri.href,
+        ...(ctx.mcpReq._meta !== undefined && { _meta: ctx.mcpReq._meta }),
+      },
+      ctx,
+      view === undefined ? {} : { view }
+    );
+    return this.#runMcpHook("resources/read", mwCtx, innerFn);
   }
 
   #runMcpHook<M extends McpMiddlewareMethod>(
@@ -2401,7 +2591,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     const serializedUiMeta = buildToolUiMeta(
       view?.name,
       definition.visibility,
-      buildEntrypointMeta(definition)
+      buildEntrypointMeta(definition),
+      this.#viewBuildId
     );
     const uiMeta = entry.mentions
       ? finalizeMentionsMeta(definition, serializedUiMeta)
@@ -2435,7 +2626,9 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       ...(toolMeta !== undefined && { _meta: toolMeta }),
     };
     const wireResultMeta =
-      view !== undefined ? buildToolResultUiMeta(view.name) : undefined;
+      view !== undefined
+        ? buildToolResultUiMeta(view.name, this.#viewBuildId)
+        : undefined;
 
     const inputSchema = resolveToolInputSchema(definition);
 
@@ -2497,8 +2690,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     entry: ViewManifestEntry,
     metaOptions: { request?: Request; hmrWs?: boolean },
     basePath: string
-  ): void {
-    const uri = viewResourceUri(viewName);
+  ): ViewResourceReader {
+    const uri = viewResourceUri(viewName, this.#viewBuildId);
     const frontendConfig = normalizeViewConfig(entry.viewConfig);
     const authorFacts = {
       ...this.#viewResourceFacts(this.#viewBindings.get(viewName)?.config),
@@ -2513,11 +2706,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       authorFacts,
       metaOptions
     );
-    server.registerResource(
-      viewName,
-      uri,
-      resourceConfig,
-      async (readUri, ctx) => {
+    const read: ViewResourceReader = async (readUri, ctx) => {
+      const innerFn = async () => {
         const req = ctx.http?.req;
         const readOptions: BuildResourceUiMetaOptions =
           req !== undefined
@@ -2559,8 +2749,65 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
             },
           ],
         };
+      };
+      // Only tool-bound views are views to middleware; on a `mixedAuth`
+      // server these are the ones the OAuth gate serves signed out.
+      return await this.#hookResourceRead(
+        readUri,
+        ctx,
+        innerFn,
+        this.#viewBindings.has(viewName) ? { name: viewName } : undefined
+      );
+    };
+    server.registerResource(viewName, uri, resourceConfig, read);
+    return read;
+  }
+
+  /**
+   * Serve the current view for any URI a client holds for it.
+   *
+   * Hosts keep the view URIs from the tool catalog they last fetched, and a
+   * published ChatGPT app keeps the catalog of its approved submission. When
+   * a read misses every registered resource, a URI naming a current view (see
+   * {@link resolveViewResourceUri}) is answered with that view's current
+   * document under the requested URI. A host that cached the old URI keeps
+   * its copy; one that did not gets the current view instead of an error.
+   */
+  #wrapViewResourceRead(
+    server: SdkMcpServer,
+    readers: ReadonlyMap<string, ViewResourceReader>
+  ): void {
+    if (readers.size === 0) {
+      return;
+    }
+    type RequestHandler = (
+      request: unknown,
+      extra: unknown
+    ) => Promise<unknown>;
+    const handlers = (
+      server.server as unknown as {
+        _requestHandlers?: Map<string, RequestHandler>;
       }
-    );
+    )._requestHandlers;
+    const original = handlers?.get("resources/read");
+    if (handlers === undefined || original === undefined) {
+      return;
+    }
+    handlers.set("resources/read", async (request, extra) => {
+      try {
+        return await original(request, extra);
+      } catch (error) {
+        if (!(error instanceof ResourceNotFoundError)) {
+          throw error;
+        }
+        const name = resolveViewResourceUri(error.uri, readers.keys());
+        const read = name === undefined ? undefined : readers.get(name);
+        if (read === undefined) {
+          throw error;
+        }
+        return await read(new URL(error.uri), extra as ServerContext);
+      }
+    });
   }
 
   #registerResource(
@@ -2586,20 +2833,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         }),
       },
       async (uri, ctx) => {
-        const mwCtx = this.#createMiddlewareContext(
-          "resources/read",
-          {
-            uri: uri.href,
-            ...(ctx.mcpReq._meta !== undefined && { _meta: ctx.mcpReq._meta }),
-          },
-          ctx
-        );
         const innerFn = async () =>
           toResourceResult(
             await callback(uri, this.#toRequestContext(ctx)),
             uri.href
           );
-        return await this.#runMcpHook("resources/read", mwCtx, innerFn);
+        return await this.#hookResourceRead(uri, ctx, innerFn);
       }
     );
   }
@@ -2631,14 +2870,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         }),
       },
       async (uri, variables, ctx) => {
-        const mwCtx = this.#createMiddlewareContext(
-          "resources/read",
-          {
-            uri: uri.href,
-            ...(ctx.mcpReq._meta !== undefined && { _meta: ctx.mcpReq._meta }),
-          },
-          ctx
-        );
         const innerFn = async () =>
           toResourceResult(
             await callback(
@@ -2648,7 +2879,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
             ),
             uri.href
           );
-        return await this.#runMcpHook("resources/read", mwCtx, innerFn);
+        return await this.#hookResourceRead(uri, ctx, innerFn);
       }
     );
   }

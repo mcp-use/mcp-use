@@ -1,5 +1,431 @@
 # mcp-use
 
+## 2.13.1
+
+### Patch Changes
+
+- 218c94a: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+- Updated dependencies [218c94a]
+- Updated dependencies [218c94a]
+- Updated dependencies [218c94a]
+  - @mcp-use/cli@5.6.1
+  - @mcp-use/inspector@20.4.1
+
+## 2.13.1-canary.1
+
+### Patch Changes
+
+- 1a6a4f0: MCP Events (experimental): when `onSubscribe` refuses a webhook renewal with an `EventsError`, the existing subscription is deleted, so deliveries stop at once instead of at expiry. New and renewed subscriptions always expire: `ttlMs: null` gets the default lifetime (`events.defaultTtlMs`, 24 hours) instead of never expiring. Subscriptions already stored with no expiry keep it until they are renewed or unsubscribed. `mcp-use dev` now sets `MCP_USE_EVENTS_INSECURE=1` unless `.env` sets it, including with `--tunnel` or a non-loopback `--host`, so a tunnel started from the Inspector behaves the same as `--tunnel`; it prints a warning when a tunnel starts or `--host` is not loopback. Set `MCP_USE_EVENTS_INSECURE=0` in `.env` to keep the production checks.
+- Updated dependencies [1a6a4f0]
+  - @mcp-use/cli@5.6.1-canary.1
+
+## 2.13.1-canary.0
+
+### Patch Changes
+
+- Updated dependencies [d9cd403]
+- Updated dependencies
+  - @mcp-use/inspector@20.4.1-canary.0
+  - @mcp-use/cli@5.6.1-canary.0
+
+## 2.13.0
+
+### Minor Changes
+
+- 626382e: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- 626382e: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+
+### Patch Changes
+
+- 626382e: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+- Updated dependencies [626382e]
+  - @mcp-use/inspector@20.4.0
+  - @mcp-use/cli@5.6.0
+
+## 2.13.0-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0330529]
+  - @mcp-use/inspector@20.4.0-canary.1
+  - @mcp-use/cli@5.6.0-canary.0
+
+## 2.13.0-canary.0
+
+### Minor Changes
+
+- 9e4210b: MCP Events: `server.event()` with `emit(data, { eventId })`, served in two dialects chosen per request: ChatGPT's (webhook) and the official `io.modelcontextprotocol/events` extension (webhook and `events/poll`, `notifications/events/list_changed`, `Mcp-Name`/`Mcp-Param-*` validation, SEP error codes). Callback verification, Standard Webhooks signing with retries, memory, file (`mcp-use dev`) and Upstash REST storage (`mcp-use/events`), client poll, subscribe and webhook receiver helpers (`@mcp-use/client/events`) and `useMcpEvent` (`@mcp-use/client/react`), the Inspector Events tab, and `mcp-use client <server> events` and `mcp-use events subscriptions` CLI commands.
+- fd5900f: MCP Events are experimental and may change in a minor release. Event filters now see the subscriber: `match(ctx, event, args)` (replacing `matches(args, data)`) for webhook delivery and `events/poll`; a new `onSubscribe(ctx, args)` hook receives `ctx.principal` and `ctx.userId` for webhook subscriptions and `events/poll`. Throw `new EventsError("forbidden", message)` from `onSubscribe` to refuse a subscribe or poll with `-32024`.
+
+### Patch Changes
+
+- fd5900f: MCP Events (experimental): a refused anonymous webhook subscription now explains that webhooks need an authenticated client and links to the docs (`data.docs`). With `MCP_USE_EVENTS_INSECURE=1`, `events/list` reports `_meta["com.mcp-use/events"].insecure`; the new `getEventsCatalog()` returns it, and the Inspector shows a banner that anonymous webhook subscriptions are allowed. The Inspector now loads the events catalog on connect and on `notifications/events/list_changed`, so the Events tab opens with it.
+- Updated dependencies [fd5900f]
+- Updated dependencies [4f806d7]
+- Updated dependencies [9e4210b]
+- Updated dependencies [fd5900f]
+  - @mcp-use/inspector@20.4.0-canary.0
+  - @mcp-use/cli@5.6.0-canary.0
+
+## 2.12.11
+
+### Patch Changes
+
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+- Updated dependencies [5564559]
+  - @mcp-use/cli@5.5.0
+  - @mcp-use/inspector@20.3.35
+
+## 2.12.11-canary.1
+
+### Patch Changes
+
+- Updated dependencies [0b0f4ed]
+  - @mcp-use/cli@5.5.0-canary.1
+
+## 2.12.11-canary.0
+
+### Patch Changes
+
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies [f26e933]
+- Updated dependencies
+  - @mcp-use/cli@5.5.0-canary.0
+  - @mcp-use/inspector@20.3.35-canary.0
+
+## 2.12.10
+
+### Patch Changes
+
+- 7f2abf9: Keep production view resource paths stable across deploys. The path is now always `ui://views/<name>.html`, and production sends the build ID as a `?v=<build ID>` cache key instead of putting it in the path. Reads ignore the `?v=` value, and the `ui://views/<name>-<build ID>.html` URIs from 2.12 still resolve, so a host that reads a URI from an older tool catalog, such as a published ChatGPT app, gets the current view instead of resource-not-found. On `mixedAuth` servers those URIs of tool-bound views are readable signed out like the current one; unbound views stay gated.
+- Updated dependencies [7f2abf9]
+- Updated dependencies [7f2abf9]
+- Updated dependencies [7f2abf9]
+- Updated dependencies [7f2abf9]
+  - @mcp-use/cli@5.4.1
+  - @mcp-use/inspector@20.3.34
+
+## 2.12.10-canary.2
+
+### Patch Changes
+
+- d68aa66: Keep production view resource paths stable across deploys. The path is now always `ui://views/<name>.html`, and production sends the build ID as a `?v=<build ID>` cache key instead of putting it in the path. Reads ignore the `?v=` value, and the `ui://views/<name>-<build ID>.html` URIs from 2.12 still resolve, so a host that reads a URI from an older tool catalog, such as a published ChatGPT app, gets the current view instead of resource-not-found. On `mixedAuth` servers those URIs of tool-bound views are readable signed out like the current one; unbound views stay gated.
+
+## 2.12.10-canary.1
+
+### Patch Changes
+
+- Updated dependencies [3d64137]
+- Updated dependencies [fc3efbe]
+  - @mcp-use/cli@5.4.1-canary.1
+
+## 2.12.10-canary.0
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies [e65dff6]
+  - @mcp-use/cli@5.4.1-canary.0
+  - @mcp-use/inspector@20.3.34-canary.0
+
+## 2.12.9
+
+### Patch Changes
+
+- Updated dependencies [9663941]
+- Updated dependencies [9663941]
+- Updated dependencies [9663941]
+- Updated dependencies [9663941]
+  - @mcp-use/cli@5.4.0
+  - @mcp-use/inspector@20.3.33
+
+## 2.12.9-canary.0
+
+### Patch Changes
+
+- Updated dependencies [d1fc432]
+- Updated dependencies [d315301]
+- Updated dependencies [d1fc432]
+- Updated dependencies
+  - @mcp-use/cli@5.4.0-canary.0
+  - @mcp-use/inspector@20.3.33-canary.0
+
+## 2.12.8
+
+### Patch Changes
+
+- Updated dependencies [343a803]
+- Updated dependencies [343a803]
+  - @mcp-use/cli@5.3.0
+  - @mcp-use/inspector@20.3.32
+
+## 2.12.8-canary.0
+
+### Patch Changes
+
+- Updated dependencies [2104fb8]
+- Updated dependencies
+  - @mcp-use/cli@5.3.0-canary.0
+  - @mcp-use/inspector@20.3.32-canary.0
+
+## 2.12.7
+
+### Patch Changes
+
+- Updated dependencies [33279c8]
+- Updated dependencies [33279c8]
+  - @mcp-use/cli@5.2.0
+  - @mcp-use/inspector@20.3.31
+
+## 2.12.7-canary.0
+
+### Patch Changes
+
+- Updated dependencies [c5d21ce]
+- Updated dependencies
+  - @mcp-use/cli@5.2.0-canary.0
+  - @mcp-use/inspector@20.3.31-canary.0
+
+## 2.12.6
+
+### Patch Changes
+
+- 4b2e49e: Release pending canary improvements on top of the 2.12.5 CSP hotfix.
+- 4b2e49e: Keep binary request bodies intact under Node. `toWebRequest` decoded every request body as UTF-8 text, so bytes that aren't valid UTF-8, such as a file uploaded to a custom route, reached the handler replaced with U+FFFD. This affected `listen()`, `mcp-use start`, `mcp-use dev`, and `toNodeHandler`/`toWebRequest` from `mcp-use/node`. The body is now passed on as the bytes that were received.
+- 4b2e49e: Rebuild bundled workspace code and synchronize published internal package metadata.
+- 4b2e49e: Stop the server's usage telemetry from reading `globalThis.localStorage`. On Node 25 the opt-out check printed `Warning: --localstorage-file was provided without a valid path` on a server's first request. Turn telemetry off with `MCP_USE_ANONYMIZED_TELEMETRY=false`; the server no longer reads that setting from `localStorage`.
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+- Updated dependencies [4b2e49e]
+  - @mcp-use/cli@5.1.1
+  - @mcp-use/inspector@20.3.30
+
+## 2.12.6-canary.0
+
+### Patch Changes
+
+- Release pending canary improvements on top of the 2.12.5 CSP hotfix.
+- Updated dependencies [136c9e3]
+  - @mcp-use/inspector@20.3.30-canary.5
+
+## 2.12.5
+
+### Patch Changes
+
+- 6e08b9d: Omit `frameDomains` and `baseUriDomains` from view CSP metadata when their merged lists are empty, including explicitly configured empty arrays.
+
+## 2.12.5-canary.9
+
+### Patch Changes
+
+- Updated dependencies [620471f]
+  - @mcp-use/inspector@20.3.30-canary.4
+  - @mcp-use/cli@5.1.1-canary.5
+
+## 2.12.5-canary.8
+
+### Patch Changes
+
+- Updated dependencies [0130e50]
+  - @mcp-use/cli@5.1.1-canary.5
+
+## 2.12.5-canary.7
+
+### Patch Changes
+
+- Updated dependencies [c8f90f5]
+  - @mcp-use/cli@5.1.1-canary.4
+
+## 2.12.5-canary.6
+
+### Patch Changes
+
+- Updated dependencies [018ba48]
+  - @mcp-use/cli@5.1.1-canary.3
+
+## 2.12.5-canary.5
+
+### Patch Changes
+
+- Updated dependencies [9eba5b3]
+  - @mcp-use/cli@5.1.1-canary.2
+
+## 2.12.5-canary.4
+
+### Patch Changes
+
+- Updated dependencies
+  - @mcp-use/inspector@20.3.30-canary.3
+  - @mcp-use/cli@5.1.1-canary.1
+
+## 2.12.5-canary.3
+
+### Patch Changes
+
+- c4c27e0: Stop the server's usage telemetry from reading `globalThis.localStorage`. On Node 25 the opt-out check printed `Warning: --localstorage-file was provided without a valid path` on a server's first request. Turn telemetry off with `MCP_USE_ANONYMIZED_TELEMETRY=false`; the server no longer reads that setting from `localStorage`.
+- Updated dependencies [c4c27e0]
+- Updated dependencies
+  - @mcp-use/cli@5.1.1-canary.1
+  - @mcp-use/inspector@20.3.30-canary.2
+
+## 2.12.5-canary.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @mcp-use/inspector@20.3.30-canary.1
+  - @mcp-use/cli@5.1.1-canary.0
+
+## 2.12.5-canary.1
+
+### Patch Changes
+
+- 353790c: Keep binary request bodies intact under Node. `toWebRequest` decoded every request body as UTF-8 text, so bytes that aren't valid UTF-8, such as a file uploaded to a custom route, reached the handler replaced with U+FFFD. This affected `listen()`, `mcp-use start`, `mcp-use dev`, and `toNodeHandler`/`toWebRequest` from `mcp-use/node`. The body is now passed on as the bytes that were received.
+
+## 2.12.5-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+- Updated dependencies
+  - @mcp-use/cli@5.1.1-canary.0
+  - @mcp-use/inspector@20.3.30-canary.0
+
+## 2.12.4
+
+### Patch Changes
+
+- 654523d: Add `mcp-use feedback send` for explicit CLI reports to PostHog, with a single positional message, anonymous identity, JSON receipts, bounded delivery, and actionable errors. Keep report contents separate from passive usage analytics and document the command for people and coding agents.
+- 654523d: Add `mcp-use analytics catalog` and `analytics query` for live schema discovery and scoped read-only ClickHouse SQL through Manufact Cloud. Include time and branch selection, bounded results, JSON metadata, and a bundled `manufact-analytics` skill with SQL and interpretation guidance.
+- 654523d: Track anonymous CLI adoption and command usage in PostHog with a persistent random installation ID, allowlisted command names, version/platform metadata, and CI filtering. Honor MCP_USE_ANONYMIZED_TELEMETRY=false and DO_NOT_TRACK=1, omit argument values, and keep capture failures silent and bounded.
+- 654523d: Link the landing page to the server's Inspector only when the CLI has mounted it. Pass its request-resolved URL through landing data and the optional `inspectorUrl` input to `getInstallTargets()`, keeping the hosted Inspector fallback for plain servers, `dev --no-inspector`, and `start` without `--with-inspector`. Mounted links prefill the MCP endpoint and open the Chat tab.
+- 654523d: Automatically version production view resource URIs with the build ID, keeping tool metadata, tool results, registered resources, and OAuth view access consistent. Every replica of a build shares the same URI, and a new build gets a fresh host cache key. Development view URIs remain unversioned.
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+- Updated dependencies [654523d]
+  - @mcp-use/cli@5.1.0
+  - @mcp-use/inspector@20.3.29
+
+## 2.12.4-canary.4
+
+### Patch Changes
+
+- 98a1850: Link the landing page to the server's Inspector only when the CLI has mounted it. Pass its request-resolved URL through landing data and the optional `inspectorUrl` input to `getInstallTargets()`, keeping the hosted Inspector fallback for plain servers, `dev --no-inspector`, and `start` without `--with-inspector`. Mounted links prefill the MCP endpoint and open the Chat tab.
+- Updated dependencies [98a1850]
+  - @mcp-use/cli@5.1.0-canary.4
+
+## 2.12.4-canary.3
+
+### Patch Changes
+
+- 3860a16: Automatically version production view resource URIs with the build ID, keeping tool metadata, tool results, registered resources, and OAuth view access consistent. Every replica of a build shares the same URI, and a new build gets a fresh host cache key. Development view URIs remain unversioned.
+- Updated dependencies [3860a16]
+  - @mcp-use/cli@5.1.0-canary.3
+
+## 2.12.4-canary.2
+
+### Patch Changes
+
+- Updated dependencies [a610070]
+  - @mcp-use/cli@5.1.0-canary.2
+
+## 2.12.4-canary.1
+
+### Patch Changes
+
+- a22376b: Add `mcp-use feedback send` for explicit CLI reports to PostHog, with a single positional message, anonymous identity, JSON receipts, bounded delivery, and actionable errors. Keep report contents separate from passive usage analytics and document the command for people and coding agents.
+- 3169325: Add `mcp-use analytics catalog` and `analytics query` for live schema discovery and scoped read-only ClickHouse SQL through Manufact Cloud. Include time and branch selection, bounded results, JSON metadata, and a bundled `manufact-analytics` skill with SQL and interpretation guidance.
+- 4859469: Track anonymous CLI adoption and command usage in PostHog with a persistent random installation ID, allowlisted command names, version/platform metadata, and CI filtering. Honor MCP_USE_ANONYMIZED_TELEMETRY=false and DO_NOT_TRACK=1, omit argument values, and keep capture failures silent and bounded.
+- Updated dependencies [a22376b]
+- Updated dependencies [3169325]
+- Updated dependencies [4859469]
+  - @mcp-use/cli@5.1.0-canary.1
+
+## 2.12.4-canary.0
+
+### Patch Changes
+
+- Updated dependencies [f1da1fa]
+- Updated dependencies
+  - @mcp-use/cli@5.0.1-canary.0
+  - @mcp-use/inspector@20.3.29-canary.0
+
+## 2.12.3
+
+### Patch Changes
+
+- d57fa5e: Rewrite the Manufact Cloud CLI for agents with typed requests, consistent JSON results and errors, framework-independent deployment, project links in .manufact, scoped environment variables, and Cloud management commands. Install the version-matched Manufact Cloud skill with skills install. Update the framework's bundled CLI without changing its server APIs.
+- e16c952: Run `resources/read` middleware, observers, and usage telemetry for view resources (`ui://views/<name>.html`). View reads previously skipped the middleware chain, so access checks and result changes in `server.use("mcp:resources/read", ...)` did not apply to them. View reads now set `ctx.view` (`{ name }`) on the `resources/read` context. On `mixedAuth` servers, hosts read views before sign-in, so `resources/read` middleware can now see a view read with `ctx.auth` undefined; check `ctx.view` before requiring `ctx.auth`.
+- Updated dependencies [b97451e]
+- Updated dependencies [a9b6557]
+- Updated dependencies [715874b]
+- Updated dependencies [9be9d1f]
+- Updated dependencies [4c747f7]
+- Updated dependencies [d57fa5e]
+- Updated dependencies [b085554]
+- Updated dependencies [680943b]
+- Updated dependencies [ae8c4b8]
+- Updated dependencies [8e566cb]
+- Updated dependencies
+- Updated dependencies [30784bc]
+  - @mcp-use/cli@5.0.0
+  - @mcp-use/inspector@20.3.28
+
+## 2.12.3-canary.2
+
+### Patch Changes
+
+- d57fa5e: Rewrite the Manufact Cloud CLI for agents with typed requests, consistent JSON results and errors, framework-independent deployment, project links in .manufact, scoped environment variables, and Cloud management commands. Install the version-matched Manufact Cloud skill with skills install. Update the framework's bundled CLI without changing its server APIs.
+- Updated dependencies [b97451e]
+- Updated dependencies [a9b6557]
+- Updated dependencies [715874b]
+- Updated dependencies [9be9d1f]
+- Updated dependencies [4c747f7]
+- Updated dependencies [d57fa5e]
+- Updated dependencies [b085554]
+- Updated dependencies [680943b]
+- Updated dependencies [ae8c4b8]
+  - @mcp-use/cli@5.0.0-canary.1
+
+## 2.12.3-canary.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @mcp-use/inspector@20.3.28-canary.1
+
+## 2.12.3-canary.0
+
+### Patch Changes
+
+- e16c952: Run `resources/read` middleware, observers, and usage telemetry for view resources (`ui://views/<name>.html`). View reads previously skipped the middleware chain, so access checks and result changes in `server.use("mcp:resources/read", ...)` did not apply to them. View reads now set `ctx.view` (`{ name }`) on the `resources/read` context. On `mixedAuth` servers, hosts read views before sign-in, so `resources/read` middleware can now see a view read with `ctx.auth` undefined; check `ctx.view` before requiring `ctx.auth`.
+- Updated dependencies
+  - @mcp-use/cli@4.5.6-canary.0
+  - @mcp-use/inspector@20.3.28-canary.0
+
 ## 2.12.2
 
 ### Patch Changes

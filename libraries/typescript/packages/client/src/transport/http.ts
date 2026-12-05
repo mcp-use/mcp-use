@@ -10,7 +10,12 @@ import {
   type OAuthClientProvider,
   type VersionNegotiationMode,
 } from "@modelcontextprotocol/client";
-import { completeOAuthFlow, isOAuthInteractionRequired } from "../auth/flow.js";
+import { withEventsHeaders } from "../events.js";
+import {
+  completeOAuthFlow,
+  isOAuthInteractionRequired,
+  scopeOAuthFetch,
+} from "../auth/flow.js";
 import type { MCPAuthorizationInfo } from "../core/session.js";
 import { DialectJsonSchemaValidator } from "../utils/json-schema-validator.js";
 import { logger } from "../utils/logging.js";
@@ -246,15 +251,21 @@ export class HttpConnector extends BaseConnector {
     }
 
     this.timeout = opts.timeout ?? 10000; // Default 10 seconds
-    const baseFetch = opts.fetch ?? globalThis.fetch.bind(globalThis);
+    // OAuth routing (e.g. a browser provider's `oauthProxyUrl`) wraps the
+    // caller's fetch; the MCP gateway wraps that. The gateway only rewrites
+    // the MCP endpoint, so OAuth URLs still reach the provider's wrapper.
+    const oauthFetch = scopeOAuthFetch(
+      isOAuthClientProvider(opts.authProvider) ? opts.authProvider : undefined,
+      opts.fetch
+    );
     this.customFetch = this.gatewayUrl
       ? createMcpProxyFetch(
           originalUrl,
           this.gatewayUrl,
-          baseFetch,
+          oauthFetch ?? globalThis.fetch.bind(globalThis),
           this.serverId
         )
-      : opts.fetch;
+      : oauthFetch;
     this.clientInfo = opts.clientInfo ?? {
       name: "http-connector",
       version: "1.0.0",
@@ -444,6 +455,11 @@ export class HttpConnector extends BaseConnector {
       },
       capabilities: {
         ...(this.opts.clientOptions?.capabilities || {}),
+        // MCP Events (official extension): the client understands events/*.
+        extensions: {
+          "io.modelcontextprotocol/events": {},
+          ...this.opts.clientOptions?.capabilities?.extensions,
+        },
         roots: { listChanged: true },
         ...(this.opts.onSampling ? { sampling: {} } : {}),
         ...(this.opts.onElicitation
@@ -598,7 +614,9 @@ export class HttpConnector extends BaseConnector {
         new URL(baseUrl),
         {
           authProvider: this.opts.authProvider, // ← Pass OAuth provider to SDK
-          fetch: this.customFetch,
+          fetch: withEventsHeaders(
+            this.customFetch ?? globalThis.fetch.bind(globalThis)
+          ),
           requestInit: {
             headers: this.headers,
           },
@@ -654,6 +672,7 @@ export class HttpConnector extends BaseConnector {
         // Keep the connection timeout outside the SDK request options so it
         // cannot leak onto streams opened during connection setup.
         let connectTimeout: ReturnType<typeof setTimeout> | undefined;
+        this.captureRawCapabilities(transport);
         await Promise.race([
           this.client.connect(transport),
           new Promise<never>((_, reject) => {

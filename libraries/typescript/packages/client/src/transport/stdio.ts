@@ -192,6 +192,7 @@ export class StdioConnector extends BaseConnector {
         "Roots/sampling/elicitation handlers registered before connect (stdio)"
       );
 
+      this.captureRawCapabilities(transport);
       await client.connect(transport);
 
       this.setupNotificationHandler();
