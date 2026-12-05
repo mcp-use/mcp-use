@@ -87,9 +87,13 @@ try {
   ) {
     throw new Error("Expected structured search results");
   }
+  if (data.results.length === 0) console.log("No matching documents");
+  // Several chunks of one document can match; print each source once.
+  const sources = new Set<string>();
   for (const hit of data.results) {
-    if (typeof hit?.source_uri === "string") console.log(hit.source_uri);
+    if (typeof hit?.source_uri === "string") sources.add(hit.source_uri);
   }
+  for (const source of sources) console.log(source);
 } finally {
   await client.close();
 }
