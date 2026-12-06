@@ -10,12 +10,13 @@ reach the full Python runtime, including the OS. Only run trusted code, or
 run the whole client inside an isolated sandbox.
 """
 
+import ast
 import asyncio
 import io
 import re
 from contextlib import redirect_stderr, redirect_stdout
 from time import perf_counter
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from mcp_use.logging import logger
 
@@ -118,14 +119,17 @@ class CodeExecutor:
         Returns:
             The return value from executing the code.
         """
-        # Always wrap code in an async function to support top-level await
-        # and return statements
-        wrapped_code = "async def __execute_wrapper__():\n"
-        for line in code.split("\n"):
-            wrapped_code += f"    {line}\n"
-
-        # Compile and execute the wrapper function definition
-        compiled_wrapped = compile(wrapped_code, "<agent_code>", "exec")
+        # Wrap the parsed module so the source is never re-indented. Indenting
+        # each line would also indent the contents of multi-line string
+        # literals and silently change values returned by the executed code.
+        module = ast.parse(code, filename="<agent_code>", mode="exec")
+        wrapper = cast(
+            ast.AsyncFunctionDef,
+            ast.parse("async def __execute_wrapper__():\n    pass\n").body[0],
+        )
+        wrapper.body = module.body or [ast.Pass()]
+        wrapped_module = ast.Module(body=[wrapper], type_ignores=[])
+        compiled_wrapped = compile(ast.fix_missing_locations(wrapped_module), "<agent_code>", "exec")
         exec(compiled_wrapped, namespace)
 
         # Execute the wrapper and return its result

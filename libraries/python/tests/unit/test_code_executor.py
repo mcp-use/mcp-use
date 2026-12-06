@@ -123,6 +123,16 @@ return data
         assert result["result"]["value"] == 42
         assert result["result"]["items"] == [1, 2, 3]
 
+    @pytest.mark.asyncio
+    async def test_execute_preserves_multiline_strings(self, code_executor):
+        """Test that multi-line string literals are executed unchanged."""
+        code = 'text = """line one\nline two"""\nreturn text'
+
+        result = await code_executor.execute(code, timeout=5.0)
+
+        assert result["error"] is None
+        assert result["result"] == "line one\nline two"
+
 
 class TestCodeExecutorSecurity:
     """Test security restrictions in code execution."""
