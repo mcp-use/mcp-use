@@ -1,0 +1,17 @@
+{
+  "mode": "pre",
+  "tag": "canary",
+  "initialVersions": {
+    "@mcp-use/agent": "2.0.28",
+    "@mcp-use/cli": "5.6.1",
+    "@mcp-use/client": "2.5.0",
+    "create-mcp-use-app": "2.1.2",
+    "@mcp-use/inspector": "20.4.1",
+    "mcp-use": "2.13.1",
+    "@mcp-use/tunnel": "0.2.2"
+  },
+  "changesets": [
+    "agent-llm-string-model-slashes",
+    "propagated-c38880f52cd78c1e"
+  ]
+}

@@ -1,5 +1,11 @@
 # @mcp-use/cli
 
+## 5.6.2-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+
 ## 5.6.1
 
 ### Patch Changes
