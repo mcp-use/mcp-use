@@ -59,21 +59,23 @@ const PROVIDER_CONFIG = {
 /**
  * Parses an LLM identifier in `"provider/model"` format.
  *
- * @param llmString - Provider and model separated by one slash.
+ * @param llmString - Provider and model separated by the first slash. The
+ * model may itself contain slashes (for example `groq/openai/gpt-oss-120b`).
  * @returns The normalized provider and model.
  * @throws Error if the format is invalid or the provider is unsupported.
  */
 export function parseLLMString(llmString: string): ParsedLLMString {
-  const parts = llmString.split("/");
+  const separator = llmString.indexOf("/");
 
-  if (parts.length !== 2) {
+  if (separator === -1) {
     throw new Error(
       `Invalid LLM string format. Expected 'provider/model', got '${llmString}'. ` +
         `Examples: 'openai/gpt-4', 'anthropic/claude-sonnet-4-6', 'google/gemini-pro', 'groq/llama-3.1-70b-versatile'`
     );
   }
 
-  const [provider, model] = parts;
+  const provider = llmString.slice(0, separator);
+  const model = llmString.slice(separator + 1);
 
   if (!provider || !model) {
     throw new Error(
@@ -83,7 +85,7 @@ export function parseLLMString(llmString: string): ParsedLLMString {
 
   const normalizedProvider = provider.toLowerCase() as LLMProvider;
 
-  if (!(normalizedProvider in PROVIDER_CONFIG)) {
+  if (!Object.hasOwn(PROVIDER_CONFIG, normalizedProvider)) {
     const supportedProviders = Object.keys(PROVIDER_CONFIG).join(", ");
     throw new Error(
       `Unsupported LLM provider '${provider}'. Supported providers: ${supportedProviders}`
