@@ -54,7 +54,11 @@ export function getDefaults(params: ElicitParams): ElicitContent {
         typeof v === "boolean" ||
         (Array.isArray(v) && v.every((x) => typeof x === "string"))
       ) {
-        content[fieldName] = v as string | number | boolean | string[];
+        // Copy array defaults so callers that edit the result (for example,
+        // adding a selected option) never change the request schema.
+        content[fieldName] = Array.isArray(v)
+          ? [...(v as string[])]
+          : (v as string | number | boolean);
       }
     }
   }
