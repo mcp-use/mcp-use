@@ -461,4 +461,37 @@ describe("main", () => {
       if (sigterm !== undefined) process.off("SIGTERM", sigterm);
     }
   });
+
+  describe("tunnel hint on errors", () => {
+    let dir: string;
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), "ssh-tunnel-demo-"));
+    });
+    afterEach(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it.each(["build", "typecheck"])(
+      "does not blame a tunnel for `%s` failing in a project whose path contains tunnel",
+      async (command) => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await expect(main([command, "--path", dir])).resolves.toBe(1);
+
+        const output = errors.mock.calls.flat().join("\n");
+        expect(output).toContain("No server entry found");
+        expect(output).not.toContain("tunnel_connection_timeout");
+      }
+    );
+
+    it("keeps the tunnel hint when --tunnel was passed", async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      await expect(main(["build", "--path", dir, "--tunnel"])).resolves.toBe(1);
+
+      const output = errors.mock.calls.flat().join("\n");
+      expect(output).toContain("tunnel_connection_timeout");
+      expect(output).toContain("No server entry found");
+    });
+  });
 });
