@@ -245,8 +245,12 @@ export class HttpConnector extends BaseConnector {
     this.gatewayUrl = opts.gatewayUrl;
     this.serverId = opts.serverId;
 
-    // Add auth token if provided
+    // Add auth token if provided. Header names are case-insensitive, so drop
+    // any custom Authorization header first; otherwise both values are sent.
     if (opts.authToken) {
+      for (const name of Object.keys(this.headers)) {
+        if (name.toLowerCase() === "authorization") delete this.headers[name];
+      }
       this.headers.Authorization = `Bearer ${opts.authToken}`;
     }
 
