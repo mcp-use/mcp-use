@@ -16,6 +16,7 @@ import {
   FunctionCodeExecutor,
 } from "../code-mode/executor.js";
 import { E2BCodeExecutor } from "../code-mode/executor-e2b.js";
+import { Kosa8CodeExecutor } from "../code-mode/executor-kosa8.js";
 import { VMCodeExecutor } from "../code-mode/executor-vm.js";
 import { CodeModeConnector } from "../code-mode/connector.js";
 import { createOAuthProvider, type NodeOAuthOptions } from "../auth/node.js";
@@ -76,8 +77,9 @@ export type CodeExecutorFunction = (
  * Built-in code executor types.
  * - `"vm"`: Node.js VM-based executor (default, local execution)
  * - `"e2b"`: E2B cloud sandbox executor (secure remote execution)
+ * - `"kosa8"`: kosa8 Cloud microVM sandbox executor (secure remote execution)
  */
-export type CodeExecutorType = "vm" | "e2b";
+export type CodeExecutorType = "vm" | "e2b" | "kosa8";
 
 /**
  * Configuration options for the VM-based code executor.
@@ -103,9 +105,22 @@ export interface E2BExecutorOptions {
 }
 
 /**
+ * Configuration options for the kosa8 Cloud sandbox executor.
+ */
+export interface Kosa8ExecutorOptions {
+  /** kosa8 Cloud API key (required). Get one at https://app.kosa8.com */
+  apiKey: string;
+  /** Sandbox lifetime and execution timeout in milliseconds. Default: 300000 (5 minutes) */
+  timeoutMs?: number;
+}
+
+/**
  * Union type for executor configuration options.
  */
-export type ExecutorOptions = VMExecutorOptions | E2BExecutorOptions;
+export type ExecutorOptions =
+  | VMExecutorOptions
+  | E2BExecutorOptions
+  | Kosa8ExecutorOptions;
 
 /**
  * Advanced configuration for code execution mode.
@@ -159,7 +174,9 @@ export interface MCPClientOptions {
 
 // Export executor classes and utilities for external use
 export { BaseCodeExecutor } from "../code-mode/executor.js";
+export type { ExecutionResult } from "../code-mode/executor.js";
 export { E2BCodeExecutor } from "../code-mode/executor-e2b.js";
+export { Kosa8CodeExecutor } from "../code-mode/executor-kosa8.js";
 export { isVMAvailable, VMCodeExecutor } from "../code-mode/executor-vm.js";
 
 // Export elicitation helpers for client-side form/URL elicitation
@@ -571,6 +588,24 @@ export class MCPClient extends BaseMCPClient {
           }
         } else {
           this._codeExecutor = new E2BCodeExecutor(this, opts);
+        }
+      } else if (config === "kosa8") {
+        const opts = this._executorOptions as Kosa8ExecutorOptions | undefined;
+        if (!opts?.apiKey) {
+          logger.warn("kosa8 executor requires apiKey. Falling back to VM.");
+          try {
+            this._codeExecutor = new VMCodeExecutor(
+              this,
+              this._executorOptions as VMExecutorOptions
+            );
+          } catch (error) {
+            throw new Error(
+              "VM executor is not available in this environment and kosa8 API key is not provided. " +
+                "Please provide a kosa8 API key or run in a Node.js environment."
+            );
+          }
+        } else {
+          this._codeExecutor = new Kosa8CodeExecutor(this, opts);
         }
       } else {
         // Default to VM, but fall back to E2B if VM is not available

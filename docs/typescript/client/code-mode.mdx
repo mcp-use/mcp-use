@@ -46,17 +46,29 @@ uses its absolute path for both the server's allowed directory and the tool call
 
 ## Executors
 
-| Executor                             | Use case                                                           |
-| ------------------------------------ | ------------------------------------------------------------------ |
-| `"vm"` (default)                     | Local Node.js VM — fast, trusted environments                      |
-| `"e2b"`                              | Cloud sandbox — untrusted code (`@e2b/code-interpreter` + API key) |
-| Custom function / `BaseCodeExecutor` | Your own runtime                                                   |
+| Executor                             | Use case                                                              |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `"vm"` (default)                     | Local Node.js VM, fast, trusted environments                          |
+| `"e2b"`                              | Cloud sandbox for untrusted code (`@e2b/code-interpreter` + API key)  |
+| `"kosa8"`                            | Cloud microVM for untrusted code (`@kosa8/sdk` + kosa8 Cloud API key) |
+| Custom function / `BaseCodeExecutor` | Your own runtime                                                      |
 
 ```typescript
 { codeMode: {
     enabled: true,
     executor: "e2b",
     executorOptions: { apiKey: process.env.E2B_API_KEY!, timeoutMs: 300_000 },
+}}
+```
+
+The kosa8 executor starts one sandbox from kosa8's `node` template, runs the
+generated script there, and deletes the sandbox on `client.close()`:
+
+```typescript
+{ codeMode: {
+    enabled: true,
+    executor: "kosa8",
+    executorOptions: { apiKey: process.env.KOSA8_API_KEY!, timeoutMs: 300_000 },
 }}
 ```
 

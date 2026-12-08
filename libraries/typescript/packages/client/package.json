@@ -70,11 +70,15 @@
   },
   "peerDependencies": {
     "@e2b/code-interpreter": "^2.6.1",
+    "@kosa8/sdk": "^0.11.1",
     "react": "^18.0.0 || ^19.0.0",
     "zod": "^4.2.0"
   },
   "peerDependenciesMeta": {
     "@e2b/code-interpreter": {
+      "optional": true
+    },
+    "@kosa8/sdk": {
       "optional": true
     },
     "react": {
@@ -83,6 +87,7 @@
   },
   "devDependencies": {
     "@e2b/code-interpreter": "^2.6.1",
+    "@kosa8/sdk": "^0.11.1",
     "@types/react": "^19.2.14",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^27.0.0",
