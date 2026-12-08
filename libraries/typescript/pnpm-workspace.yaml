@@ -77,7 +77,7 @@ overrides:
   tar: ">=7.5.21"
   undici: ">=7.30.1 <8"
   "@hono/node-server": ">=2.0.5"
-  hono: ">=4.13.7"
+  hono: ^4.13.23
   express-rate-limit: ">=8.2.2"
   dompurify: ">=3.4.17"
   minimatch: ">=10.2.6"
@@ -144,7 +144,7 @@ allowBuilds:
   unrs-resolver: true
 
 patchedDependencies:
-  "@modelcontextprotocol/server@2.3.1": patches/@modelcontextprotocol__server@2.3.1.patch
+  "@modelcontextprotocol/server@2.5.0": patches/@modelcontextprotocol__server@2.5.0.patch
   # OAuth provider 1.7 emits `items?: undefined` in its OpenAPI schema union.
   # Accept that in Better Call's types with exactOptionalPropertyTypes enabled.
   better-call@1.4.0: patches/better-call@1.4.0.patch
