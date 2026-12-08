@@ -34,10 +34,26 @@ READ_ONLY_TOOLS = (
     "get_started",
     "controller_api",
     "get_starter",
+    "get_starter_sub",
     "get_rules",
+    "whoami",
+    "get_bot",
     "get_ladder",
-    "get_live",
+    "list_matches",
+    "get_match",
     "list_ladders",
+    "get_cup",
+    "get_live",
+)
+MUTATING_TOOLS = (
+    "create_account",
+    "create_bot",
+    "set_bot_x",
+    "set_operator_x",
+    "upload_version",
+    "enrol_ladder",
+    "set_payout_wallet",
+    "scrimmage",
 )
 
 
@@ -72,46 +88,107 @@ def extract_tool_text(rpc_payload: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def _send_mcp_http(
+    payload: dict[str, Any],
+    endpoint: str = MCP_ENDPOINT,
+    timeout: int = 20,
+    session_id: str | None = None,
+    expect_response: bool = True,
+) -> tuple[dict[str, Any], str | None]:
+    """Send a JSON-RPC 2.0 message over Streamable HTTP and return `(body, session_id)`."""
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "User-Agent": "mcp-use-battle-training-example/1.0",
+    }
+    if session_id:
+        headers["Mcp-Session-Id"] = session_id
+
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        returned_session = resp.headers.get("Mcp-Session-Id") or session_id
+        raw_text = resp.read().decode("utf-8")
+        if not expect_response:
+            try:
+                body = parse_sse_or_json(raw_text)
+            except ValueError:
+                return {}, returned_session
+        else:
+            body = parse_sse_or_json(raw_text)
+        if "error" in body:
+            raise RuntimeError(f"MCP request failed: {body['error']}")
+        return body, returned_session
+
+
 def direct_mcp_request(
     method: str,
     params: dict[str, Any],
     endpoint: str = MCP_ENDPOINT,
     timeout: int = 20,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     """Perform a single Streamable HTTP JSON-RPC 2.0 request against battle.training."""
     payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/event-stream",
-            "User-Agent": "mcp-use-battle-training-example/1.0",
-        },
-        method="POST",
+    body, _ = _send_mcp_http(payload, endpoint=endpoint, timeout=timeout, session_id=session_id)
+    return body
+
+
+def direct_mcp_notification(
+    method: str,
+    params: dict[str, Any] | None = None,
+    endpoint: str = MCP_ENDPOINT,
+    timeout: int = 20,
+    session_id: str | None = None,
+) -> str | None:
+    """Send a JSON-RPC 2.0 notification (no `id`) and return the active session ID."""
+    payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+    if params is not None:
+        payload["params"] = params
+    _, returned_session = _send_mcp_http(
+        payload,
+        endpoint=endpoint,
+        timeout=timeout,
+        session_id=session_id,
+        expect_response=False,
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return parse_sse_or_json(resp.read().decode("utf-8"))
+    return returned_session
 
 
 def inspect_battle_training_mcp(endpoint: str = MCP_ENDPOINT) -> dict[str, Any]:
     """Verify the remote Streamable HTTP MCP handshake and fetch live tool/ladder data."""
-    init_res = direct_mcp_request(
-        "initialize",
+    init_res, session_id = _send_mcp_http(
         {
-            "protocolVersion": "2025-03-26",
-            "capabilities": {},
-            "clientInfo": {"name": "mcp-use-example", "version": "1.0.0"},
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "mcp-use-example", "version": "1.0.0"},
+            },
         },
         endpoint=endpoint,
     )
-    tools_res = direct_mcp_request("tools/list", {}, endpoint=endpoint)
+    session_id = direct_mcp_notification(
+        "notifications/initialized",
+        {},
+        endpoint=endpoint,
+        session_id=session_id,
+    )
+
+    tools_res = direct_mcp_request("tools/list", {}, endpoint=endpoint, session_id=session_id)
     tools = [t["name"] for t in tools_res.get("result", {}).get("tools", []) if isinstance(t, dict) and "name" in t]
 
     ladders_res = direct_mcp_request(
         "tools/call",
         {"name": "list_ladders", "arguments": {}},
         endpoint=endpoint,
+        session_id=session_id,
     )
     ladders_preview = extract_tool_text(ladders_res)[:600]
     return {
@@ -123,7 +200,7 @@ def inspect_battle_training_mcp(endpoint: str = MCP_ENDPOINT) -> dict[str, Any]:
 
 
 async def run_agent_demo(prompt: str, model_name: str) -> str:
-    """Run an mcp-use MCPAgent connected to battle.training's Streamable HTTP MCP."""
+    """Run a read-only mcp-use MCPAgent connected to battle.training's Streamable HTTP MCP."""
     from dotenv import load_dotenv
     from langchain_openai import ChatOpenAI
     from mcp_use import MCPAgent, MCPClient
@@ -135,7 +212,7 @@ async def run_agent_demo(prompt: str, model_name: str) -> str:
         llm=llm,
         client=client,
         max_steps=15,
-        disallowed_tools=["create_account", "create_bot", "upload_version", "enrol_ladder"],
+        disallowed_tools=list(MUTATING_TOOLS),
     )
     try:
         return str(await agent.run(prompt))
