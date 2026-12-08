@@ -1,5 +1,19 @@
 # @mcp-use/agent
 
+## 2.0.29-canary.1
+
+### Patch Changes
+
+- c3fea2f: Update the official MCP SDK packages to 2.5.0 and Hono to 4.13.23. The SDK's prebuilt files carry their own copy of `fast-uri`; 2.3.1 shipped 3.1.0, which has published advisories for URI host confusion and path traversal, while 2.5.0 ships 3.1.9. `mcp-use` and `@mcp-use/cli` bundle that copy, and `mcp-use` also bundles Hono into its Node entry, so a dependency override in your app could not replace either one.
+- Updated dependencies [c3fea2f]
+  - @mcp-use/client@2.5.1-canary.0
+
+## 2.0.29-canary.0
+
+### Patch Changes
+
+- 00ac7cc: The LangChain bridge's `"provider/model"` strings now split on the first slash, so model IDs that contain slashes (such as `groq/openai/gpt-oss-120b`) are accepted, matching the native `MCPAgent`. Inherited object property names such as `constructor` are no longer accepted as providers.
+
 ## 2.0.28
 
 ### Patch Changes
