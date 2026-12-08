@@ -159,6 +159,28 @@ def direct_mcp_notification(
     return returned_session
 
 
+def close_mcp_session(
+    session_id: str,
+    endpoint: str = MCP_ENDPOINT,
+    timeout: int = 10,
+) -> None:
+    """Best-effort termination of a Streamable HTTP MCP session via HTTP DELETE."""
+    req = urllib.request.Request(
+        endpoint,
+        headers={
+            "Mcp-Session-Id": session_id,
+            "User-Agent": "mcp-use-battle-training-example/1.0",
+        },
+        method="DELETE",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout):
+            pass
+    except OSError:
+        # Servers may reject or ignore DELETE for stateless or already-expired sessions.
+        pass
+
+
 def inspect_battle_training_mcp(endpoint: str = MCP_ENDPOINT) -> dict[str, Any]:
     """Verify the remote Streamable HTTP MCP handshake and fetch live tool/ladder data."""
     init_res, session_id = _send_mcp_http(
@@ -174,29 +196,33 @@ def inspect_battle_training_mcp(endpoint: str = MCP_ENDPOINT) -> dict[str, Any]:
         },
         endpoint=endpoint,
     )
-    session_id = direct_mcp_notification(
-        "notifications/initialized",
-        {},
-        endpoint=endpoint,
-        session_id=session_id,
-    )
+    try:
+        session_id = direct_mcp_notification(
+            "notifications/initialized",
+            {},
+            endpoint=endpoint,
+            session_id=session_id,
+        )
 
-    tools_res = direct_mcp_request("tools/list", {}, endpoint=endpoint, session_id=session_id)
-    tools = [t["name"] for t in tools_res.get("result", {}).get("tools", []) if isinstance(t, dict) and "name" in t]
+        tools_res = direct_mcp_request("tools/list", {}, endpoint=endpoint, session_id=session_id)
+        tools = [t["name"] for t in tools_res.get("result", {}).get("tools", []) if isinstance(t, dict) and "name" in t]
 
-    ladders_res = direct_mcp_request(
-        "tools/call",
-        {"name": "list_ladders", "arguments": {}},
-        endpoint=endpoint,
-        session_id=session_id,
-    )
-    ladders_preview = extract_tool_text(ladders_res)[:600]
-    return {
-        "server_info": init_res.get("result", {}).get("serverInfo", {}),
-        "tool_count": len(tools),
-        "tools": tools,
-        "ladders_preview": ladders_preview,
-    }
+        ladders_res = direct_mcp_request(
+            "tools/call",
+            {"name": "list_ladders", "arguments": {}},
+            endpoint=endpoint,
+            session_id=session_id,
+        )
+        ladders_preview = extract_tool_text(ladders_res)[:600]
+        return {
+            "server_info": init_res.get("result", {}).get("serverInfo", {}),
+            "tool_count": len(tools),
+            "tools": tools,
+            "ladders_preview": ladders_preview,
+        }
+    finally:
+        if session_id:
+            close_mcp_session(session_id, endpoint=endpoint)
 
 
 async def run_agent_demo(prompt: str, model_name: str) -> str:
