@@ -74,7 +74,7 @@ class BattleTrainingExampleTests(unittest.TestCase):
         self.assertIn("Invalid Request", str(ctx.exception))
 
     def test_inspect_sends_initialized_notification_and_propagates_session_id(self):
-        seen_calls: list[tuple[dict, str | None]] = []
+        seen_calls: list[tuple[str, dict | None, str | None]] = []
         responses = [
             _FakeHTTPResponse(
                 '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"battle.training"}}}',
@@ -87,22 +87,30 @@ class BattleTrainingExampleTests(unittest.TestCase):
             _FakeHTTPResponse(
                 '{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"open ladders"}]}}'
             ),
+            _FakeHTTPResponse(""),
         ]
 
         def fake_urlopen(req, timeout=20):
-            payload = json.loads(req.data.decode("utf-8"))
-            seen_calls.append((payload, req.headers.get("Mcp-session-id")))
+            payload = json.loads(req.data.decode("utf-8")) if req.data else None
+            seen_calls.append((req.get_method(), payload, req.headers.get("Mcp-session-id")))
             return responses[len(seen_calls) - 1]
 
         with patch.object(battle_training_use.urllib.request, "urlopen", side_effect=fake_urlopen):
             summary = battle_training_use.inspect_battle_training_mcp()
 
         self.assertEqual(
-            [payload["method"] for payload, _ in seen_calls],
+            [m for m, _, _ in seen_calls],
+            ["POST", "POST", "POST", "POST", "DELETE"],
+        )
+        self.assertEqual(
+            [p["method"] for _, p, _ in seen_calls[:4] if p is not None],
             ["initialize", "notifications/initialized", "tools/list", "tools/call"],
         )
-        self.assertNotIn("id", seen_calls[1][0])
-        self.assertEqual([sid for _, sid in seen_calls], [None, "sess-123", "sess-123", "sess-123"])
+        self.assertNotIn("id", seen_calls[1][1])
+        self.assertEqual(
+            [sid for _, _, sid in seen_calls],
+            [None, "sess-123", "sess-123", "sess-123", "sess-123"],
+        )
         self.assertEqual(summary["tool_count"], 1)
         self.assertEqual(summary["ladders_preview"], "open ladders")
 
