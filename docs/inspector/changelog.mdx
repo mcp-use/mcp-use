@@ -6,6 +6,14 @@ rss: true
 tag: "New"
 ---
 
+<Update label="v20.4.2" description="December 2026">
+  ## Updated bundled MCP SDK and Hono
+  Patch release paired with `mcp-use` v2.13.2 and @mcp-use/cli v5.6.2.
+
+- **Security**: the official MCP SDK packages move to 2.5.0, whose prebuilt files bundle `fast-uri` 3.1.9 instead of 3.1.0, and Hono moves to 4.13.23; see the [TypeScript changelog](/typescript/changelog) (`#3244`)
+- **Update**: Updated mcp-use to v2.13.2
+</Update>
+
 <Update label="v20.4.1" description="December 2026">
   ## Events webhook subscription fixes
   Patch release paired with `mcp-use` v2.13.1 and @mcp-use/cli v5.6.1. MCP Events are experimental.
