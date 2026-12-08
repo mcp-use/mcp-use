@@ -12,6 +12,7 @@
   },
   "changesets": [
     "agent-llm-string-model-slashes",
+    "bundled-sdk-fast-uri-hono",
     "propagated-c38880f52cd78c1e"
   ]
 }
