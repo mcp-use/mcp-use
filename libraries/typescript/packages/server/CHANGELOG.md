@@ -1,5 +1,15 @@
 # mcp-use
 
+## 2.13.2
+
+### Patch Changes
+
+- 9772cc9: Update the official MCP SDK packages to 2.5.0 and Hono to 4.13.23. The SDK's prebuilt files carry their own copy of `fast-uri`; 2.3.1 shipped 3.1.0, which has published advisories for URI host confusion and path traversal, while 2.5.0 ships 3.1.9. `mcp-use` and `@mcp-use/cli` bundle that copy, and `mcp-use` also bundles Hono into its Node entry, so a dependency override in your app could not replace either one.
+- Updated dependencies [9772cc9]
+- Updated dependencies [9772cc9]
+  - @mcp-use/cli@5.6.2
+  - @mcp-use/inspector@20.4.2
+
 ## 2.13.2-canary.1
 
 ### Patch Changes
