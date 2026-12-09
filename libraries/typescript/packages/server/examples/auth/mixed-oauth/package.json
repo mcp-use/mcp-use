@@ -15,8 +15,8 @@
     "check-flow": "node scripts/check-flow.mjs"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "^1.7.6",
-    "better-auth": "^1.7.6",
+    "@better-auth/oauth-provider": "^1.7.29",
+    "better-auth": "^1.7.29",
     "hono": "^4.13.7",
     "mcp-use": "workspace:*",
     "react": "^19.2.7",
