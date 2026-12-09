@@ -3,7 +3,7 @@ from typing import Any
 
 from mcp.types import Prompt, Resource, Tool
 
-from mcp_use.agents.adapters.base import BaseAdapter, sanitize_tool_name
+from mcp_use.agents.adapters.base import BaseAdapter, provider_tool_name, sanitize_tool_name
 from mcp_use.client.connectors.base import BaseConnector
 
 
@@ -40,15 +40,16 @@ class OpenAIMCPAdapter(BaseAdapter[dict[str, Any]]):
         if mcp_tool.name in self.disallowed_tools:
             return None
 
-        self.tool_executors[mcp_tool.name] = lambda connector=connector, name=mcp_tool.name, **kwargs: (
-            connector.call_tool(name, kwargs)
+        tool_name = provider_tool_name(mcp_tool.name, self.tool_executors)
+        self.tool_executors[tool_name] = lambda connector=connector, name=mcp_tool.name, **kwargs: connector.call_tool(
+            name, kwargs
         )
 
         fixed_schema = self.fix_schema(mcp_tool.inputSchema)
         return {
             "type": "function",
             "function": {
-                "name": mcp_tool.name,
+                "name": tool_name,
                 "description": mcp_tool.description,
                 "parameters": fixed_schema,
             },
@@ -82,7 +83,8 @@ class OpenAIMCPAdapter(BaseAdapter[dict[str, Any]]):
         if mcp_prompt.name in self.disallowed_tools:
             return None
 
-        self.tool_executors[mcp_prompt.name] = lambda connector=connector, name=mcp_prompt.name, **kwargs: (
+        tool_name = provider_tool_name(mcp_prompt.name, self.tool_executors)
+        self.tool_executors[tool_name] = lambda connector=connector, name=mcp_prompt.name, **kwargs: (
             connector.get_prompt(name, kwargs)
         )
 
@@ -105,7 +107,7 @@ class OpenAIMCPAdapter(BaseAdapter[dict[str, Any]]):
         return {
             "type": "function",
             "function": {
-                "name": mcp_prompt.name,
+                "name": tool_name,
                 "description": mcp_prompt.description,
                 "parameters": parameters_schema,
             },

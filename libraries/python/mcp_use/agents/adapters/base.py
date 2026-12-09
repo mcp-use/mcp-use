@@ -7,6 +7,7 @@ This module provides the abstract base class that all MCP tool adapters should i
 import hashlib
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import Any, Generic, TypeVar
 
 from mcp.types import Prompt, Resource, Tool
@@ -39,6 +40,31 @@ def sanitize_tool_name(name: str, *, max_length: int | None = 64, lowercase: boo
             sanitized = sanitized[: max_length - len(suffix) - 1].rstrip("_")
         return f"{sanitized}_{suffix}" if sanitized else suffix
     return sanitized[:max_length] if max_length is not None else sanitized
+
+
+_PROVIDER_TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def provider_tool_name(name: str, taken: Iterable[str] = ()) -> str:
+    """Return ``name`` if LLM providers accept it as a function name, else a safe stand-in.
+
+    OpenAI and Anthropic only accept ``^[a-zA-Z0-9_-]{1,64}$``, while MCP tool and
+    prompt names may contain dots, spaces or non-ASCII letters (``github.search``,
+    ``Code Review``, ``날씨_조회``). A valid name is returned unchanged. Any other
+    name goes through :func:`sanitize_tool_name`; if that is empty or already in
+    ``taken``, a short hash of the original name keeps it distinct.
+    """
+    if _PROVIDER_TOOL_NAME.fullmatch(name):
+        return name
+    candidate = sanitize_tool_name(name)
+    if not candidate or candidate in taken:
+        suffix = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+        base = candidate[: 64 - len(suffix) - 1].rstrip("_")
+        candidate = f"{base}_{suffix}" if base else suffix
+    if not (candidate[0].isalpha() or candidate[0] == "_"):
+        # Gemini also requires a leading letter or underscore
+        candidate = f"tool_{candidate}"[:64]
+    return candidate
 
 
 class BaseAdapter(Generic[T], ABC):
