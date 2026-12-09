@@ -4,6 +4,8 @@ Base adapter interface for MCP tools.
 This module provides the abstract base class that all MCP tool adapters should inherit from.
 """
 
+import hashlib
+import re
 from abc import ABC, abstractmethod
 from typing import Any, Generic, TypeVar
 
@@ -17,6 +19,26 @@ from mcp_use.telemetry.utils import track_adapter_usage
 
 # Generic type for the tools created by the adapter
 T = TypeVar("T")
+
+
+def sanitize_tool_name(name: str, *, max_length: int | None = 64, lowercase: bool = False) -> str:
+    """Turn a free-form MCP name into a tool name made of ``[A-Za-z0-9_]``.
+
+    Characters outside that set become ``_``. A name with letters or digits outside
+    ASCII (Korean, Japanese, Cyrillic, ...) would lose them, so that two such names
+    collapse into the same tool name, or into an empty one. For those names a short
+    hash of the original name is appended, which keeps the result non-empty, stable
+    and distinct. Names made only of ASCII letters and digits are unchanged.
+    """
+    sanitized = re.sub(r"[^A-Za-z0-9_]+", "_", name).strip("_")
+    if lowercase:
+        sanitized = sanitized.lower()
+    if any(char.isalnum() and not char.isascii() for char in name):
+        suffix = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+        if max_length is not None:
+            sanitized = sanitized[: max_length - len(suffix) - 1].rstrip("_")
+        return f"{sanitized}_{suffix}" if sanitized else suffix
+    return sanitized[:max_length] if max_length is not None else sanitized
 
 
 class BaseAdapter(Generic[T], ABC):

@@ -1,10 +1,9 @@
-import re
 from collections.abc import Callable, Coroutine
 from typing import Any
 
 from mcp.types import Prompt, Resource, Tool
 
-from mcp_use.agents.adapters.base import BaseAdapter
+from mcp_use.agents.adapters.base import BaseAdapter, sanitize_tool_name
 from mcp_use.client.connectors.base import BaseConnector
 
 try:
@@ -19,7 +18,7 @@ def _sanitize_for_tool_name(name: str) -> str:
     """Sanitizes a string to be a valid tool name for Google."""
     # Google tool names can only contain a-z, A-Z, 0-9, and underscores,
     # and must be 64 characters or less.
-    return re.sub(r"[^a-zA-Z0-9_]+", "_", name).strip("_")[:64]
+    return sanitize_tool_name(name)
 
 
 class GoogleMCPAdapter(BaseAdapter[types.FunctionDeclaration]):
