@@ -1,5 +1,11 @@
 # @mcp-use/inspector
 
+## 20.4.3-canary.0
+
+### Patch Changes
+
+- bdff883: Raise the `react-router` and `@hono/node-server` dependency ranges to versions that fix published security advisories.
+
 ## 20.4.2
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # mcp-use
 
+## 2.13.3-canary.0
+
+### Patch Changes
+
+- Updated dependencies [bdff883]
+- Updated dependencies
+  - @mcp-use/inspector@20.4.3-canary.0
+  - @mcp-use/cli@5.6.3-canary.0
+
 ## 2.13.2
 
 ### Patch Changes
