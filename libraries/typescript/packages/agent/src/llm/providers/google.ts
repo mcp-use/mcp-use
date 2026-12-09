@@ -36,12 +36,35 @@ function normalizeModelId(model: string): string {
     : trimmed;
 }
 
-function endpointFor(model: string, mode: "stream" | "single"): string {
+const DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
+
+/**
+ * Generate-content endpoint for `config.baseUrl`. Like the Google Gen AI
+ * SDK's base URL, the override is the API origin (or a gateway prefix)
+ * without `/v1beta`.
+ */
+function endpointFor(
+  config: ProviderConfig,
+  mode: "stream" | "single"
+): string {
+  const base = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   const action =
-    mode === "stream" ? "streamGenerateContent?alt=sse" : "generateContent";
-  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    normalizeModelId(model)
-  )}:${action}`;
+    mode === "stream" ? "streamGenerateContent?alt=sse&" : "generateContent?";
+  return `${base}/v1beta/models/${encodeURIComponent(
+    normalizeModelId(config.model)
+  )}:${action}key=${encodeURIComponent(config.apiKey)}`;
+}
+
+/** Request options shared by streaming and non-streaming calls. */
+function requestInit(params: ChatParams): RequestInit {
+  const { config, signal } = params;
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...config.extraHeaders },
+    body: JSON.stringify(buildBody(params)),
+    signal,
+    ...(config.credentials ? { credentials: config.credentials } : {}),
+  };
 }
 
 function buildInlineData(p: ContentPart): unknown {
@@ -201,15 +224,7 @@ export async function* streamChat(
   params: ChatParams
 ): AsyncGenerator<LlmStreamEvent, void, unknown> {
   const { config, signal } = params;
-  const url = `${endpointFor(config.model, "stream")}&key=${encodeURIComponent(
-    config.apiKey
-  )}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildBody(params)),
-    signal,
-  });
+  const res = await fetch(endpointFor(config, "stream"), requestInit(params));
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => "");
     throw new Error(
@@ -279,16 +294,10 @@ export async function chat(params: ChatParams): Promise<{
   text: string;
   toolCalls: ProviderToolCall[];
 }> {
-  const { config, signal } = params;
-  const url = `${endpointFor(config.model, "single")}?key=${encodeURIComponent(
-    config.apiKey
-  )}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildBody(params)),
-    signal,
-  });
+  const res = await fetch(
+    endpointFor(params.config, "single"),
+    requestInit(params)
+  );
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(

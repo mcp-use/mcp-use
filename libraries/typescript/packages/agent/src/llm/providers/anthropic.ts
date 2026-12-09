@@ -17,9 +17,36 @@ interface ChatParams {
   signal?: AbortSignal;
 }
 
-const DEFAULT_ENDPOINT = "https://api.anthropic.com/v1/messages";
+const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_MAX_TOKENS = 4096;
+
+/**
+ * Messages endpoint for `config.baseUrl`. Like the Anthropic SDK's base URL,
+ * the override is the API origin (or a gateway prefix) without `/v1`.
+ */
+function messagesEndpoint(config: ProviderConfig): string {
+  const base = config.baseUrl ?? DEFAULT_BASE_URL;
+  return `${base.replace(/\/+$/, "")}/v1/messages`;
+}
+
+/** Request options shared by streaming and non-streaming calls. */
+function requestInit(params: ChatParams, stream: boolean): RequestInit {
+  const { config, signal } = params;
+  return {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "anthropic-version": ANTHROPIC_VERSION,
+      "anthropic-dangerous-direct-browser-access": "true",
+      ...config.extraHeaders,
+      "x-api-key": config.apiKey,
+    },
+    body: JSON.stringify(buildBody(params, stream)),
+    signal,
+    ...(config.credentials ? { credentials: config.credentials } : {}),
+  };
+}
 
 function buildImageBlock(p: ContentPart) {
   if (p.type !== "image") return null;
@@ -162,17 +189,7 @@ export async function* streamChat(
   params: ChatParams
 ): AsyncGenerator<LlmStreamEvent, void, unknown> {
   const { config, signal } = params;
-  const res = await fetch(DEFAULT_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": config.apiKey,
-      "anthropic-version": ANTHROPIC_VERSION,
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify(buildBody(params, true)),
-    signal,
-  });
+  const res = await fetch(messagesEndpoint(config), requestInit(params, true));
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => "");
     throw new Error(
@@ -315,18 +332,10 @@ export async function chat(params: ChatParams): Promise<{
   text: string;
   toolCalls: { id: string; name: string; args: Record<string, unknown> }[];
 }> {
-  const { config, signal } = params;
-  const res = await fetch(DEFAULT_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": config.apiKey,
-      "anthropic-version": ANTHROPIC_VERSION,
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify(buildBody(params, false)),
-    signal,
-  });
+  const res = await fetch(
+    messagesEndpoint(params.config),
+    requestInit(params, false)
+  );
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(

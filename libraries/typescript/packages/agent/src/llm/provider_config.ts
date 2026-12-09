@@ -9,7 +9,7 @@ export interface NativeLLMConfig {
   temperature?: number;
   /** Maximum number of output tokens requested from the provider. */
   maxTokens?: number;
-  /** Provider API base URL override. */
+  /** Provider API base URL override. See `ProviderConfig.baseUrl` for its form. */
   baseUrl?: string;
   /** Additional HTTP headers sent with every request. */
   extraHeaders?: Record<string, string>;

@@ -29,7 +29,13 @@ export interface ProviderConfig {
   temperature?: number;
   /** Maximum number of output tokens requested from the provider. */
   maxTokens?: number;
-  /** Provider API base URL override. */
+  /**
+   * Provider API base URL override, in the form the provider's own SDK
+   * uses: OpenAI-style providers include the version path
+   * (`https://api.openai.com/v1`), while Anthropic and Google take the
+   * origin or gateway prefix and append `/v1` or `/v1beta` themselves
+   * (`https://api.anthropic.com`). Ignored by `openrouter`.
+   */
   baseUrl?: string;
   /** Extra HTTP headers to merge into every request (e.g. OpenRouter's HTTP-Referer). */
   extraHeaders?: Record<string, string>;
