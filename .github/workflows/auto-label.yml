@@ -19,3 +19,62 @@ jobs:
       - uses: Renato66/auto-label@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+  close-python-issue:
+    needs: label
+    if: github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    steps:
+      # Mirrors close-python-prs.yml for issues. It runs here rather than on
+      # `issues: labeled` because labels added with GITHUB_TOKEN do not trigger
+      # other workflows.
+      - name: Close new Python issues with contribution guidance
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.issue.number;
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number });
+            if (issue.state !== 'open') return;
+
+            const labels = issue.labels.map(label =>
+              (typeof label === 'string' ? label : label.name).toLowerCase()
+            );
+            if (!labels.includes('python') || labels.includes('typescript')) {
+              core.info('Not a Python-only issue; leaving it for normal triage.');
+              return;
+            }
+
+            const { data: access } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner, repo, username: issue.user.login,
+            });
+            if (access.permission === 'admin' || access.role_name === 'maintain') {
+              core.info('Issue author is a repository admin or maintainer; skipping.');
+              return;
+            }
+
+            // Rerunning the original job must not close an issue a maintainer reopened.
+            const events = await github.paginate(github.rest.issues.listEvents, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            if (events.some(event => event.event === 'reopened')) {
+              core.info('Previously reopened; leaving it for manual triage.');
+              return;
+            }
+
+            const marker = '<!-- close-python-issues -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            if (!comments.some(comment =>
+              comment.user?.login === 'github-actions[bot]' &&
+              comment.body?.includes(marker)
+            )) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number,
+                body: `${marker}\nThanks for taking the time to report this. Our focus right now is on the TypeScript SDK, so we're limiting Python work to concrete problems that people have run into firsthand. We're automatically closing new Python issues for now. If you hit this in practice, please reply here with what you were doing when it came up and how to reproduce it. A maintainer can reopen the issue and take another look. Reopened issues are left open for manual triage.`,
+              });
+            }
+            await github.rest.issues.update({
+              owner, repo, issue_number, state: 'closed', state_reason: 'not_planned',
+            });
