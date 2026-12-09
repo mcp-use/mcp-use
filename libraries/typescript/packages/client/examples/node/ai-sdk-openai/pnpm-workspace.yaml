@@ -1,0 +1,10 @@
+packages:
+  - .
+
+minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  - "@mcp-use/*"
+  - "@modelcontextprotocol/*"
+
+overrides:
+  cross-spawn: ^7.1.1
