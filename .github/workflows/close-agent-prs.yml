@@ -1,0 +1,76 @@
+name: Close agent PRs
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: close-agent-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  close-agent-pr:
+    runs-on: ubuntu-latest
+    steps:
+      # Use only GitHub API metadata. Never check out or execute PR code here.
+      - name: Close new @mcp-use/agent PRs
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pull_number = context.payload.pull_request.number;
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number });
+            if (pr.state !== 'open') return;
+
+            // Maintainers can still land small agent fixes.
+            const { data: access } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner, repo, username: pr.user.login,
+            });
+            if (access.permission === 'admin' || access.role_name === 'maintain') {
+              core.info('PR author is a repository admin or maintainer; skipping.');
+              return;
+            }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number, per_page: 100,
+            });
+            // Include previous paths so moving a file out of the agent package is detected.
+            const paths = files.flatMap(file =>
+              [file.filename, file.previous_filename].filter(Boolean)
+            );
+            const agent = 'libraries/typescript/packages/agent/';
+            const changesets = 'libraries/typescript/.changeset/';
+            const agentOnly =
+              paths.some(path => path.startsWith(agent)) &&
+              paths.every(path => path.startsWith(agent) || path.startsWith(changesets));
+            if (!agentOnly) {
+              core.info('Not an agent-only PR; leaving it for normal review.');
+              return;
+            }
+
+            // Rerunning the original job must not close a PR a maintainer reopened.
+            const events = await github.paginate(github.rest.issues.listEvents, {
+              owner, repo, issue_number: pull_number, per_page: 100,
+            });
+            if (events.some(event => event.event === 'reopened')) {
+              core.info('Previously reopened; leaving it for manual review.');
+              return;
+            }
+
+            const marker = '<!-- close-agent-prs -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pull_number, per_page: 100,
+            });
+            if (!comments.some(comment =>
+              comment.user?.login === 'github-actions[bot]' &&
+              comment.body?.includes(marker)
+            )) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pull_number,
+                body: `${marker}\nThanks for the PR. We're no longer supporting \`@mcp-use/agent\`, so we won't be merging changes to it. Our focus is the TypeScript server and client SDKs. If you're running the agent SDK in a production project and this is blocking you, please reply here with details. A maintainer can reopen the PR and take another look. Reopened PRs are left open for manual review.`,
+              });
+            }
+            await github.rest.pulls.update({ owner, repo, pull_number, state: 'closed' });
