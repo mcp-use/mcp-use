@@ -136,6 +136,9 @@ type MiddlewareContextCommon<TEnv extends Env = Env> = Omit<
 /**
  * Context passed to MCP middleware.
  *
+ * Deleting a middleware-owned field removes it from the operation's middleware
+ * context, independently of any same-named field in the callback context.
+ *
  * The conditional form preserves the correlation between `method` and
  * `params` when more than one method is represented.
  */
