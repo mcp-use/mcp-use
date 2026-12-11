@@ -1,5 +1,15 @@
 # create-mcp-use-app
 
+## 2.2.0
+
+### Minor Changes
+
+- cc54c01: Add a `payments` template: an MCP server with a paid tool that uses Lane (`@getonlane/mcp-payments`) for checkout and Better Auth for sign-in.
+
+### Patch Changes
+
+- cc54c01: Name the Lane template `lane-payments`. The `payments` id from 2.2.0-canary.0 is gone: use `--template lane-payments`.
+
 ## 2.2.0-canary.1
 
 ### Patch Changes
