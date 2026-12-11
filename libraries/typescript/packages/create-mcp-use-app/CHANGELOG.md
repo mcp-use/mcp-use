@@ -1,5 +1,11 @@
 # create-mcp-use-app
 
+## 2.2.0-canary.1
+
+### Patch Changes
+
+- 1994a7c: Name the Lane template `lane-payments`. The `payments` id from 2.2.0-canary.0 is gone: use `--template lane-payments`.
+
 ## 2.2.0-canary.0
 
 ### Minor Changes

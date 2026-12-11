@@ -12,6 +12,7 @@
   },
   "changesets": [
     "dependabot-security-overrides",
+    "lane-payments-rename",
     "payments-template",
     "propagated-037ca2b75eccfdbe"
   ]
