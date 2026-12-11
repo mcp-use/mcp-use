@@ -21,6 +21,11 @@ export type SkillResourceSnapshot = {
   mimeType: string;
   /** SHA-256 digest of the raw file bytes. */
   digest: string;
+  /**
+   * Length in bytes of the raw file content covered by `digest`. When absent
+   * (snapshots from older tooling), the server derives it from the content.
+   */
+  size?: number;
 } & (
   | {
       /** UTF-8 contents for text resources. */
@@ -48,6 +53,11 @@ export interface SkillSnapshotEntry {
     uri: string;
     /** SHA-256 digest of that file's raw bytes. */
     digest: string;
+    /**
+     * Length in bytes of that file's raw content. When absent (snapshots from
+     * older tooling), the server derives it from the matching resource.
+     */
+    size?: number;
   }>;
 }
 
