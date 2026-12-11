@@ -512,7 +512,10 @@ Native View documents are generated MCP resources. Do not register
 
 Move existing widget CSP domains to `view.csp`.
 
-Set `view.domain` to the HTTPS UI origin for ChatGPT. Claude resource reads derive
+Set `view.domain` to your app's HTTPS origin. ChatGPT serves Views from an origin
+derived from the MCP server URL; see
+[Allow the ChatGPT view origin](/typescript/mcp-apps/content-security-policy#allow-the-chatgpt-view-origin)
+for where your APIs need to allow it. Claude resource reads derive
 the sandbox domain from the full MCP endpoint, using `MCP_URL` plus `basePath` or
 the public request URL. Remove response helpers that overwrite generated
 `_meta.ui.domain`. See [UI origin and endpoint migration](/typescript/mcp-apps/content-security-policy#endpoint-resolution-and-migration)
