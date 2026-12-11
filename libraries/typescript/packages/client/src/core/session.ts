@@ -650,9 +650,29 @@ export class MCPConnection {
     const skills: import("./skills.js").Skill[] = [];
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
+    // Combined hints must hold for every page: the smallest ttlMs, and
+    // "public" only when every page is public. A page with a missing or
+    // invalid hint makes that combined hint unknown, so it is left out,
+    // except that any "private" page still makes the whole catalog private.
+    let ttlMs: number | undefined;
+    let ttlKnown = true;
+    let anyPrivate = false;
+    let allPublic = true;
     do {
       const page = await this.listSkills(cursor, options);
       skills.push(...(Array.isArray(page.skills) ? page.skills : []));
+      const pageTtlMs = page.ttlMs;
+      if (
+        typeof pageTtlMs === "number" &&
+        Number.isSafeInteger(pageTtlMs) &&
+        pageTtlMs >= 0
+      ) {
+        ttlMs = ttlMs === undefined ? pageTtlMs : Math.min(ttlMs, pageTtlMs);
+      } else {
+        ttlKnown = false;
+      }
+      if (page.cacheScope === "private") anyPrivate = true;
+      if (page.cacheScope !== "public") allPublic = false;
       cursor = page.nextCursor;
       if (cursor !== undefined) {
         if (seenCursors.has(cursor)) {
@@ -661,7 +681,13 @@ export class MCPConnection {
         seenCursors.add(cursor);
       }
     } while (cursor !== undefined);
-    return { skills };
+    const cacheScope: import("./skills.js").SkillCacheScope | undefined =
+      anyPrivate ? "private" : allPublic ? "public" : undefined;
+    return {
+      skills,
+      ...(ttlKnown && ttlMs !== undefined && { ttlMs }),
+      ...(cacheScope !== undefined && { cacheScope }),
+    };
   }
 
   /** Get one skill by its canonical `SKILL.md` URI. */
@@ -694,6 +720,7 @@ export { MCPConnection as MCPSession };
 export type { CallToolResult, MetaObject, Notification, Root, Tool };
 export type {
   Skill,
+  SkillCacheScope,
   SkillDirectoryEntry,
   SkillDirectoryReadResult,
   SkillGetResult,

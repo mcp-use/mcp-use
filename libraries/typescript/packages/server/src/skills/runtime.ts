@@ -1,7 +1,9 @@
 import {
   INVALID_PARAMS,
+  PROTOCOL_VERSION_META_KEY,
   ProtocolError,
   type McpServer,
+  type ServerContext,
   type StandardSchemaV1,
 } from "@modelcontextprotocol/server";
 
@@ -70,6 +72,36 @@ function decodePathSegment(value: string): string {
 }
 
 /**
+ * Default SEP-2549 / SEP-2640 cache hints for skill catalog responses.
+ *
+ * `ttlMs: 0` keeps development reloads immediately visible while satisfying
+ * the non-negative integer contract, and `cacheScope: "private"` ensures shared
+ * intermediaries never reuse responses across authorization contexts.
+ */
+const DEFAULT_SKILLS_CACHE_HINT = {
+  ttlMs: 0,
+  cacheScope: "private",
+} as const;
+
+/**
+ * Cache hints for one skills response.
+ *
+ * `ttlMs` and `cacheScope` exist only from protocol revision 2026-07-28, which
+ * carries the revision in every request's `_meta` envelope. Requests on
+ * earlier, `initialize`-negotiated revisions get no hints, matching how the
+ * SDK fills these fields for base-protocol methods. The SDK declares the
+ * envelope as `{}`, so it is read here as a plain record.
+ */
+function cacheHintFor(
+  ctx: ServerContext
+): typeof DEFAULT_SKILLS_CACHE_HINT | Record<string, never> {
+  const envelope = ctx.mcpReq.envelope as Record<string, unknown> | undefined;
+  return envelope?.[PROTOCOL_VERSION_META_KEY] === undefined
+    ? {}
+    : DEFAULT_SKILLS_CACHE_HINT;
+}
+
+/**
  * Register SEP-2640 handlers and skill resources on one SDK server.
  *
  * @param server - Fresh request-scoped SDK server.
@@ -104,23 +136,29 @@ export function registerSkillsRuntime(
   server.server.setRequestHandler(
     "skills/list",
     { params: listParams, result: anyResult },
-    async () => ({ skills: snapshot.skills })
+    async (_params, ctx) => ({
+      skills: snapshot.skills,
+      ...cacheHintFor(ctx),
+    })
   );
   server.server.setRequestHandler(
     "skills/get",
     { params: uriParams, result: anyResult },
-    async ({ uri }) => {
+    async ({ uri }, ctx) => {
       const skill = skills.get(uri);
       if (skill === undefined) {
         throw new ProtocolError(INVALID_PARAMS, `Unknown skill: ${uri}`);
       }
-      return { skill };
+      return {
+        skill,
+        ...cacheHintFor(ctx),
+      };
     }
   );
   server.server.setRequestHandler(
     "resources/directory/read",
     { params: uriParams, result: anyResult },
-    async ({ uri }) => {
+    async ({ uri }, ctx) => {
       const normalized = uri.replace(/\/$/, "");
       const knownDirectories = new Set(
         snapshot.directories.map((item) => item.uri)
@@ -164,6 +202,7 @@ export function registerSkillsRuntime(
         resources: [...children.values()].sort((left, right) =>
           left.uri.localeCompare(right.uri)
         ),
+        ...cacheHintFor(ctx),
       };
     }
   );
