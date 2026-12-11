@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- badb4ba: Add a `payments` template: an MCP server with a paid tool that uses Lane (`@getonlane/mcp-payments`) for checkout and Better Auth for sign-in.
+- badb4ba: Add a `lane-payments` template: an MCP server with a paid tool that uses Lane (`@getonlane/mcp-payments`) for checkout and Better Auth for sign-in.
 
 ## 2.1.2
 

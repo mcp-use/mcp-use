@@ -594,7 +594,7 @@ async function copyTemplate(
       '💡 Tip: Use "mcp-apps" template for a MCP server that displays Widgets on ChatGPT, Claude, and other mcp-apps compatible clients'
     );
     console.log(
-      '💡 Tip: Use "payments" template for an MCP server with a paid tool, using Lane for checkout'
+      '💡 Tip: Use "lane-payments" template for an MCP server with a paid tool, using Lane for checkout'
     );
     console.log(
       '💡 Tip: Use a GitHub repo URL like "owner/repo" or "https://github.com/owner/repo" to use a custom template'
@@ -1062,7 +1062,7 @@ async function main(): Promise<void> {
     console.log("   ├── package.json");
     console.log("   ├── tsconfig.json");
     console.log("   └── README.md");
-  } else if (validatedTemplate === "payments") {
+  } else if (validatedTemplate === "lane-payments") {
     console.log("   ├── public/");
     console.log("   ├── .env.example (copy to .env and fill in)");
     console.log("   ├── mcp-env.d.ts");
@@ -1094,7 +1094,7 @@ async function main(): Promise<void> {
   if (!shouldInstall) {
     console.log(ansi.cyan(`   ${getInstallCommand(usedPackageManager)}`));
   }
-  if (validatedTemplate === "payments") {
+  if (validatedTemplate === "lane-payments") {
     console.log(
       ansi.cyan("   cp .env.example .env   # then fill it in: see README.md")
     );
