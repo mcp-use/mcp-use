@@ -85,6 +85,28 @@ class TestLangChainAdapterToolExecution:
     """Tests for LangChain tool execution behavior."""
 
     @pytest.mark.asyncio
+    async def test_renamed_tool_still_calls_original_mcp_name(self):
+        """A provider-facing rename keeps dispatching the original MCP tool name."""
+        adapter = LangChainAdapter()
+        connector = MagicMock()
+        connector.call_tool = AsyncMock(return_value=CallToolResult(content=[TextContent(type="text", text="called")]))
+        tool = Tool(
+            name="search",
+            description="Search",
+            inputSchema={"type": "object", "properties": {}},
+        )
+
+        langchain_tool = adapter._convert_tool(tool, connector)
+        assert langchain_tool is not None
+        assert langchain_tool.mcp_tool_name == "search"
+
+        langchain_tool.name = "a_search"
+        result = await langchain_tool._arun()
+
+        assert result == "called"
+        connector.call_tool.assert_awaited_once_with("search", {})
+
+    @pytest.mark.asyncio
     async def test_error_call_tool_result_returns_formatted_error(self):
         """MCP error results should be surfaced as structured LangChain tool errors."""
         adapter = LangChainAdapter()

@@ -396,8 +396,12 @@ agent = MCPAgent(
     agent = MCPAgent(
         llm=llm,
         client=client,
-        use_tool_prefixes=True  # Tools become "server_name.tool_name"
+        use_tool_prefixes=True  # Tools become "server_name_tool_name"
     )
+
+    # The `_` separator is required: OpenAI and Anthropic only accept
+    # tool names matching ^[a-zA-Z0-9_-]{1,64}$. MCP calls still use the
+    # original tool name.
     ```
 </CodeGroup>
   </Accordion>

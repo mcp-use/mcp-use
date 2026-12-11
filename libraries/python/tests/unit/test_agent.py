@@ -2,11 +2,14 @@
 Unit tests for the MCPAgent class.
 """
 
+import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain_core.agents import AgentFinish
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from mcp.types import CallToolResult, Prompt, Resource, TextContent, Tool
 
 from mcp_use.agents.mcpagent import MCPAgent
 from mcp_use.client import MCPClient
@@ -330,6 +333,161 @@ class TestMCPAgentStream:
         assert any(isinstance(message, ToolMessage) and message.content == tool_blocks for message in history), (
             "Block-based ToolMessage should be preserved in history"
         )
+
+
+class _FakeConnector:
+    """Minimal connector that exposes MCP tools without a real transport."""
+
+    def __init__(
+        self,
+        server_name: str,
+        tool_names: list[str],
+        resource_names: list[str] | None = None,
+        prompt_names: list[str] | None = None,
+    ) -> None:
+        self.server_name = server_name
+        self.tools = [object()]
+        self._tool_names = tool_names
+        self._resource_names = resource_names or []
+        self._prompt_names = prompt_names or []
+        self.calls: list[tuple[str, dict]] = []
+
+    @property
+    def public_identifier(self) -> str:
+        return f"fake:{self.server_name}"
+
+    async def list_tools(self) -> list[Tool]:
+        return [
+            Tool(
+                name=name,
+                description=f"{name} from {self.server_name}",
+                inputSchema={"type": "object", "properties": {}},
+            )
+            for name in self._tool_names
+        ]
+
+    async def list_resources(self) -> list[Resource]:
+        return [
+            Resource(name=name, uri=f"file:///{name}", description=f"{name} from {self.server_name}")
+            for name in self._resource_names
+        ]
+
+    async def list_prompts(self) -> list[Prompt]:
+        return [Prompt(name=name, description=f"{name} from {self.server_name}") for name in self._prompt_names]
+
+    async def call_tool(self, name: str, arguments: dict) -> CallToolResult:
+        self.calls.append((name, arguments))
+        return CallToolResult(content=[TextContent(type="text", text=f"from {self.server_name.upper()}")])
+
+
+class _FakeClient:
+    """Minimal MCP client backed by in-memory connectors."""
+
+    def __init__(self, connectors: dict[str, _FakeConnector]) -> None:
+        self._sessions = {name: SimpleNamespace(connector=connector) for name, connector in connectors.items()}
+        self.active_sessions = list(self._sessions)
+        self._record_telemetry = True
+
+    def get_all_active_sessions(self) -> dict:
+        return self._sessions
+
+
+class TestMCPAgentToolPrefixes:
+    """Tests for duplicate MCP tool names across servers."""
+
+    def _mock_llm(self):
+        llm = MagicMock()
+        llm._llm_type = "test-provider"
+        llm._identifying_params = {"model": "test-model"}
+        return llm
+
+    async def _initialize_agent(self, connectors: dict[str, _FakeConnector], **kwargs) -> MCPAgent:
+        agent = MCPAgent(llm=self._mock_llm(), client=_FakeClient(connectors), **kwargs)
+        with patch.object(MCPAgent, "_create_agent", return_value=MagicMock()):
+            await agent.initialize()
+        return agent
+
+    @pytest.mark.asyncio
+    async def test_default_keeps_tool_names_and_warns_about_duplicates(self, caplog):
+        """Without the flag, duplicate names stay as-is and the warning names both servers."""
+        connectors = {
+            "a": _FakeConnector("a", ["search", "only_a"]),
+            "b": _FakeConnector("b", ["search", "only_b"]),
+        }
+
+        with caplog.at_level(logging.WARNING):
+            agent = await self._initialize_agent(connectors)
+
+        assert [tool.name for tool in agent._tools] == ["search", "only_a", "search", "only_b"]
+        warning = next(
+            record.getMessage() for record in caplog.records if "Duplicate tool name 'search'" in record.getMessage()
+        )
+        assert "'a'" in warning
+        assert "'b'" in warning
+        assert "use_tool_prefixes=True" in warning
+
+    @pytest.mark.asyncio
+    async def test_use_tool_prefixes_makes_duplicate_tools_distinct(self):
+        """With the flag on, every tool from multiple servers gets its server prefix."""
+        connectors = {
+            "a": _FakeConnector("a", ["search", "only_a"]),
+            "b": _FakeConnector("b", ["search", "only_b"]),
+        }
+
+        agent = await self._initialize_agent(connectors, use_tool_prefixes=True)
+
+        assert [tool.name for tool in agent._tools] == ["a_search", "a_only_a", "b_search", "b_only_b"]
+
+    @pytest.mark.asyncio
+    async def test_prefixed_duplicate_tools_call_their_own_server(self):
+        """Renamed LangChain tools still dispatch the original MCP tool name to the right connector."""
+        connector_a = _FakeConnector("a", ["search"])
+        connector_b = _FakeConnector("b", ["search"])
+
+        agent = await self._initialize_agent({"a": connector_a, "b": connector_b}, use_tool_prefixes=True)
+        tools = {tool.name: tool for tool in agent._tools}
+
+        assert await tools["a_search"]._arun() == "from A"
+        assert await tools["b_search"]._arun() == "from B"
+        assert connector_a.calls == [("search", {})]
+        assert connector_b.calls == [("search", {})]
+
+    @pytest.mark.asyncio
+    async def test_use_tool_prefixes_keeps_resource_and_prompt_names(self):
+        """Resources and prompts keep their MCP names; only tools are prefixed."""
+        connectors = {
+            "a": _FakeConnector("a", ["search"], ["shared_resource"], ["shared_prompt"]),
+            "b": _FakeConnector("b", ["search"], ["shared_resource"], ["shared_prompt"]),
+        }
+
+        agent = await self._initialize_agent(connectors, use_tool_prefixes=True)
+        names = [tool.name for tool in agent._tools]
+
+        assert names.count("shared_resource") == 2
+        assert names.count("shared_prompt") == 2
+        assert "a_shared_resource" not in names
+        assert "a_shared_prompt" not in names
+
+    @pytest.mark.asyncio
+    async def test_use_tool_prefixes_skips_single_server(self):
+        """A single server keeps its original tool names even when the flag is on."""
+        connector = _FakeConnector("a", ["search", "only_a"])
+
+        agent = await self._initialize_agent({"a": connector}, use_tool_prefixes=True)
+
+        assert [tool.name for tool in agent._tools] == ["search", "only_a"]
+
+    @pytest.mark.asyncio
+    async def test_prefixed_tool_names_are_stable_across_reinitialization(self):
+        """Calling initialize() twice does not stack prefixes on the tool names."""
+        connector_a = _FakeConnector("a", ["search"])
+        connector_b = _FakeConnector("b", ["search"])
+        agent = await self._initialize_agent({"a": connector_a, "b": connector_b}, use_tool_prefixes=True)
+
+        with patch.object(MCPAgent, "_create_agent", return_value=MagicMock()):
+            await agent.initialize()
+
+        assert [tool.name for tool in agent._tools] == ["a_search", "b_search"]
 
 
 class TestMCPAgentStreamEvents:

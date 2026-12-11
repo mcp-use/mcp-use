@@ -144,6 +144,9 @@ class LangChainAdapter(BaseAdapter[BaseTool]):
 
         class McpToLangChainAdapter(BaseTool):
             name: str = mcp_tool.name or "NO NAME"
+            # Keep the MCP-side name separate so a provider-facing rename (for example
+            # a server prefix) still dispatches to the original tool.
+            mcp_tool_name: str = mcp_tool.name or "NO NAME"
             description: str = mcp_tool.description or ""
             # Convert JSON schema to Pydantic model for argument validation
             args_schema: type[BaseModel] = jsonschema_to_pydantic(
@@ -179,7 +182,7 @@ class LangChainAdapter(BaseAdapter[BaseTool]):
                 logger.debug(f'MCP tool: "{self.name}" received input: {kwargs}')
 
                 try:
-                    tool_result: CallToolResult = await self.tool_connector.call_tool(self.name, kwargs)
+                    tool_result: CallToolResult = await self.tool_connector.call_tool(self.mcp_tool_name, kwargs)
                     converted_content: LangChainToolResult | None = None
                     try:
                         converted_content = _mcp_content_to_langchain(tool_result.content)

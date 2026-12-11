@@ -12,6 +12,7 @@ LangChain 1.0.0 Migration:
 """
 
 import logging
+import re
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any, TypeVar, cast
@@ -58,6 +59,13 @@ set_debug(logger.level == logging.DEBUG)
 T = TypeVar("T", bound=BaseModel)
 QueryInput = str | HumanMessage
 
+_TOOL_NAME_PREFIX_PATTERN = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+def _sanitize_tool_name_prefix(name: str) -> str:
+    """Return a provider-safe server name fragment for prefixed tool names."""
+    return _TOOL_NAME_PREFIX_PATTERN.sub("_", name).strip("_") or "server"
+
 
 class MCPAgent:
     """Main class for using MCP tools with various LLM providers.
@@ -89,6 +97,7 @@ class MCPAgent:
         callbacks: list | None = None,
         chat_id: str | None = None,
         retry_on_error: bool = True,
+        use_tool_prefixes: bool = False,
     ):
         """Initialize a new MCPAgent instance.
 
@@ -112,6 +121,8 @@ class MCPAgent:
             retry_on_error: Whether to enable automatic error handling for tool calls. When True, tool errors
                 (including validation errors) are caught and returned as messages to the LLM, allowing it to
                 retry with corrected input. When False, errors will halt execution immediately. Default: True.
+            use_tool_prefixes: Prefix tool names with their server name when multiple servers are configured.
+                The MCP call still uses the original tool name. Default: False, which preserves the existing names.
         """
         # Handle remote execution
         if agent_id is not None:
@@ -143,6 +154,7 @@ class MCPAgent:
         self.verbose = verbose
         self.pretty_print = pretty_print
         self.retry_on_error = retry_on_error
+        self.use_tool_prefixes = use_tool_prefixes
         # System prompt configuration
         self.system_prompt = system_prompt  # User-provided full prompt override
         # User can provide a template override, otherwise use the imported default
@@ -208,6 +220,7 @@ class MCPAgent:
 
                 # Create LangChain tools directly from the client using the adapter
                 await self.adapter.create_all(self.client)
+                self._prepare_tool_names()
                 self._tools = self.adapter.tools + self.adapter.resources + self.adapter.prompts
                 logger.info(
                     f"🛠️ Created {len(self._tools)} LangChain tools from client: "
@@ -229,6 +242,7 @@ class MCPAgent:
                 await self.adapter._create_tools_from_connectors(connectors_to_use)
                 await self.adapter._create_resources_from_connectors(connectors_to_use)
                 await self.adapter._create_prompts_from_connectors(connectors_to_use)
+                self._prepare_tool_names()
                 self._tools = self.adapter.tools + self.adapter.resources + self.adapter.prompts
                 logger.info(
                     f"🛠️ Created {len(self._tools)} LangChain tools from connectors: "
@@ -317,6 +331,48 @@ class MCPAgent:
 
         except Exception:
             return str(value)
+
+    def _connector_server_names(self) -> dict[BaseConnector, str]:
+        """Map each connector to its configured server name."""
+        if self.client:
+            sessions = getattr(self, "_sessions", None)
+            if not sessions:
+                sessions = self.client.get_all_active_sessions()
+            return {session.connector: name for name, session in sessions.items()}
+        return {connector: connector.public_identifier for connector in self.connectors}
+
+    def _prepare_tool_names(self) -> None:
+        """Apply optional server prefixes and warn when tool names collide."""
+        server_names = self._connector_server_names()
+
+        if self.use_tool_prefixes and len(server_names) > 1:
+            for tool in self.adapter.tools:
+                connector = getattr(tool, "tool_connector", None)
+                server_name = server_names.get(connector)
+                if not server_name:
+                    continue
+                original_name = getattr(tool, "mcp_tool_name", tool.name)
+                tool.name = f"{_sanitize_tool_name_prefix(server_name)}_{original_name}"
+            return
+
+        tool_servers: dict[str, list[str]] = {}
+        for tool in self.adapter.tools:
+            original_name = getattr(tool, "mcp_tool_name", tool.name)
+            tool.name = original_name
+            connector = getattr(tool, "tool_connector", None)
+            server_name = server_names.get(connector)
+            if not server_name:
+                server_name = getattr(connector, "public_identifier", "unknown")
+            tool_servers.setdefault(original_name, []).append(server_name)
+
+        for tool_name, servers in tool_servers.items():
+            if len(servers) > 1:
+                formatted_servers = ", ".join(f"'{server}'" for server in servers)
+                logger.warning(
+                    f"Duplicate tool name '{tool_name}' across servers: {formatted_servers}. "
+                    "Only the last one will be available to the model. "
+                    "Pass use_tool_prefixes=True to MCPAgent to keep every tool reachable."
+                )
 
     async def _create_system_message_from_tools(self, tools: list[BaseTool]) -> None:
         """Create the system message based on provided tools using the builder."""
