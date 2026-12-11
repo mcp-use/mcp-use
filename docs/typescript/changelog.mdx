@@ -6,6 +6,17 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.13.3" description="December 2026">
+  ## Payments template
+  Patch release bundling @mcp-use/cli v5.6.3, @mcp-use/inspector v20.4.3 and create-mcp-use-app v2.2.0, with a new template for paid tools.
+
+- **New** (create-mcp-use-app): `npx create-mcp-use-app my-app --template payments` creates a server whose `generate_report` tool costs $5, paid through [Lane](https://getonlane.com) with `@getonlane/mcp-payments`. Sign-in uses Better Auth, served by the same server, so Lane knows which user to bill. It needs `LANE_API_KEY` and `BETTER_AUTH_SECRET` (`#3270`)
+- **Security** (@mcp-use/inspector): the `react-router` and `@hono/node-server` dependency ranges move to versions that fix published advisories (`#3264`)
+- **Update**: Updated @mcp-use/cli to v5.6.3
+- **Update**: Updated @mcp-use/inspector to v20.4.3; see the [Inspector changelog](/inspector/changelog)
+- **Update**: Updated create-mcp-use-app to v2.2.0
+</Update>
+
 <Update label="v2.13.2" description="December 2026">
   ## Updated bundled MCP SDK and Hono
   Patch release bundling @mcp-use/cli v5.6.2, @mcp-use/client v2.5.1, @mcp-use/agent v2.0.29 and @mcp-use/inspector v20.4.2.
