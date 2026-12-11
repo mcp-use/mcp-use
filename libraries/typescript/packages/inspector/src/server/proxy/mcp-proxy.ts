@@ -11,6 +11,7 @@ import type { Context, Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import type { ResourceChallenges } from "./resource-challenges.js";
 import {
   INSPECTOR_API_RATE_LIMIT,
   INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
@@ -73,6 +74,7 @@ interface McpProxyOptions {
   enableLogging?: boolean;
   /** Shared process-local limiter for Inspector proxy and OAuth routes. */
   rateLimiter?: RateLimiterMemory;
+  challenges?: ResourceChallenges;
   /** Optional source label for logs when Inspector shares a dev server process. */
   logPrefix?: string;
 }
@@ -299,6 +301,7 @@ export function mountMcpProxy(app: Hono, options: McpProxyOptions = {}): void {
         });
         const location = response.headers.get("location");
         if (!(response.status >= 300 && response.status < 400 && location)) {
+          options.challenges?.observe(new URL(currentUrl), response);
           return await proxyResponse(response);
         }
         if (redirectCount >= MAX_REDIRECTS) {
