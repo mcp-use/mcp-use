@@ -16,9 +16,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "^1.7.6",
+    "@better-auth/oauth-provider": "^1.7.29",
     "@hono/node-server": "^2.0.5",
-    "better-auth": "^1.7.6",
+    "better-auth": "^1.7.29",
     "hono": "^4.13.7",
     "mcp-use": "workspace:*"
   },

@@ -111,6 +111,7 @@ npx create-mcp-use-app my-project
 # Use a specific template
 npx create-mcp-use-app my-project --template mcp-apps
 npx create-mcp-use-app my-project --template mcp-server
+npx create-mcp-use-app my-project --template lane-payments
 
 # Use a GitHub repository as a template
 npx create-mcp-use-app my-project --template owner/repo
@@ -168,6 +169,15 @@ The `blank` template includes:
 - Development and production scripts
 
 Ideal for starting from an empty server and adding your own tools.
+
+### Lane Payments Template
+
+The `lane-payments` template includes:
+
+- A paid tool (`generate_report`, $5 per call) that uses [Lane](https://getonlane.com) and [`@getonlane/mcp-payments`](https://www.npmjs.com/package/@getonlane/mcp-payments) for checkout
+- Guest sign-in with [Better Auth](https://better-auth.com), served by the same server, so Lane knows which user to bill
+
+Ideal for building MCP servers that charge agents for tool calls.
 
 ### GitHub Repository Templates
 
