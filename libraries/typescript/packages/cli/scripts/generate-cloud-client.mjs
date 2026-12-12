@@ -71,6 +71,8 @@ const OPERATIONS = [
   "DELETE /api/v1/servers/{id}/alerts/rules/{ruleId}",
   "GET /api/v1/organizations/{id}/members",
   "GET /api/v1/organizations/{id}/profiles",
+  "POST /api/v1/organizations/{id}/profiles",
+  "DELETE /api/v1/organizations/{id}/profiles/{profileId}",
   "GET /api/v1/organizations/{id}/invitations",
   "POST /api/v1/organizations/{id}/invitations",
   "POST /api/v1/organizations/{id}/invitations/{invitationId}/cancel",
@@ -102,12 +104,21 @@ const RESPONSE_FIELDS = {
   "GET /api/auth/get-session": ["user.email"],
   "POST /api/auth/api-key/create": ["id", "key", "name"],
   "POST /api/auth/api-key/delete": ["success"],
-  // Names a run's profile in evals output; never its secrets.
+  // Names and lists profiles (evals output, `profiles`); never their secrets.
   "GET /api/v1/organizations/{id}/profiles": [
     "items[].id",
     "items[].label",
     "items[].account",
+    "items[].kind",
+    "items[].status",
+    "items[].reason",
+    "items[].sharing",
+    "items[].owner",
+    "items[].canUse",
+    "items[].connectedAt",
+    "items[].bindings",
   ],
+  "POST /api/v1/organizations/{id}/profiles": ["profileId"],
   "GET /api/v1/organizations": [
     "organizations[].id",
     "organizations[].name",

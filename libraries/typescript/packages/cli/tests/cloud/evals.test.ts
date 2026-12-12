@@ -6,7 +6,7 @@ import { createLiveReport, duration } from "../../src/cloud/evals/output.js";
 import type { operations } from "../../src/cloud/api/generated/types.gen.js";
 import { test } from "../helpers/cli-test.js";
 import { signIn, SIGNED_IN } from "../helpers/cloud-auth.js";
-import { server as serverFixture } from "../helpers/cloud-fixtures.js";
+import { profile, server as serverFixture } from "../helpers/cloud-fixtures.js";
 import type { FakeCloud } from "../helpers/fake-cloud.js";
 
 type Suite =
@@ -40,15 +40,16 @@ function profiles(cloud: FakeCloud): void {
   cloud.on("GET", "/api/v1/organizations/org_1/profiles", {
     body: {
       items: [
-        {
+        profile({
           id: "profile_free",
           label: "Free tier",
+          kind: "oauth",
           account: {
             email: "free@evals.test",
             name: null,
             issuerHost: "auth.test",
           },
-        },
+        }),
       ],
     },
   });
