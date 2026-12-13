@@ -95,4 +95,89 @@ describe("corsFetchMiddleware", () => {
     const response = await fetch(new Request("http://localhost/mcp"));
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
+
+  it("ignores Access-Control-Allow-Origin on the incoming request", async () => {
+    const fetch = composeFetch(
+      async () => new Response("ok", { status: 200 }),
+      corsFetchMiddleware({ origin: "https://app.example.com" })
+    );
+
+    const preflight = await fetch(
+      new Request("http://localhost/mcp", {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://app.example.com",
+          "Access-Control-Allow-Origin": "https://evil.example.com",
+        },
+      })
+    );
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://app.example.com"
+    );
+
+    const response = await fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          Origin: "https://app.example.com",
+          "Access-Control-Allow-Origin": "https://evil.example.com",
+        },
+      })
+    );
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://app.example.com"
+    );
+  });
+
+  it("appends Origin to an existing Vary response header without overwriting it", async () => {
+    const fetch = composeFetch(
+      async () =>
+        new Response("ok", {
+          headers: { Vary: "Accept-Encoding, Authorization" },
+        }),
+      corsFetchMiddleware({ origin: "https://app.example.com" })
+    );
+
+    const response = await fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: { Origin: "https://app.example.com" },
+      })
+    );
+
+    const varyTokens = (response.headers.get("Vary") ?? "")
+      .split(",")
+      .map((t) => t.trim().toLowerCase());
+    expect(varyTokens).toContain("accept-encoding");
+    expect(varyTokens).toContain("authorization");
+    expect(varyTokens).toContain("origin");
+  });
+
+  it("does not duplicate Origin or alter Vary: * when already present", async () => {
+    const withOrigin = composeFetch(
+      async () =>
+        new Response("ok", { headers: { Vary: "Accept-Encoding, origin" } }),
+      corsFetchMiddleware({ origin: "https://app.example.com" })
+    );
+    const r1 = await withOrigin(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: { Origin: "https://app.example.com" },
+      })
+    );
+    expect(r1.headers.get("Vary")).toBe("Accept-Encoding, origin");
+
+    const withStar = composeFetch(
+      async () => new Response("ok", { headers: { Vary: "*" } }),
+      corsFetchMiddleware({ origin: "https://app.example.com" })
+    );
+    const r2 = await withStar(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: { Origin: "https://app.example.com" },
+      })
+    );
+    expect(r2.headers.get("Vary")).toBe("*");
+  });
 });

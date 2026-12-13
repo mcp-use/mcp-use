@@ -40,10 +40,6 @@ function corsHeaders(
     Pick<CorsOptions, "origin">,
   request: Request
 ): HeadersInit | undefined {
-  if (request.headers.has("Access-Control-Allow-Origin")) {
-    return undefined;
-  }
-
   const requestOrigin = request.headers.get("Origin");
   const allowedOrigin = resolveAllowedOrigin(options.origin, requestOrigin);
   if (allowedOrigin === null) {
@@ -71,6 +67,16 @@ function mergeCorsHeaders(response: Response, headers: HeadersInit): Response {
   const merged = new Headers(response.headers);
   const corsHeaders = new Headers(headers);
   corsHeaders.forEach((value, key) => {
+    if (key.toLowerCase() === "vary") {
+      const existing = merged.get("Vary");
+      if (existing) {
+        const tokens = existing.split(",").map((t) => t.trim().toLowerCase());
+        if (!tokens.includes("*") && !tokens.includes(value.toLowerCase())) {
+          merged.set("Vary", `${existing}, ${value}`);
+        }
+        return;
+      }
+    }
     merged.set(key, value);
   });
   return inheritBufferedResponse(
