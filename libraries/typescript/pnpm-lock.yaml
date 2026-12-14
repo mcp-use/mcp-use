@@ -97,6 +97,7 @@ overrides:
 
 patchedDependencies:
   '@modelcontextprotocol/server@2.5.0': ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa
+  typedoc@0.28.20: 73d63871962ddc1d43e9030cdc04f700d373a826bbe21aa9a431af6745aa181b
 
 importers:
 
@@ -171,7 +172,7 @@ importers:
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.28)(supports-color@7.2.0)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.8.3)
       typedoc:
         specifier: ^0.28.20
-        version: 0.28.20(typescript@5.9.3)
+        version: 0.28.20(patch_hash=73d63871962ddc1d43e9030cdc04f700d373a826bbe21aa9a431af6745aa181b)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -20169,7 +20170,7 @@ snapshots:
       possible-typed-array-names: 1.1.0
       reflect.getprototypeof: 1.0.10
 
-  typedoc@0.28.20(typescript@5.9.3):
+  typedoc@0.28.20(patch_hash=73d63871962ddc1d43e9030cdc04f700d373a826bbe21aa9a431af6745aa181b)(typescript@5.9.3):
     dependencies:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9

@@ -154,3 +154,5 @@ allowBuilds:
 
 patchedDependencies:
   "@modelcontextprotocol/server@2.5.0": patches/@modelcontextprotocol__server@2.5.0.patch
+  # TypeDoc 0.28.20 still calls minimatch 10's matchOne API.
+  typedoc@0.28.20: patches/typedoc@0.28.20.patch
