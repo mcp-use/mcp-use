@@ -1,5 +1,12 @@
 # @mcp-use/agent
 
+## 2.0.30
+
+### Patch Changes
+
+- Updated dependencies [fa9140f]
+  - @mcp-use/client@2.5.2
+
 ## 2.0.30-canary.0
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # mcp-use
 
+## 2.13.4
+
+### Patch Changes
+
+- fa9140f: Rebuild bundled workspace code and synchronize published internal package metadata.
+- Updated dependencies [fa9140f]
+- Updated dependencies [fa9140f]
+  - @mcp-use/inspector@20.4.4
+  - @mcp-use/cli@5.6.4
+
 ## 2.13.4-canary.0
 
 ### Patch Changes
