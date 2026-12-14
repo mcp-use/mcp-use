@@ -3,4 +3,6 @@
 "@mcp-use/cli": patch
 ---
 
-Serve Skills over MCP with the official SDK catalog. Legacy and modern Skills clients can verify files using resource sizes and digests, and modern responses include caching metadata. The CLI applies the SDK's frontmatter validation during development and builds. Keep metadata values as strings and quote numeric values.
+Skill manifests include byte sizes and SHA-256 digests so clients can verify files. On `2026-07-28`, catalog responses also include cache hints.
+
+The CLI validates skills during development and builds. Quote numbers and booleans in `metadata` so all values are strings. Each skill defaults to a limit of 512 files and 16 MiB. Discovery skips hidden entries and symbolic links.

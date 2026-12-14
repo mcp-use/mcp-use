@@ -57,7 +57,7 @@ Read `references/policy.md` before deciding whether an order is eligible.
 Use `templates/confirmation.md` when the refund succeeds.
 ```
 
-The official MCP SDK validates each skill and preserves its frontmatter.
+`mcp-use dev` and `mcp-use build` validate each skill and preserve its frontmatter.
 Use strings for all `metadata` values. Quote numbers and booleans, for example
 `version: "2"`. Each skill can include up to 512 files and 16 MiB by default.
 Discovery skips hidden entries and symbolic links. Nested directories with
@@ -88,10 +88,9 @@ project root. Missing directories are silent only for automatic discovery;
 
 ## What hosts discover
 
-When skills are enabled the server declares
-`io.modelcontextprotocol/skills` with directory reads. The SDK lists each
-skill's `SKILL.md` in `resources/list`. Hosts can discover supporting files
-through the skill manifest or directory reads.
+When skills are enabled, the server advertises `io.modelcontextprotocol/skills`
+with directory reads. `resources/list` includes each skill's `SKILL.md`.
+Hosts can discover supporting files through the manifest or directory reads.
 
 - `skills/list` for a paginated catalog with SHA-256 digests and byte sizes.
 - `skills/get` to refresh or retrieve one skill by its `SKILL.md` URI.
@@ -99,11 +98,11 @@ through the skill manifest or directory reads.
 - `resources/directory/read` to inspect one directory level at a time.
 
 Follow `nextCursor` until absent on `skills/list` and `resources/directory/read`.
-On protocol version `2026-07-28`, the SDK also returns `ttlMs` and `cacheScope`
-for list, get, and directory responses.
+On protocol version `2026-07-28`, list, get, and directory responses also
+include `ttlMs` and `cacheScope`.
 
-The SDK does not inject skill text into server instructions or tool
-descriptions. Progressive disclosure and activation remain host decisions.
+Hosts decide when to load and activate skills. Skill text stays separate from
+server instructions and tool descriptions.
 
 `mcp-use dev` revalidates skills while the server runs. If one skill becomes
 invalid, the development server reloads with that skill omitted from the
@@ -114,7 +113,7 @@ than serving stale skill content.
 
 `mcp-use build` remains strict: an invalid skill catalog fails the build.
 Successful builds embed the validated snapshot, so the production server does
-not need the source skill directory. The server builds the SDK catalog once
+not need the source skill directory. The server builds the catalog once
 from the embedded files, including on Edge runtimes without filesystem access.
 
 ## Specifications

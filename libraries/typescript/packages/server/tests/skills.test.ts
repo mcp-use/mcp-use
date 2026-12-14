@@ -101,6 +101,19 @@ describe("skill discovery", () => {
     expect(await discoverConfiguredSkills(false, cwd)).toBeUndefined();
   });
 
+  it("warns when a skills directory has no SKILL.md", async () => {
+    const cwd = project();
+    const directory = join(cwd, "skills");
+    mkdirSync(directory);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await discoverConfiguredSkills(undefined, cwd))?.skills).toEqual(
+      []
+    );
+    expect(warn).toHaveBeenCalledWith(
+      `[mcp-use] Skills directory is empty: ${directory}`
+    );
+  });
+
   it("silently disables an absent convention but errors when forced", async () => {
     const cwd = project();
     expect(await discoverConfiguredSkills(undefined, cwd)).toBeUndefined();
@@ -185,7 +198,7 @@ describe("skill discovery", () => {
     );
   });
 
-  it("uses the SDK metadata rules before publishing a build", async () => {
+  it("rejects numeric metadata values before publishing a build", async () => {
     const cwd = project();
     writeSkill(cwd, "billing", "billing", "metadata:\n  version: 2");
     await expect(discoverConfiguredSkills(undefined, cwd)).rejects.toThrow(
@@ -386,7 +399,7 @@ describe("Skills over MCP wire", () => {
   });
 
   it.each(["2026-07-28", "2025-11-25"] as const)(
-    "serves legacy snapshots to the SDK SkillsClient on %s",
+    "serves legacy snapshots to SkillsClient on %s",
     async (version) => {
       const snapshot: SkillsSnapshot = {
         skills: [

@@ -7,7 +7,7 @@ import type { SkillsSnapshot } from "./types.js";
 const catalogKey = Symbol.for("mcp-use.skillsCatalog");
 
 /**
- * Turn build-time files back into a storage adapter for the SDK. Retain
+ * Rebuild a catalog from files embedded at build time. Retain
  * empty directories, which a flat file record cannot represent, and derive
  * manifests from the bytes so snapshots built before resource sizes were
  * included also work with verified clients.

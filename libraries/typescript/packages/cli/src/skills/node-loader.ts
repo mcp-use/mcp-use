@@ -112,7 +112,7 @@ export async function discoverConfiguredSkills(
     throw new Error(`Skills path is not a directory: ${skillsRoot}`);
   }
 
-  // The CLI bundles the SDK into lazy chunks to keep the standalone install small.
+  // Load catalog support only when the project has a skills directory.
   const { SkillCatalogError, SkillsExtension } =
     // eslint-disable-next-line import/no-extraneous-dependencies
     await import("@modelcontextprotocol/server/ext/skills");
@@ -132,8 +132,8 @@ export async function discoverConfiguredSkills(
     return undefined;
   }
 
-  // The SDK walks, validates and hashes the files. Retain exactly the bytes
-  // it read, so an edit during a build cannot change an embedded resource.
+  // Embed the exact bytes hashed by SkillsExtension.load, even if a file
+  // changes during the build.
   const load = () =>
     SkillsExtension.load(
       {
@@ -191,6 +191,10 @@ export async function discoverConfiguredSkills(
     }
   }
 
+  if (catalog.entries.length === 0 && omitted.size === 0) {
+    console.warn(`[mcp-use] Skills directory is empty: ${skillsRoot}`);
+  }
+
   const resources = new Map<string, SkillResourceSnapshot>();
   const skills = catalog.entries.map(
     ({ uri, frontmatter, resources: manifest }) => {
@@ -228,7 +232,7 @@ export async function discoverConfiguredSkills(
       }))
       .sort((a, b) => a.uri.localeCompare(b.uri)),
   };
-  // Direct Node serving and dev can reuse the SDK catalog. JSON snapshots
+  // Node and dev servers can reuse the validated catalog. JSON snapshots
   // include only the portable files and metadata needed by deployed servers.
   return Object.defineProperty(snapshot, Symbol.for("mcp-use.skillsCatalog"), {
     value: catalog,
