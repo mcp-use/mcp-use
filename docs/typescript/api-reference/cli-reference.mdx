@@ -753,6 +753,18 @@ mcp-use alerts options [options]
 
 Use the [dashboard YAML format](https://docs.manufact.com/dashboard/alerts). Choose a minimum traffic count alongside rate thresholds and separate trigger/recovery thresholds. `alerts options` lists current metrics.
 
+## Events commands
+
+### `events subscriptions`
+
+List the active [MCP Events](/typescript/server/events) subscriptions (webhook and poll) on a deployed server.
+
+```bash
+mcp-use events subscriptions [options]
+```
+
+The table shows each subscription's event, arguments, client, dialect, delivery (the callback origin, or `poll`), and when it was created, last refreshed and must be refreshed by.
+
 ## Evals commands
 
 Keep eval suites in your repository as YAML files, push them to Manufact Cloud,
@@ -1136,7 +1148,7 @@ Destructive removals and deployment promotion/stopping require `--yes` without a
 
 ## `client`
 
-**Purpose:** Save HTTP MCP server connections, call tools, read resources, get prompts, and manage OAuth credentials from the terminal.
+**Purpose:** Save HTTP MCP server connections, call tools, read resources, get prompts, poll or subscribe to MCP Events, and manage OAuth credentials from the terminal.
 
 **Syntax:**
 
@@ -1155,12 +1167,13 @@ mcp-use client <name> <scope> <action>
 
 **Per-server scopes:**
 
-| Scope       | Actions                                                             |
-| ----------- | ------------------------------------------------------------------- |
-| `tools`     | `list`, `describe <tool>`, `call <tool> [args...] [--timeout <ms>]` |
-| `resources` | `list`, `read <uri>`                                                |
-| `prompts`   | `list`, `get <prompt> [args...]`                                    |
-| `auth`      | `login`, `status`, `logout [--yes]`                                 |
+| Scope       | Actions                                                                                                                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools`     | `list`, `describe <tool>`, `call <tool> [args...] [--timeout <ms>]`                                                                                                                                      |
+| `resources` | `list`, `read <uri>`                                                                                                                                                                                     |
+| `prompts`   | `list`, `get <prompt> [args...]`                                                                                                                                                                         |
+| `events`    | `list`, `poll <event> [args...] [--cursor <cursor>] [--follow] [--max-events <n>]`, `subscribe <event> --url <url> [args...] [--secret <whsec>] [--ttl <ms>]`, `unsubscribe <event> --url <url> [args...]` |
+| `auth`      | `login`, `status`, `logout [--yes]`                                                                                                                                                                      |
 
 Every action in this table accepts `--json` except where the top-level table does not advertise it.
 
@@ -1173,6 +1186,7 @@ mcp-use client local tools list
 mcp-use client local tools call read_file path=/tmp/test.txt
 mcp-use client local resources read "file:///tmp/data.json"
 mcp-use client local prompts get greeting name=Alice
+mcp-use client local events poll message.created channel_id=c1 --follow
 mcp-use client local auth login
 mcp-use client local auth status
 ```
@@ -1190,7 +1204,8 @@ mcp-use client local auth status
   selects only the legacy wire. `modern` selects the stateless, sessionless
   modern wire with no fallback.
 - Repeated `-H, --header <"Key: Value">` options store static headers as credentials.
-- Tool and prompt arguments accept `key=value`, `key:=<json>`, or a single JSON object argument.
+- Tool, prompt and event arguments accept `key=value`, `key:=<json>`, or a single JSON object argument.
+- `events poll` starts from now unless you pass `--cursor`. `events subscribe` also refreshes an existing subscription, and generates and prints a signing secret unless you pass `--secret`. See [MCP Events](/typescript/server/events).
 - `--json` may appear anywhere after `client`. Success emits exactly one JSON value to stdout. Errors emit exactly one JSON error envelope to stderr and no stdout value.
 - Calls, resource reads, and prompt gets emit raw MCP result envelopes. Lists emit arrays, and `tools describe` emits one tool object.
 - Tool `isError` results exit `1` and retain the original protocol result in `error.details` under `--json`; they and auth-like error text are not interpreted as OAuth challenges.
