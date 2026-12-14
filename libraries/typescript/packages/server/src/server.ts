@@ -2469,7 +2469,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     return "mixed";
   }
 
-  /** Adapt SDK result envelopes to the typed list middleware's item arrays. */
+  /** Expose item arrays to list filters while preserving pagination and metadata. */
   #installListMiddleware(server: SdkMcpServer): void {
     type ListMethod = "tools/list" | "resources/list" | "prompts/list";
     type ListResultKey<M extends ListMethod> = M extends "tools/list"
