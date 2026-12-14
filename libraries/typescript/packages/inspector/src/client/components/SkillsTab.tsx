@@ -42,6 +42,8 @@ type ResourceContent = {
 type LoadedResource = ResourceContent & {
   digest: string;
   digestValid: boolean;
+  /** False when the byte length differs from the advertised SEP-2640 size. */
+  sizeValid: boolean;
   frontmatterValid?: boolean;
 };
 
@@ -213,7 +215,8 @@ export function SkillsTab({
     try {
       const current = (await getSkill(catalogSkill.uri)).skill;
       const manifest = current.resources ?? [];
-      const expected = manifest.find((item) => item.uri === uri)?.digest;
+      const entry = manifest.find((item) => item.uri === uri);
+      const expected = entry?.digest;
       if (!expected)
         throw new Error(`Resource is missing from the skill manifest: ${uri}`);
       const result = await readResource(uri);
@@ -231,6 +234,9 @@ export function SkillsTab({
         ...content,
         digest: actual,
         digestValid: actual === expected,
+        sizeValid:
+          entry?.size === undefined ||
+          bytesOf(content).byteLength === entry.size,
         ...(isRoot && {
           frontmatterValid:
             parsed !== null && equalJson(parsed, current.frontmatter),
@@ -295,6 +301,12 @@ export function SkillsTab({
               content.uri !== resource.uri
             ) {
               throw new Error("unexpected resources/read response");
+            }
+            if (
+              resource.size !== undefined &&
+              bytesOf(content).byteLength !== resource.size
+            ) {
+              throw new Error("size mismatch");
             }
             if ((await sha256(content)) !== resource.digest) {
               throw new Error("digest mismatch");
@@ -601,16 +613,22 @@ export function SkillsTab({
                 {loaded && (
                   <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     <Badge
-                      variant={loaded.digestValid ? "secondary" : "destructive"}
+                      variant={
+                        loaded.digestValid && loaded.sizeValid
+                          ? "secondary"
+                          : "destructive"
+                      }
                     >
-                      {loaded.digestValid ? (
+                      {loaded.digestValid && loaded.sizeValid ? (
                         <CheckCircle2 className="mr-1 size-3" />
                       ) : (
                         <ShieldAlert className="mr-1 size-3" />
                       )}
-                      {loaded.digestValid
-                        ? "Digest verified"
-                        : "Digest mismatch"}
+                      {!loaded.sizeValid
+                        ? "Size mismatch"
+                        : loaded.digestValid
+                          ? "Digest verified"
+                          : "Digest mismatch"}
                     </Badge>
                     {loaded.frontmatterValid !== undefined && (
                       <Badge
@@ -643,10 +661,10 @@ export function SkillsTab({
                   <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                     No content yet
                   </div>
-                ) : !loaded.digestValid ? (
+                ) : !loaded.digestValid || !loaded.sizeValid ? (
                   <div className="m-4 rounded-lg border border-destructive/40 p-6 text-sm text-destructive">
                     Preview blocked because the resource bytes do not match the
-                    advertised digest.
+                    advertised {loaded.sizeValid ? "digest" : "size"}.
                   </div>
                 ) : !formattedMode ? (
                   <pre className="min-h-full p-4 font-mono text-xs whitespace-pre-wrap break-words [overflow-wrap:anywhere]">

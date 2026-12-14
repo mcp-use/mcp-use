@@ -291,6 +291,7 @@ export function discoverConfiguredSkills(
             name: basename(file),
             mimeType: type,
             digest,
+            size: bytes.length,
             ...(isTextMime(type)
               ? { text: bytes.toString("utf8") }
               : { blob: bytes.toString("base64") }),
@@ -322,7 +323,11 @@ export function discoverConfiguredSkills(
           skill: {
             uri: skillUri(skillsRoot, skillRoot, skillFile),
             frontmatter: metadata,
-            resources: resources.map(({ uri, digest }) => ({ uri, digest })),
+            resources: resources.map(({ uri, digest, size }) => ({
+              uri,
+              digest,
+              size,
+            })),
           },
           resources,
           directories,

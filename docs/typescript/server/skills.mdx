@@ -61,7 +61,7 @@ Use `templates/confirmation.md` when the refund succeeds.
 
 All frontmatter fields are preserved. Supporting text, scripts, data, and
 binary files are exposed as individual MCP resources with raw-byte SHA-256
-digests. Nested directories containing their own `SKILL.md` are published as
+digests and byte sizes. Nested directories containing their own `SKILL.md` are published as
 independent skills as well as supporting content of their parent skill.
 
 ## Configure discovery
@@ -91,7 +91,8 @@ project root. Missing directories are silent only for automatic discovery;
 When skills are enabled the server declares
 `io.modelcontextprotocol/skills` with directory reads. Hosts use:
 
-- `skills/list` for the deterministic skill catalog and complete digest sets.
+- `skills/list` for the deterministic skill catalog and complete digest and
+  size sets.
 - `skills/get` to refresh or retrieve one skill by its `SKILL.md` URI.
 - `resources/read` for individual text or binary files.
 - `resources/directory/read` to inspect one directory level at a time.

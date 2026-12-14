@@ -5,7 +5,11 @@ import {
   type StandardSchemaV1,
 } from "@modelcontextprotocol/server";
 
-import type { SkillsSnapshot } from "./types.js";
+import type {
+  SkillResourceSnapshot,
+  SkillSnapshotEntry,
+  SkillsSnapshot,
+} from "./types.js";
 
 function schema<T>(
   validateValue: (value: unknown) => T
@@ -69,6 +73,48 @@ function decodePathSegment(value: string): string {
   }
 }
 
+/** Byte length of one snapshot resource's raw content. */
+function contentSize(resource: SkillResourceSnapshot): number {
+  if (resource.text !== undefined) {
+    return new TextEncoder().encode(resource.text).byteLength;
+  }
+  const blob = resource.blob;
+  const padding = blob.endsWith("==") ? 2 : blob.endsWith("=") ? 1 : 0;
+  return Math.floor((blob.length * 3) / 4) - padding;
+}
+
+const sizedSkillsBySnapshot = new WeakMap<
+  SkillsSnapshot,
+  SkillSnapshotEntry[]
+>();
+
+/**
+ * Skill entries whose every resource carries the SEP-2640 `size`.
+ *
+ * Snapshots from current tooling already carry it. For older snapshots the
+ * size is derived from the matching resource content. Snapshots are
+ * immutable, so the result is computed once and reused across requests.
+ */
+function sizedSkills(snapshot: SkillsSnapshot): SkillSnapshotEntry[] {
+  const cached = sizedSkillsBySnapshot.get(snapshot);
+  if (cached !== undefined) return cached;
+  const contents = new Map(
+    snapshot.resources.map((resource) => [resource.uri, resource])
+  );
+  const sized = snapshot.skills.map((skill) => ({
+    ...skill,
+    resources: skill.resources.map((entry) => {
+      if (entry.size !== undefined) return entry;
+      const content = contents.get(entry.uri);
+      return content === undefined
+        ? entry
+        : { ...entry, size: content.size ?? contentSize(content) };
+    }),
+  }));
+  sizedSkillsBySnapshot.set(snapshot, sized);
+  return sized;
+}
+
 /**
  * Register SEP-2640 handlers and skill resources on one SDK server.
  *
@@ -81,7 +127,8 @@ export function registerSkillsRuntime(
   server: McpServer,
   snapshot: SkillsSnapshot
 ): void {
-  const skills = new Map(snapshot.skills.map((skill) => [skill.uri, skill]));
+  const entries = sizedSkills(snapshot);
+  const skills = new Map(entries.map((skill) => [skill.uri, skill]));
   for (const resource of snapshot.resources) {
     server.registerResource(
       resource.uri,
@@ -104,7 +151,7 @@ export function registerSkillsRuntime(
   server.server.setRequestHandler(
     "skills/list",
     { params: listParams, result: anyResult },
-    async () => ({ skills: snapshot.skills })
+    async () => ({ skills: entries })
   );
   server.server.setRequestHandler(
     "skills/get",

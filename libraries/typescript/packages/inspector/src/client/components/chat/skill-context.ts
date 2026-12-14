@@ -53,9 +53,10 @@ async function readVerifiedResource(options: {
   uri: string;
   readResource: (uri: string) => Promise<{ contents: ResourceContent[] }>;
 }): Promise<ResourceContent> {
-  const expected = options.skill.resources?.find(
+  const entry = options.skill.resources?.find(
     (resource) => resource.uri === options.uri
-  )?.digest;
+  );
+  const expected = entry?.digest;
   if (!expected) throw new Error("Resource is not part of the skill manifest");
   const response = await options.readResource(options.uri);
   const content = response.contents[0];
@@ -65,6 +66,15 @@ async function readVerifiedResource(options: {
     content.uri !== options.uri
   ) {
     throw new Error("resources/read returned an unexpected resource");
+  }
+  // SEP-2640: a byte length that differs from the entry's size is a
+  // verification failure, like a digest mismatch. Servers built on older
+  // drafts omit size, so it is only checked when advertised.
+  if (
+    entry?.size !== undefined &&
+    contentBytes(content).byteLength !== entry.size
+  ) {
+    throw new Error(`Skill resource size mismatch for ${options.uri}`);
   }
   const actual = await digestOf(content);
   if (actual !== expected) {

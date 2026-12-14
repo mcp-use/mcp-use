@@ -172,7 +172,20 @@ describe("skill discovery", () => {
       mimeType: "image/png",
       blob: binary.toString("base64"),
       digest: `sha256:${createHash("sha256").update(binary).digest("hex")}`,
+      size: 4,
     });
+    expect(parentSkill?.resources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          uri: "skill://billing/refunds/logo.png",
+          size: 4,
+        }),
+        expect.objectContaining({
+          uri: "skill://billing/policy.md",
+          size: 7,
+        }),
+      ])
+    );
   });
 
   it("validates YAML and Agent Skills names", () => {
@@ -342,6 +355,94 @@ describe("Skills over MCP wire", () => {
         uri: "skill://refunds/templates/empty",
       })
     ).toMatchObject({ result: { resources: [] } });
+  });
+
+  it("advertises each resource's byte size on skills/list and skills/get", async () => {
+    const cwd = project();
+    const directory = writeSkill(cwd, "refunds", "refunds");
+    writeFileSync(join(directory, "notes.md"), "caf\u00e9\n");
+    writeFileSync(join(directory, "image.png"), Buffer.from([0, 255]));
+    const server = serverWith(discoverConfiguredSkills(undefined, cwd));
+    const manifestSize = readFileSync(join(directory, "SKILL.md")).length;
+    const expected = [
+      { uri: "skill://refunds/SKILL.md", size: manifestSize },
+      { uri: "skill://refunds/image.png", size: 2 },
+      { uri: "skill://refunds/notes.md", size: 6 },
+    ];
+    const sizes = (entry: {
+      resources: Array<{ uri: string; size: unknown }>;
+    }) =>
+      entry.resources
+        .map(({ uri, size }) => ({ uri, size }))
+        .sort((left, right) => (left.uri < right.uri ? -1 : 1));
+
+    const listed = (await request(server, "skills/list")) as {
+      result: {
+        skills: Array<{ resources: Array<{ uri: string; size: unknown }> }>;
+      };
+    };
+    expect(sizes(listed.result.skills[0]!)).toEqual(expected);
+    const got = (await request(server, "skills/get", {
+      uri: "skill://refunds/SKILL.md",
+    })) as {
+      result: { skill: { resources: Array<{ uri: string; size: unknown }> } };
+    };
+    expect(sizes(got.result.skill)).toEqual(expected);
+  });
+
+  it("derives sizes for snapshots from tooling that predates size", async () => {
+    const entry = (uri: string) => ({
+      uri,
+      digest: `sha256:${"0".repeat(64)}`,
+    });
+    const server = serverWith({
+      skills: [
+        {
+          uri: "skill://refunds/SKILL.md",
+          frontmatter: { name: "refunds", description: "Refund orders" },
+          resources: [
+            entry("skill://refunds/SKILL.md"),
+            entry("skill://refunds/one.bin"),
+            entry("skill://refunds/three.bin"),
+          ],
+        },
+      ],
+      resources: [
+        {
+          ...entry("skill://refunds/SKILL.md"),
+          name: "SKILL.md",
+          mimeType: "text/markdown",
+          text: "caf\u00e9\n",
+        },
+        {
+          ...entry("skill://refunds/one.bin"),
+          name: "one.bin",
+          mimeType: "application/octet-stream",
+          blob: Buffer.from([7]).toString("base64"),
+        },
+        {
+          ...entry("skill://refunds/three.bin"),
+          name: "three.bin",
+          mimeType: "application/octet-stream",
+          blob: Buffer.from([1, 2, 3]).toString("base64"),
+        },
+      ],
+      directories: [{ uri: "skill://refunds", name: "refunds" }],
+    });
+
+    expect(await request(server, "skills/list")).toMatchObject({
+      result: {
+        skills: [
+          {
+            resources: [
+              { uri: "skill://refunds/SKILL.md", size: 6 },
+              { uri: "skill://refunds/one.bin", size: 1 },
+              { uri: "skill://refunds/three.bin", size: 3 },
+            ],
+          },
+        ],
+      },
+    });
   });
 
   it("serves same-named files from multiple skills", async () => {

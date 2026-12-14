@@ -7,6 +7,11 @@ export interface SkillResource {
   uri: string;
   /** SHA-256 digest of the raw resource bytes. */
   digest: string;
+  /**
+   * Length in bytes of the raw resource content covered by `digest`.
+   * Required by SEP-2640; servers built on older drafts may omit it.
+   */
+  size?: number;
 }
 
 /** One skill catalog entry returned by `skills/list` or `skills/get`. */

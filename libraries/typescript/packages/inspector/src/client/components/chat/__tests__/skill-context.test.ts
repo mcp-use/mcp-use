@@ -73,6 +73,42 @@ describe("skill chat context", () => {
     ).rejects.toThrow("digest mismatch");
   });
 
+  it("blocks bytes whose length differs from the advertised size", async () => {
+    const sized: Skill = {
+      ...skill,
+      resources: [
+        { uri: skill.uri, digest, size: Buffer.byteLength(source) + 1 },
+      ],
+    };
+    const connection = createSkillContextConnection({
+      skills: [sized],
+      getSkill: async () => ({ skill: sized }),
+      readResource: async () => ({
+        contents: [{ uri: skill.uri, text: source }],
+      }),
+    });
+    await expect(
+      connection!.callTool(READ_SKILL_TOOL, { skillUri: skill.uri })
+    ).rejects.toThrow("size mismatch");
+  });
+
+  it("accepts bytes that match both the advertised size and digest", async () => {
+    const sized: Skill = {
+      ...skill,
+      resources: [{ uri: skill.uri, digest, size: Buffer.byteLength(source) }],
+    };
+    const connection = createSkillContextConnection({
+      skills: [sized],
+      getSkill: async () => ({ skill: sized }),
+      readResource: async () => ({
+        contents: [{ uri: skill.uri, text: source }],
+      }),
+    });
+    await expect(
+      connection!.callTool(READ_SKILL_TOOL, { skillUri: skill.uri })
+    ).resolves.toMatchObject({ content: [{ type: "text", text: source }] });
+  });
+
   it("only reads resources from the refreshed skill manifest", async () => {
     const staleResourceUri = "skill://shop/refunds/references/stale.md";
     const catalogSkill: Skill = {
