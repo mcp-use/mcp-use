@@ -1,15 +1,10 @@
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { basename, isAbsolute, relative, resolve, sep } from "node:path";
-import { parseDocument } from "./vendor/yaml-2.8.3.min.js";
-
+import { existsSync, lstatSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep, posix } from "node:path";
 import type {
   SkillResourceSnapshot,
   SkillsOptions,
   SkillsSnapshot,
 } from "./types.js";
-
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Optional controls for Node-only skill discovery. */
 export interface SkillsDiscoveryOptions {
@@ -85,101 +80,6 @@ function mimeType(path: string): string {
   );
 }
 
-function isTextMime(value: string): boolean {
-  return (
-    value.startsWith("text/") ||
-    value === "application/json" ||
-    value === "application/yaml" ||
-    value === "application/xml" ||
-    value === "image/svg+xml"
-  );
-}
-
-function walk(root: string): { files: string[]; directories: string[] } {
-  const files: string[] = [];
-  const directories: string[] = [root];
-  const visit = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true }).sort(
-      (left, right) => left.name.localeCompare(right.name)
-    )) {
-      const path = resolve(directory, entry.name);
-      const stat = lstatSync(path);
-      if (stat.isSymbolicLink()) continue;
-      if (stat.isDirectory()) {
-        directories.push(path);
-        visit(path);
-      } else if (stat.isFile()) files.push(path);
-    }
-  };
-  visit(root);
-  return { files, directories };
-}
-
-function skillUri(skillsRoot: string, skillRoot: string, file: string): string {
-  const skillSegments = relative(skillsRoot, skillRoot)
-    .split(sep)
-    .map(encodeURIComponent);
-  const fileSegments = relative(skillRoot, file)
-    .split(sep)
-    .map(encodeURIComponent);
-  const [authority, ...path] = [...skillSegments, ...fileSegments];
-  return `skill://${authority ?? ""}/${path.join("/")}`;
-}
-
-function frontmatter(path: string): Record<string, unknown> {
-  const source = readFileSync(path, "utf8");
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
-  if (match?.[1] === undefined) {
-    throw new Error(`${path}: SKILL.md must begin with YAML frontmatter`);
-  }
-  const document = parseDocument(match[1], { prettyErrors: true });
-  if (document.errors.length > 0) {
-    throw new Error(
-      `${path}: invalid YAML frontmatter: ${document.errors[0]?.message}`
-    );
-  }
-  let value: unknown;
-  try {
-    value = document.toJSON();
-  } catch (error) {
-    throw new Error(
-      `${path}: invalid YAML frontmatter: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error }
-    );
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`${path}: frontmatter must be a YAML mapping`);
-  }
-  const result = value as Record<string, unknown>;
-  const name = result["name"];
-  const description = result["description"];
-  if (
-    typeof name !== "string" ||
-    name.length < 1 ||
-    name.length > 64 ||
-    !SKILL_NAME.test(name)
-  ) {
-    throw new Error(
-      `${path}: name must be 1-64 lowercase letters, digits, or single hyphens`
-    );
-  }
-  if (name !== basename(resolve(path, ".."))) {
-    throw new Error(
-      `${path}: frontmatter name must match its parent directory`
-    );
-  }
-  if (
-    typeof description !== "string" ||
-    description.trim() === "" ||
-    description.length > 1024
-  ) {
-    throw new Error(
-      `${path}: description must be a non-empty string of at most 1024 characters`
-    );
-  }
-  return result;
-}
-
 /**
  * Discover and validate a static Skills over MCP snapshot from disk.
  *
@@ -190,12 +90,12 @@ function frontmatter(path: string): Record<string, unknown> {
  *
  * @internal
  */
-export function discoverConfiguredSkills(
+export async function discoverConfiguredSkills(
   config: boolean | SkillsOptions | undefined,
   projectRoot: string,
   conventionalDirectory = "skills",
   options?: SkillsDiscoveryOptions
-): SkillsSnapshot | undefined {
+): Promise<SkillsSnapshot | undefined> {
   if (config === false) return undefined;
   const forced =
     config === true || (typeof config === "object" && config !== null);
@@ -212,147 +112,125 @@ export function discoverConfiguredSkills(
     throw new Error(`Skills path is not a directory: ${skillsRoot}`);
   }
 
-  const { files: allFiles, directories: allDirectories } = walk(skillsRoot);
-  const skillFiles = allFiles.filter((file) => basename(file) === "SKILL.md");
-  if (skillFiles.length === 0) {
-    console.warn(`[mcp-use] Skills directory is empty: ${skillsRoot}`);
-  }
+  // The CLI bundles the SDK into lazy chunks to keep the standalone install small.
+  const { SkillCatalogError, SkillsExtension } =
+    // eslint-disable-next-line import/no-extraneous-dependencies
+    await import("@modelcontextprotocol/server/ext/skills");
+  const { nodeSkillFiles } =
+    // eslint-disable-next-line import/no-extraneous-dependencies
+    await import("@modelcontextprotocol/server/ext/skills/node");
+  const disk = nodeSkillFiles(skillsRoot);
+  const omitted = new Set<string>();
+  const contents = new Map<string, Buffer>();
+  const roots = new Set<string>();
+  const directories = new Set<string>();
 
-  const invalidSkillRoots: string[] = [];
-  const readResourceFile = options?.readResourceFile ?? readFileSync;
-  const omitInvalidSkill = (skillRoot: string, error: unknown): void => {
-    const invalidSkill =
-      error instanceof Error ? error : new Error(String(error));
-    if (options?.onInvalidSkill === undefined) throw invalidSkill;
-    invalidSkillRoots.push(skillRoot);
-    options.onInvalidSkill(invalidSkill);
-  };
-  const validSkills: Array<{
-    skillFile: string;
-    skillRoot: string;
-    metadata: Record<string, unknown>;
-  }> = [];
-  for (const skillFile of skillFiles) {
-    const skillRoot = resolve(skillFile, "..");
-    try {
-      if (skillRoot === skillsRoot) {
-        throw new Error(
-          `${skillFile}: SKILL.md must be inside a named child directory`
-        );
-      }
-      validSkills.push({
-        skillFile,
-        skillRoot,
-        metadata: frontmatter(skillFile),
-      });
-    } catch (error) {
-      omitInvalidSkill(skillRoot, error);
+  function containingSkill(path: string): string | undefined {
+    for (let dir = path; dir && dir !== "."; dir = posix.dirname(dir)) {
+      if (roots.has(dir)) return dir;
     }
+    return undefined;
   }
 
-  const isWithinInvalidDescendant = (
-    path: string,
-    skillRoot: string
-  ): boolean =>
-    invalidSkillRoots.some(
-      (invalidRoot) =>
-        invalidRoot.startsWith(`${skillRoot}${sep}`) &&
-        (path === invalidRoot || path.startsWith(`${invalidRoot}${sep}`))
+  // The SDK walks, validates and hashes the files. Retain exactly the bytes
+  // it read, so an edit during a build cannot change an embedded resource.
+  const load = () =>
+    SkillsExtension.load(
+      {
+        async list(dir) {
+          const entries = (await disk.list(dir)).filter(
+            ({ kind, name }) =>
+              kind !== "unsupported" &&
+              !name.startsWith(".") &&
+              !omitted.has(posix.join(dir, name))
+          );
+          if (
+            entries.some(
+              ({ name, kind }) => name === "SKILL.md" && kind === "file"
+            )
+          )
+            roots.add(dir);
+          directories.add(dir);
+          return entries;
+        },
+        async read(path) {
+          let bytes = contents.get(path);
+          if (!bytes) {
+            bytes =
+              options?.readResourceFile?.(resolve(skillsRoot, path)) ??
+              Buffer.from(await disk.read(path));
+            contents.set(path, bytes);
+          }
+          return bytes;
+        },
+      },
+      { strict: true }
     );
 
-  const successfulSkills: Array<{
-    skill: SkillsSnapshot["skills"][number];
-    resources: SkillResourceSnapshot[];
-    directories: SkillsSnapshot["directories"];
-  }> = [];
-  // Process descendants first. If a nested skill has an unreadable resource,
-  // it is omitted before its parent manifest is assembled, so none of the
-  // invalid child's files or directories can leak into the parent.
-  validSkills
-    .sort(
-      (left, right) =>
-        relative(skillsRoot, right.skillRoot).split(sep).length -
-        relative(skillsRoot, left.skillRoot).split(sep).length
-    )
-    .forEach(({ skillFile, skillRoot, metadata }) => {
-      try {
-        const files = allFiles.filter(
-          (file) =>
-            file.startsWith(`${skillRoot}${sep}`) &&
-            !isWithinInvalidDescendant(file, skillRoot)
-        );
-        const resources = files.map((file) => {
-          const bytes = readResourceFile(file);
-          const uri = skillUri(skillsRoot, skillRoot, file);
-          const type = mimeType(file);
-          const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-          return {
-            uri,
-            name: basename(file),
-            mimeType: type,
-            digest,
-            ...(isTextMime(type)
-              ? { text: bytes.toString("utf8") }
-              : { blob: bytes.toString("base64") }),
-          };
-        });
-        const root = skillUri(skillsRoot, skillRoot, skillFile).replace(
-          /\/SKILL\.md$/,
-          ""
-        );
-        const directories = allDirectories
-          .filter(
-            (directoryPath) =>
-              directoryPath === skillRoot ||
-              (directoryPath.startsWith(`${skillRoot}${sep}`) &&
-                !isWithinInvalidDescendant(directoryPath, skillRoot))
-          )
-          .map((directoryPath) => {
-            const rel = relative(skillRoot, directoryPath);
-            const uri =
-              rel === ""
-                ? root
-                : `${root}/${rel.split(sep).map(encodeURIComponent).join("/")}`;
-            return {
-              uri,
-              name: rel === "" ? basename(skillRoot) : basename(directoryPath),
-            };
-          });
-        successfulSkills.push({
-          skill: {
-            uri: skillUri(skillsRoot, skillRoot, skillFile),
-            frontmatter: metadata,
-            resources: resources.map(({ uri, digest }) => ({ uri, digest })),
-          },
-          resources,
-          directories,
-        });
-      } catch (error) {
-        omitInvalidSkill(skillRoot, error);
+  // A bad nested skill must also disappear from its parent's manifest.
+  // Rebuild after filtering the failed subtrees only in development.
+  let catalog;
+  for (;;) {
+    roots.clear();
+    directories.clear();
+    try {
+      catalog = await load();
+      break;
+    } catch (error) {
+      if (!(error instanceof SkillCatalogError) || !options?.onInvalidSkill)
+        throw error;
+      const before = omitted.size;
+      for (const { path, message } of error.problems) {
+        const root = containingSkill(path);
+        if (root || path === "SKILL.md") {
+          omitted.add(root ?? path);
+          options.onInvalidSkill(new Error(`${path}: ${message}`));
+        }
       }
-    });
-
-  const resourcesByUri = new Map<string, SkillResourceSnapshot>();
-  const directoriesByUri = new Map<string, { uri: string; name: string }>();
-  for (const { resources, directories } of successfulSkills) {
-    for (const resource of resources) {
-      if (!resourcesByUri.has(resource.uri)) {
-        resourcesByUri.set(resource.uri, resource);
-      }
-    }
-    for (const directory of directories) {
-      directoriesByUri.set(directory.uri, directory);
+      if (omitted.size === before) throw error;
     }
   }
-  const skills = successfulSkills.map(({ skill }) => skill);
-  skills.sort((left, right) => left.uri.localeCompare(right.uri));
-  return {
+
+  const resources = new Map<string, SkillResourceSnapshot>();
+  const skills = catalog.entries.map(
+    ({ uri, frontmatter, resources: manifest }) => {
+      if (manifest === "dynamic")
+        throw new Error("Cannot embed a dynamic skill");
+      for (const { uri: fileUri, digest } of manifest) {
+        if (resources.has(fileUri)) continue;
+        const path = decodeURIComponent(fileUri.slice("skill://".length));
+        const bytes = contents.get(path)!;
+        const text = bytes.toString("utf8");
+        resources.set(fileUri, {
+          uri: fileUri,
+          name: posix.basename(path),
+          mimeType: mimeType(path),
+          digest,
+          ...(Buffer.from(text).equals(bytes)
+            ? { text }
+            : { blob: bytes.toString("base64") }),
+        });
+      }
+      return { uri, frontmatter, resources: manifest };
+    }
+  );
+
+  const snapshot = {
     skills,
-    resources: [...resourcesByUri.values()].sort((left, right) =>
-      left.uri.localeCompare(right.uri)
+    resources: [...resources.values()].sort((a, b) =>
+      a.uri.localeCompare(b.uri)
     ),
-    directories: [...directoriesByUri.values()].sort((left, right) =>
-      left.uri.localeCompare(right.uri)
-    ),
+    directories: [...directories]
+      .filter((dir) => containingSkill(dir) !== undefined)
+      .map((dir) => ({
+        uri: "skill://" + dir.split("/").map(encodeURIComponent).join("/"),
+        name: posix.basename(dir),
+      }))
+      .sort((a, b) => a.uri.localeCompare(b.uri)),
   };
+  // Direct Node serving and dev can reuse the SDK catalog. JSON snapshots
+  // include only the portable files and metadata needed by deployed servers.
+  return Object.defineProperty(snapshot, Symbol.for("mcp-use.skillsCatalog"), {
+    value: catalog,
+  });
 }

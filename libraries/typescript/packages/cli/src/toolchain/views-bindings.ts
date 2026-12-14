@@ -153,7 +153,7 @@ export async function validateViewBindingsAtBuild(
       }
       const { discoverConfiguredSkills } =
         await import("../skills/node-loader.js");
-      const skillsSnapshot = discoverConfiguredSkills(
+      const skillsSnapshot = await discoverConfiguredSkills(
         server.__skillsConfig(),
         projectRoot,
         conventionalSkillsDirectory

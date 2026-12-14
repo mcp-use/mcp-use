@@ -724,7 +724,7 @@ export async function runDev(options: DevOptions): Promise<void> {
         conventionalSkillsDirectory
       );
       server.__primeSkills(
-        discoverConfiguredSkills(
+        await discoverConfiguredSkills(
           skillsConfig,
           options.cwd,
           conventionalSkillsDirectory,

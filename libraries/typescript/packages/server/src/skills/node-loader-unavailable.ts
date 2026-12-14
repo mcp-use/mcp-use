@@ -6,11 +6,11 @@ import type { SkillsOptions, SkillsSnapshot } from "./types.js";
  *
  * @internal
  */
-export function discoverConfiguredSkills(
+export async function discoverConfiguredSkills(
   config: boolean | SkillsOptions | undefined,
   _projectRoot: string,
   _conventionalDirectory = "skills"
-): SkillsSnapshot | undefined {
+): Promise<SkillsSnapshot | undefined> {
   if (config === true || (typeof config === "object" && config !== null)) {
     throw new Error(
       "Skills filesystem discovery is unavailable in this runtime. Run `mcp-use build` to embed the configured skills directory."

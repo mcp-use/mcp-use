@@ -5,10 +5,8 @@ icon: "waypoints"
 ---
 
 <Warning>
-  Skills over MCP follows the draft SEP-2640 extension. The wire contract may
-  change before the extension becomes final. Only serve skills you trust, and
-  hosts should require user approval before activating a skill or its allowed
-  tools.
+  Only serve skills you trust. Hosts should require user approval before
+  activating a skill or its allowed tools.
 </Warning>
 
 Skills let an MCP server ship its operating manual alongside its tools. Hosts
@@ -59,10 +57,12 @@ Read `references/policy.md` before deciding whether an order is eligible.
 Use `templates/confirmation.md` when the refund succeeds.
 ```
 
-All frontmatter fields are preserved. Supporting text, scripts, data, and
-binary files are exposed as individual MCP resources with raw-byte SHA-256
-digests. Nested directories containing their own `SKILL.md` are published as
-independent skills as well as supporting content of their parent skill.
+The official MCP SDK validates each skill and preserves its frontmatter.
+Use strings for all `metadata` values. Quote numbers and booleans, for example
+`version: "2"`. Each skill can include up to 512 files and 16 MiB by default.
+Discovery skips hidden entries and symbolic links. Nested directories with
+their own `SKILL.md` appear as independent skills and as supporting content of
+their parent skill.
 
 ## Configure discovery
 
@@ -89,12 +89,18 @@ project root. Missing directories are silent only for automatic discovery;
 ## What hosts discover
 
 When skills are enabled the server declares
-`io.modelcontextprotocol/skills` with directory reads. Hosts use:
+`io.modelcontextprotocol/skills` with directory reads. The SDK lists each
+skill's `SKILL.md` in `resources/list`. Hosts can discover supporting files
+through the skill manifest or directory reads.
 
-- `skills/list` for the deterministic skill catalog and complete digest sets.
+- `skills/list` for a paginated catalog with SHA-256 digests and byte sizes.
 - `skills/get` to refresh or retrieve one skill by its `SKILL.md` URI.
-- `resources/read` for individual text or binary files.
+- `resources/read` for UTF-8 text or base64-encoded binary files.
 - `resources/directory/read` to inspect one directory level at a time.
+
+Follow `nextCursor` until absent on `skills/list` and `resources/directory/read`.
+On protocol version `2026-07-28`, the SDK also returns `ttlMs` and `cacheScope`
+for list, get, and directory responses.
 
 The SDK does not inject skill text into server instructions or tool
 descriptions. Progressive disclosure and activation remain host decisions.
@@ -108,12 +114,11 @@ than serving stale skill content.
 
 `mcp-use build` remains strict: an invalid skill catalog fails the build.
 Successful builds embed the validated snapshot, so the production server does
-not need the source skill directory. Discovery and YAML validation are Node-only
-CLI concerns; the server and Edge runtime receive only the immutable embedded
-snapshot.
+not need the source skill directory. The server builds the SDK catalog once
+from the embedded files, including on Edge runtimes without filesystem access.
 
 ## Specifications
 
 - [Skills over MCP Working Group](https://modelcontextprotocol.io/community/working-groups/skills-over-mcp)
-- [SEP-2640 draft](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2640)
+- [SEP-2640](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2640)
 - [Agent Skills specification](https://agentskills.io/specification)

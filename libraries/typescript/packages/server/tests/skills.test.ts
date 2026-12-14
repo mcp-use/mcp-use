@@ -13,7 +13,7 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { StandardSchemaV1 } from "@modelcontextprotocol/server";
+import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 
 import { MCPServer, registerSkills, type ServerConfig } from "../src/index.js";
 import { discoverConfiguredSkills } from "@mcp-use/cli/internal/skills-loader";
@@ -92,32 +92,34 @@ async function request(
 }
 
 describe("skill discovery", () => {
-  it("auto-enables when skills exists and can be explicitly disabled", () => {
+  it("auto-enables when skills exists and can be explicitly disabled", async () => {
     const cwd = project();
     writeSkill(cwd, "refunds", "refunds");
-    expect(discoverConfiguredSkills(undefined, cwd)?.skills).toHaveLength(1);
-    expect(discoverConfiguredSkills(false, cwd)).toBeUndefined();
+    expect(
+      (await discoverConfiguredSkills(undefined, cwd))?.skills
+    ).toHaveLength(1);
+    expect(await discoverConfiguredSkills(false, cwd)).toBeUndefined();
   });
 
-  it("silently disables an absent convention but errors when forced", () => {
+  it("silently disables an absent convention but errors when forced", async () => {
     const cwd = project();
-    expect(discoverConfiguredSkills(undefined, cwd)).toBeUndefined();
-    expect(() => discoverConfiguredSkills(true, cwd)).toThrow(
+    expect(await discoverConfiguredSkills(undefined, cwd)).toBeUndefined();
+    await expect(discoverConfiguredSkills(true, cwd)).rejects.toThrow(
       /Skills directory not found/
     );
-    expect(() => discoverConfiguredSkills({}, cwd)).toThrow(
+    await expect(discoverConfiguredSkills({}, cwd)).rejects.toThrow(
       /Skills directory not found/
     );
   });
 
-  it("resolves custom and mcp-dir conventions with project path safety", () => {
+  it("resolves custom and mcp-dir conventions with project path safety", async () => {
     const cwd = project();
     writeSkill(join(cwd, "src", "mcp"), "refunds", "refunds");
     expect(
-      discoverConfiguredSkills(undefined, cwd, "src/mcp/skills")?.skills
+      (await discoverConfiguredSkills(undefined, cwd, "src/mcp/skills"))?.skills
     ).toHaveLength(1);
     expect(
-      discoverConfiguredSkills({}, cwd, "src/mcp/skills")?.skills
+      (await discoverConfiguredSkills({}, cwd, "src/mcp/skills"))?.skills
     ).toHaveLength(1);
 
     const custom = join(cwd, "manuals", "shipping");
@@ -127,20 +129,20 @@ describe("skill discovery", () => {
       "---\nname: shipping\ndescription: Ship orders\n---\n"
     );
     expect(
-      discoverConfiguredSkills({ directory: "manuals" }, cwd)?.skills
+      (await discoverConfiguredSkills({ directory: "manuals" }, cwd))?.skills
     ).toHaveLength(1);
-    expect(() =>
+    await expect(
       discoverConfiguredSkills({ directory: "../outside" }, cwd)
-    ).toThrow(/within the project root/);
+    ).rejects.toThrow(/within the project root/);
   });
 
-  it("preserves frontmatter, nests manifests, hashes bytes, and excludes symlinks", () => {
+  it("preserves frontmatter, nests manifests, hashes bytes, and excludes symlinks", async () => {
     const cwd = project();
     const parent = writeSkill(
       cwd,
       "billing",
       "billing",
-      "metadata:\n  version: 2"
+      "metadata:\n  version: latest"
     );
     const nested = writeSkill(cwd, "billing/refunds", "refunds");
     writeFileSync(join(parent, "policy.md"), "policy\n");
@@ -148,17 +150,17 @@ describe("skill discovery", () => {
     writeFileSync(join(nested, "logo.png"), binary);
     symlinkSync(join(parent, "policy.md"), join(parent, "linked.md"));
 
-    const snapshot = discoverConfiguredSkills(undefined, cwd)!;
+    const snapshot = (await discoverConfiguredSkills(undefined, cwd))!;
     expect(snapshot.skills.map((skill) => skill.uri)).toEqual([
-      "skill://billing/refunds/SKILL.md",
       "skill://billing/SKILL.md",
+      "skill://billing/refunds/SKILL.md",
     ]);
     const parentSkill = snapshot.skills.find(
       (skill) => skill.uri === "skill://billing/SKILL.md"
     );
     expect(parentSkill?.frontmatter).toMatchObject({
       name: "billing",
-      metadata: { version: 2 },
+      metadata: { version: "latest" },
     });
     expect(parentSkill?.resources.map((item) => item.uri)).toContain(
       "skill://billing/refunds/logo.png"
@@ -175,15 +177,23 @@ describe("skill discovery", () => {
     });
   });
 
-  it("validates YAML and Agent Skills names", () => {
+  it("validates YAML and Agent Skills names", async () => {
     const cwd = project();
     writeSkill(cwd, "refunds", "wrong-name");
-    expect(() => discoverConfiguredSkills(undefined, cwd)).toThrow(
-      /must match its parent directory/
+    await expect(discoverConfiguredSkills(undefined, cwd)).rejects.toThrow(
+      /SKILL.md/
     );
   });
 
-  it("can omit invalid skills for a fresh development snapshot", () => {
+  it("uses the SDK metadata rules before publishing a build", async () => {
+    const cwd = project();
+    writeSkill(cwd, "billing", "billing", "metadata:\n  version: 2");
+    await expect(discoverConfiguredSkills(undefined, cwd)).rejects.toThrow(
+      /metadata/
+    );
+  });
+
+  it("can omit invalid skills for a fresh development snapshot", async () => {
     const cwd = project();
     const refunds = writeSkill(cwd, "refunds", "refunds");
     writeFileSync(join(refunds, "references.md"), "Refund policy\n");
@@ -191,9 +201,9 @@ describe("skill discovery", () => {
     writeFileSync(join(shipping, "partially-written.md"), "Do not serve\n");
     const errors: string[] = [];
 
-    const snapshot = discoverConfiguredSkills(undefined, cwd, "skills", {
+    const snapshot = (await discoverConfiguredSkills(undefined, cwd, "skills", {
       onInvalidSkill: (error) => errors.push(error.message),
-    })!;
+    }))!;
 
     expect(errors).toEqual(
       expect.arrayContaining([expect.stringMatching(/shipping\/SKILL\.md/)])
@@ -217,15 +227,15 @@ describe("skill discovery", () => {
     ).toBe(false);
   });
 
-  it("does not leak an invalid nested skill into its valid parent manifest", () => {
+  it("does not leak an invalid nested skill into its valid parent manifest", async () => {
     const cwd = project();
     writeSkill(cwd, "billing", "billing");
     const refunds = writeSkill(cwd, "billing/refunds", "not-refunds");
     writeFileSync(join(refunds, "partial.md"), "Do not serve\n");
 
-    const snapshot = discoverConfiguredSkills(undefined, cwd, "skills", {
+    const snapshot = (await discoverConfiguredSkills(undefined, cwd, "skills", {
       onInvalidSkill: () => {},
-    })!;
+    }))!;
     const parent = snapshot.skills.find(
       (skill) => skill.uri === "skill://billing/SKILL.md"
     );
@@ -243,20 +253,20 @@ describe("skill discovery", () => {
     ).toBe(false);
   });
 
-  it("omits a skill when a supporting resource cannot be read", () => {
+  it("omits a skill when a supporting resource cannot be read", async () => {
     const cwd = project();
     writeSkill(cwd, "refunds", "refunds");
     const shipping = writeSkill(cwd, "shipping", "shipping");
     const brokenFile = join(shipping, "references.md");
     writeFileSync(brokenFile, "Unreadable\n");
     const errors: string[] = [];
-    const snapshot = discoverConfiguredSkills(undefined, cwd, "skills", {
+    const snapshot = (await discoverConfiguredSkills(undefined, cwd, "skills", {
       onInvalidSkill: (error) => errors.push(error.message),
       readResourceFile: (path) => {
         if (path === brokenFile) throw new Error(`Cannot read ${path}`);
         return readFileSync(path);
       },
-    })!;
+    }))!;
 
     expect(errors).toHaveLength(1);
     expect(snapshot.skills.map((skill) => skill.frontmatter.name)).toEqual([
@@ -294,7 +304,11 @@ describe("Skills over MCP wire", () => {
     writeFileSync(join(directory, "templates", "email.md"), "hello\n");
     writeFileSync(join(directory, "templates", "regional", "eu.md"), "eu\n");
     writeFileSync(join(directory, "image.png"), Buffer.from([0, 255]));
-    const server = serverWith(discoverConfiguredSkills(undefined, cwd));
+    const snapshot = await discoverConfiguredSkills(undefined, cwd);
+    const server = serverWith(JSON.parse(JSON.stringify(snapshot)));
+    expect(await request(server, "resources/list")).toMatchObject({
+      result: { resources: [{ uri: "skill://refunds/SKILL.md" }] },
+    });
 
     const listed = await request(server, "skills/list");
     expect(listed).toMatchObject({
@@ -348,13 +362,22 @@ describe("Skills over MCP wire", () => {
     const cwd = project();
     writeSkill(cwd, "refunds", "refunds");
     writeSkill(cwd, "shipping", "shipping");
-    const server = serverWith(discoverConfiguredSkills(undefined, cwd));
-
+    const server = serverWith(await discoverConfiguredSkills(undefined, cwd));
+    writeFileSync(
+      join(cwd, "skills", "refunds", "SKILL.md"),
+      "changed after discovery"
+    );
     expect(
       await request(server, "resources/read", {
         uri: "skill://refunds/SKILL.md",
       })
-    ).toMatchObject({ result: { contents: [{ text: expect.any(String) }] } });
+    ).toMatchObject({
+      result: {
+        contents: [
+          { text: expect.stringContaining("Use the refunds workflow") },
+        ],
+      },
+    });
     expect(
       await request(server, "resources/read", {
         uri: "skill://shipping/SKILL.md",
@@ -362,69 +385,71 @@ describe("Skills over MCP wire", () => {
     ).toMatchObject({ result: { contents: [{ text: expect.any(String) }] } });
   });
 
-  it("negotiates the extension and custom methods through the official v2 client", async () => {
-    const snapshot: SkillsSnapshot = {
-      skills: [
+  it.each(["2026-07-28", "2025-11-25"] as const)(
+    "serves legacy snapshots to the SDK SkillsClient on %s",
+    async (version) => {
+      const snapshot: SkillsSnapshot = {
+        skills: [
+          {
+            uri: "skill://refunds/SKILL.md",
+            frontmatter: { name: "refunds", description: "Refund orders" },
+            resources: [
+              {
+                uri: "skill://refunds/SKILL.md",
+                digest: `sha256:${"0".repeat(64)}`,
+              },
+            ],
+          },
+        ],
+        resources: [
+          {
+            uri: "skill://refunds/SKILL.md",
+            name: "SKILL.md",
+            mimeType: "text/markdown",
+            digest: `sha256:${"0".repeat(64)}`,
+            text: "---\nname: refunds\ndescription: Refund orders\n---\n",
+          },
+        ],
+        directories: [{ uri: "skill://refunds", name: "refunds" }],
+      };
+      const server = serverWith(snapshot);
+      const listening = await listenFetch(server.fetch);
+      const client = new Client(
+        { name: "skills-client", version: "1.0.0" },
         {
-          uri: "skill://refunds/SKILL.md",
+          versionNegotiation: {
+            mode: version === "2026-07-28" ? { pin: version } : "legacy",
+          },
+        }
+      );
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/mcp", listening.url))
+        );
+        expect(client.getServerCapabilities()?.extensions).toMatchObject({
+          "io.modelcontextprotocol/skills": { directoryRead: true },
+        });
+        const skills = new SkillsClient(client);
+        const page = await skills.list();
+        expect(page.skills).toHaveLength(1);
+        if (version === "2026-07-28") {
+          expect(page).toMatchObject({ ttlMs: 0, cacheScope: "private" });
+        }
+        const { skill } = await skills.get("skill://refunds/SKILL.md");
+        expect(skill).toEqual(page.skills[0]);
+        expect(await skills.read(skill)).toMatchObject({
+          verified: true,
           frontmatter: { name: "refunds", description: "Refund orders" },
-          resources: [
-            {
-              uri: "skill://refunds/SKILL.md",
-              digest: `sha256:${"0".repeat(64)}`,
-            },
-          ],
-        },
-      ],
-      resources: [
-        {
-          uri: "skill://refunds/SKILL.md",
-          name: "SKILL.md",
-          mimeType: "text/markdown",
-          digest: `sha256:${"0".repeat(64)}`,
-          text: "---\nname: refunds\ndescription: Refund orders\n---\n",
-        },
-      ],
-      directories: [{ uri: "skill://refunds", name: "refunds" }],
-    };
-    const server = serverWith(snapshot);
-    const listening = await listenFetch(server.fetch);
-    const client = new Client(
-      { name: "skills-client", version: "1.0.0" },
-      { versionNegotiation: { mode: { pin: "2026-07-28" } } }
-    );
-    const resultSchema: StandardSchemaV1<unknown, { skills: unknown[] }> = {
-      "~standard": {
-        version: 1,
-        vendor: "skills-test",
-        validate(value) {
-          const skills =
-            typeof value === "object" && value !== null
-              ? (value as { skills?: unknown }).skills
-              : undefined;
-          return Array.isArray(skills)
-            ? { value: { skills } }
-            : { issues: [{ message: "skills must be an array" }] };
-        },
-      },
-    };
-    try {
-      await client.connect(
-        new StreamableHTTPClientTransport(new URL("/mcp", listening.url))
-      );
-      expect(client.getServerCapabilities()?.extensions).toMatchObject({
-        "io.modelcontextprotocol/skills": { directoryRead: true },
-      });
-      const result = await client.request(
-        { method: "skills/list", params: {} },
-        resultSchema
-      );
-      expect(result.skills).toHaveLength(1);
-    } finally {
-      await client.close();
-      await listening.close();
+        });
+        expect(await skills.readDirectory("skill://refunds")).toMatchObject({
+          resources: [{ name: "SKILL.md", mimeType: "text/markdown" }],
+        });
+      } finally {
+        await client.close();
+        await listening.close();
+      }
     }
-  });
+  );
 
   it("returns -32602 for unknown skills and does not expose an index resource", async () => {
     const server = serverWith({ skills: [], resources: [], directories: [] });
