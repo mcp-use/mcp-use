@@ -1017,6 +1017,9 @@ export function useMcp(options: UseMcpInternalOptions): UseMcpResult {
                   | undefined
               )?.extensions;
               const supportsSkills =
+                effectiveClientOptions?.extensions?.some(
+                  (extension) => extension.id === SKILLS_EXTENSION_ID
+                ) ||
                 optionExtensions?.[SKILLS_EXTENSION_ID] !== undefined ||
                 clientInfoExtensions?.[SKILLS_EXTENSION_ID] !== undefined;
               Promise.all([
@@ -1315,7 +1318,7 @@ export function useMcp(options: UseMcpInternalOptions): UseMcpResult {
 
         // Skills are another auxiliary inventory and populate progressively.
         if (isMountedRef.current) {
-          if (extensions["io.modelcontextprotocol/skills"] !== undefined) {
+          if (extensions[SKILLS_EXTENSION_ID] !== undefined) {
             try {
               const result = await connection.listAllSkills();
               if (isMountedRef.current) setSkills(result.skills);

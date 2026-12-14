@@ -10,7 +10,7 @@ import {
   type OAuthClientProvider,
   type VersionNegotiationMode,
 } from "@modelcontextprotocol/client";
-import { withEventsHeaders } from "../events.js";
+import { EVENTS_EXTENSION_ID, withEventsHeaders } from "../events.js";
 import {
   completeOAuthFlow,
   isOAuthInteractionRequired,
@@ -455,9 +455,11 @@ export class HttpConnector extends BaseConnector {
       },
       capabilities: {
         ...(this.opts.clientOptions?.capabilities || {}),
-        // MCP Events (official extension): the client understands events/*.
+        // The SDK requires an installed extension to own its capability.
         extensions: {
-          "io.modelcontextprotocol/events": {},
+          ...(!this.opts.clientOptions?.extensions?.some(
+            (extension) => extension.id === EVENTS_EXTENSION_ID
+          ) && { [EVENTS_EXTENSION_ID]: {} }),
           ...this.opts.clientOptions?.capabilities?.extensions,
         },
         roots: { listChanged: true },

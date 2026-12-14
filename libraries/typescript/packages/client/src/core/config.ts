@@ -19,6 +19,15 @@ import { HttpConnector } from "../transport/http.js";
 import type { StdioStderrMode } from "../transport/stdio.js";
 import { getPackageVersion } from "../utils/version.js";
 
+/**
+ * Official SDK extensions installed through `clientOptions.extensions`.
+ * @experimental
+ */
+export type {
+  ClientExtension,
+  ClientExtensionContext,
+} from "@modelcontextprotocol/client";
+
 /** Parameters accepted by the MCP `sampling/createMessage` request. */
 export type SamplingCreateMessageParams =
   RequestTypeMap["sampling/createMessage"]["params"];
@@ -113,7 +122,11 @@ interface BaseServerConfig extends CallbackConfig {
   clientInfo?: ClientInfo;
   /** Initial roots advertised to the server. */
   roots?: Root[];
-  /** Options forwarded to the official MCP SDK Client. */
+  /**
+   * Options forwarded to the official MCP SDK Client. Supply experimental
+   * client extensions through `clientOptions.extensions` in code. Each
+   * extension owns the entry for its ID in `capabilities.extensions`.
+   */
   clientOptions?: ClientOptions;
   /**
    * Request options (timeout, cancellation) for the initial `tools/list`
@@ -320,7 +333,7 @@ export function resolveClientOptions(
   clientOptions: ClientOptions | undefined
 ): ClientOptions | undefined {
   const capabilities = clientOptions?.capabilities as
-    | Record<string, unknown>
+    | (NonNullable<ClientOptions["capabilities"]> & { views?: boolean })
     | undefined;
   if (!capabilities || capabilities.views !== true) return clientOptions;
 
@@ -329,19 +342,20 @@ export function resolveClientOptions(
     capsWithoutViews.extensions &&
     typeof capsWithoutViews.extensions === "object" &&
     !Array.isArray(capsWithoutViews.extensions)
-      ? { ...(capsWithoutViews.extensions as Record<string, unknown>) }
+      ? { ...capsWithoutViews.extensions }
       : {};
+
+  // Let an installed UI extension supply its own capability settings.
+  const ui = "io.modelcontextprotocol/ui";
+  if (!clientOptions?.extensions?.some((extension) => extension.id === ui)) {
+    extensions[ui] = { mimeTypes: ["text/html;profile=mcp-app"] };
+  }
 
   return {
     ...clientOptions,
     capabilities: {
       ...capsWithoutViews,
-      extensions: {
-        ...extensions,
-        "io.modelcontextprotocol/ui": {
-          mimeTypes: ["text/html;profile=mcp-app"],
-        },
-      },
+      extensions,
     },
   };
 }

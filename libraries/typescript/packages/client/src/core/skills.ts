@@ -1,5 +1,5 @@
 /** Experimental Skills over MCP extension identifier. */
-export const SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills" as const;
+export { SKILLS_EXTENSION_ID } from "@modelcontextprotocol/core/ext/skills";
 
 /** One immutable resource advertised by a remote skill. */
 export interface SkillResource {
@@ -7,6 +7,8 @@ export interface SkillResource {
   uri: string;
   /** SHA-256 digest of the raw resource bytes. */
   digest: string;
+  /** Raw file length in bytes, omitted by older servers. */
+  size?: number;
 }
 
 /** One skill catalog entry returned by `skills/list` or `skills/get`. */

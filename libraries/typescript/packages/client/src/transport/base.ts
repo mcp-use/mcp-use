@@ -15,6 +15,7 @@ import type {
   Root,
   Tool,
 } from "@modelcontextprotocol/client";
+import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { logger } from "../utils/logging.js";
 import { isOAuthInteractionRequired } from "../auth/flow.js";
 import type {
@@ -568,6 +569,13 @@ export abstract class BaseConnector {
 
     this.disconnectPromise = currentDisconnect;
     return this.disconnectPromise;
+  }
+
+  /** Native Skills operations for the active SDK connection, if any. */
+  get skills(): SkillsClient | undefined {
+    return this.connected && this.client
+      ? new SkillsClient(this.client)
+      : undefined;
   }
 
   /** Whether an SDK client currently exists for this connector. */

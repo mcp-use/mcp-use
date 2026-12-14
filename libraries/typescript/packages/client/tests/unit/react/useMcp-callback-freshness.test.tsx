@@ -253,7 +253,7 @@ describe("useMcp callback freshness", () => {
     expect(elicitV2).toHaveBeenCalledTimes(1);
   });
 
-  it("refreshes skills on resource changes for clients that support the extension", async () => {
+  it.each(["info", "sdk"])("refreshes skills with %s", async (source) => {
     let latest: ReturnType<typeof useMcp> | undefined;
     const skillsClientInfo = {
       name: "skills-host",
@@ -262,6 +262,17 @@ describe("useMcp callback freshness", () => {
         extensions: { "io.modelcontextprotocol/skills": {} },
       },
     };
+
+    const skillsOptions =
+      source === "info"
+        ? { clientInfo: skillsClientInfo }
+        : {
+            clientOptions: {
+              extensions: [
+                { id: "io.modelcontextprotocol/skills", setup() {} },
+              ],
+            },
+          };
 
     function TestComponent() {
       latest = useMcp({
@@ -272,7 +283,7 @@ describe("useMcp callback freshness", () => {
         autoRetry: false,
         autoReconnect: false,
         logLevel: "silent",
-        clientInfo: skillsClientInfo,
+        ...skillsOptions,
       });
       return null;
     }
