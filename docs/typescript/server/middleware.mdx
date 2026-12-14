@@ -71,6 +71,14 @@ on another installed extension. For example, you can require
 `io.modelcontextprotocol/events` after registering an [event](/typescript/server/events).
 [Skills](/typescript/server/skills) attaches a catalog separately.
 
+When you register one or more [MCP App views](/typescript/mcp-apps/quickstart),
+the server automatically advertises `"io.modelcontextprotocol/ui": {}` in
+`capabilities.extensions`. Your extension can call
+`ctx.require("io.modelcontextprotocol/ui")` and wrap `resources/read` to handle
+both current view URIs and URIs cached by hosts before a deployment. Keep using
+`ctx.client.supportsViews()` in tool callbacks to check whether the **client**
+can render a view.
+
 Extension middleware receives the full request before parameter validation
 and request-state verification. Call `next(request, context)` to continue and
 preserve the result envelope when you modify a response. List filters also

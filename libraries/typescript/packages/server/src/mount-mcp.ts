@@ -8,10 +8,6 @@ import {
 
 import { trackBufferedResponse } from "./buffered-response.js";
 import { getRequestBag, matchesPath, type FetchHandler } from "./fetch-app.js";
-import {
-  extractClientCapabilitiesFromBody,
-  stashClientCapabilities,
-} from "./views/capabilities.js";
 
 /** Options for {@link createMcpMount}. */
 export interface MountMcpOptions {
@@ -106,11 +102,6 @@ export function createMcpMount(
       } catch {
         // Non-JSON or empty body — the SDK handler will surface the error.
       }
-    }
-
-    const capabilities = extractClientCapabilitiesFromBody(parsedBody);
-    if (capabilities !== undefined) {
-      stashClientCapabilities(request, capabilities);
     }
 
     const authInfo = getAuthInfo?.(request) ?? bag.authInfo;

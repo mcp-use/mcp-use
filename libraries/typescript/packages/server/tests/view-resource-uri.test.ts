@@ -202,6 +202,37 @@ describe("view resource cache keys", () => {
   );
 
   it.each([
+    "ui://views/dashboard.html?v=a1b2c3",
+    "ui://views/dashboard.html?v=old",
+  ])("lets middleware request input before rendering %s", async (uri) => {
+    const server = makeServer();
+    server.use("mcp:resources/read", async (ctx, next) => {
+      if (ctx.view?.name !== "dashboard") return next();
+      return inputRequired({
+        inputRequests: {
+          confirm: inputRequired.elicit({
+            message: "Open dashboard?",
+            requestedSchema: z.object({ confirm: z.boolean() }),
+          }),
+        },
+      });
+    });
+    const read = await rpc(server, "resources/read", { uri });
+    expect(read.result.inputRequests).toHaveProperty("confirm");
+    expect(read.result).not.toHaveProperty("contents");
+  });
+
+  it("prefers an explicitly registered resource over a cached view URI", async () => {
+    const server = makeServer();
+    const uri = "ui://views/dashboard.html?v=archived";
+    server.resource({ name: "archive", uri }, async () => ({
+      contents: [{ uri, text: "archived document" }],
+    }));
+    const read = await rpc(server, "resources/read", { uri });
+    expect(read.result.contents).toEqual([{ uri, text: "archived document" }]);
+  });
+
+  it.each([
     "ui://views/missing.html?v=0123abcd",
     "ui://views/missing-0123456789abcdef.html",
     "ui://views/dashboard-old.html",

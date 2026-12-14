@@ -10,7 +10,6 @@ import type {
  *
  * Alias of the canonical MCP Apps spec type
  * {@link McpUiResourcePermissions} from `@modelcontextprotocol/ext-apps`.
- * Type-only — no runtime import of ext-apps enters the server bundle.
  */
 export type UiPermissions = McpUiResourcePermissions;
 

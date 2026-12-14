@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   MCPServer,
+  registerViews,
   type ServerExtension,
   type ServerExtensionContext,
 } from "../src/index.js";
@@ -62,6 +63,81 @@ describe("server extensions", () => {
             schema
           )
         ).rejects.toMatchObject({ code: -32602 });
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    }
+  );
+
+  it.each([false, true])(
+    "advertises Views and wraps current and cached reads (legacy=%s)",
+    async (legacy) => {
+      const server = new MCPServer({
+        ...identity,
+        extensions: [
+          {
+            id: "example.org/audit",
+            setup(ctx) {
+              ctx.require("io.modelcontextprotocol/ui");
+              ctx.use("resources/read", async (req, context, next) => {
+                const result = await next(req, context);
+                return { ...result, _meta: { "example.org/audited": true } };
+              });
+            },
+          },
+        ],
+      });
+      server.tool(
+        { name: "show", outputSchema: z.object({}), view: { name: "card" } },
+        async () => ({ content: [], structuredContent: {} })
+      );
+      server[registerViews](
+        { card: { kind: "inline", js: 'console.log("current")', css: "" } },
+        { buildId: "current" }
+      );
+      const client = await connect(server, legacy);
+      try {
+        expect(
+          client.getServerCapabilities()?.extensions?.[
+            "io.modelcontextprotocol/ui"
+          ]
+        ).toEqual({});
+        for (const uri of [
+          "ui://views/card.html?v=current",
+          "ui://views/card.html?v=old",
+        ]) {
+          expect(await client.readResource({ uri })).toMatchObject({
+            _meta: { "example.org/audited": true },
+            contents: [
+              {
+                uri,
+                mimeType: "text/html;profile=mcp-app",
+                text: expect.stringContaining('console.log("current")'),
+              },
+            ],
+          });
+        }
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    }
+  );
+
+  it.each([false, true])(
+    "omits Views without a view resource (empty manifest=%s)",
+    async (prime) => {
+      const server = new MCPServer({
+        ...identity,
+        extensions: [{ id: "example.org/plain", setup() {} }],
+      });
+      if (prime) server[registerViews]({});
+      const client = await connect(server);
+      try {
+        expect(client.getServerCapabilities()?.extensions).toEqual({
+          "example.org/plain": {},
+        });
       } finally {
         await client.close();
         await server.close();
