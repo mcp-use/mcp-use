@@ -1,5 +1,11 @@
 # @mcp-use/inspector
 
+## 20.4.4
+
+### Patch Changes
+
+- fa9140f: Fix OAuth discovery for MCP servers behind Cloudflare Access Managed OAuth and other servers that advertise a custom protected-resource metadata URL in their authentication challenge.
+
 ## 20.4.4-canary.0
 
 ### Patch Changes
