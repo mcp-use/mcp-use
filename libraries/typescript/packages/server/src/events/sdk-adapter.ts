@@ -29,7 +29,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** SDK dispatch lifts the version, client and capabilities out of params._meta. */
+/** Read client identity and capabilities from the request envelope after dispatch. */
 function dialectOf(
   params: Record<string, unknown>,
   headers: Headers | undefined,
@@ -66,7 +66,7 @@ function protocolError(error: unknown): ProtocolError {
 }
 
 /**
- * Install one set of request handlers per SDK server. The runtime, including
+ * Install one set of request handlers per request-scoped server. The runtime, including
  * subscriptions, polling cursors and the delivery queue, outlives the server.
  */
 export function eventsExtension(getRuntime: GetRuntime): ServerExtension {
@@ -103,9 +103,9 @@ export function eventsExtension(getRuntime: GetRuntime): ServerExtension {
 }
 
 /**
- * Preserve the three HTTP behaviors SDK 2.5 cannot express in an extension.
- * The transport owns listen streams, returns 200 for handler errors and uses
- * SSE for legacy requests where ChatGPT expects a single JSON response.
+ * Handle list-change streams, routing errors that require HTTP 400 and
+ * single JSON replies for ChatGPT clients that use initialize. These
+ * responses need transport controls unavailable in method handlers.
  */
 export function eventsPreflight(
   getRuntime: GetRuntime,
@@ -133,6 +133,7 @@ export function eventsPreflight(
     }
     const operation = OPERATIONS.find((name) => method === `events/${name}`);
     if (operation === undefined) return;
+    // ChatGPT also supports webhooks over initialize. SEP-3415 starts at 2026-07-28.
     const isLegacy = await isLegacyRequest(request, body);
     if (isLegacy && legacy === "reject") return;
     if (!isLegacy && operation === "list") return;

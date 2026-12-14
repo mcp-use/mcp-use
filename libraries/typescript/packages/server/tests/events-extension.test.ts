@@ -73,8 +73,8 @@ describe("MCP Events extension over HTTP", () => {
       },
     });
 
-    const official = await server.fetch(post("events/list"));
-    expect(await official.json()).toMatchObject({
+    const standard = await server.fetch(post("events/list"));
+    expect(await standard.json()).toMatchObject({
       id: 7,
       result: {
         resultType: "complete",
@@ -126,6 +126,7 @@ describe("MCP Events extension over HTTP", () => {
   });
 
   it("verifies webhook subscriptions and removes them through separate requests", async () => {
+    const challenges: string[] = [];
     const server = new MCPServer({
       ...info,
       events: {
@@ -134,6 +135,7 @@ describe("MCP Events extension over HTTP", () => {
           const { challenge } = JSON.parse(String(init?.body)) as {
             challenge: string;
           };
+          challenges.push(challenge);
           return Response.json({ challenge });
         },
       },
@@ -148,6 +150,7 @@ describe("MCP Events extension over HTTP", () => {
       },
     };
     const subscribed = await server.fetch(post("events/subscribe", params));
+    expect(challenges).toEqual([expect.stringMatching(/.+/)]);
     expect(await subscribed.json()).toMatchObject({
       result: { id: expect.any(String) },
     });
@@ -162,7 +165,7 @@ describe("MCP Events extension over HTTP", () => {
     await server.close();
   });
 
-  it("rejects mismatched SDK and Events headers before calling onSubscribe", async () => {
+  it("rejects mismatched routing and argument headers before calling onSubscribe", async () => {
     const server = new MCPServer(info);
     let checks = 0;
     server.event({
@@ -198,6 +201,23 @@ describe("MCP Events extension over HTTP", () => {
   it("preserves legacy JSON and honors strict version rejection", async () => {
     const server = new MCPServer(info);
     server.event({ name: event });
+    const hello = await server.fetch(
+      post(
+        "initialize",
+        {
+          protocolVersion: "2025-11-25",
+          clientInfo: { name: "openai-mcp", version: "1" },
+          capabilities: {},
+        },
+        { legacy: true }
+      )
+    );
+    const data = (await hello.text())
+      .split("\n")
+      .find((line) => line.startsWith("data:"))!;
+    expect(JSON.parse(data.slice(5))).toMatchObject({
+      result: { capabilities: { events: {} } },
+    });
     const legacy = await server.fetch(
       post("events/list", {}, { legacy: true })
     );

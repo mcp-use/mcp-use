@@ -2,4 +2,4 @@
 "mcp-use": patch
 ---
 
-Register MCP Events through the official SDK extension API so modern calls use SDK protocol validation, middleware and result metadata. Keep legacy JSON responses, routing header errors and list-change streams compatible. Servers configured with `legacy: "reject"` now reject legacy Events calls too.
+Use extension middleware to wrap Events methods on `2026-07-28`. ChatGPT clients that use `initialize` still receive webhook catalogs and JSON replies. Setting `legacy: "reject"` now rejects legacy Events requests too.

@@ -3,7 +3,7 @@
  * `events/poll`, callback verification, fan-out on emit, signed webhook
  * delivery with retries, and `notifications/events/list_changed` on
  * `subscriptions/listen`. Two dialects share it: ChatGPT's (OpenAI) and the
- * official SEP-3415 extension. Loaded lazily the first time a server uses
+ * SEP-3415 extension. Loaded lazily the first time a server uses
  * Events.
  *
  * @internal
@@ -74,7 +74,7 @@ const RETRY_POLL_MS = 60_000;
 const IN_FLIGHT_MS = 5_000;
 /**
  * `chatgpt`: OpenAI's dialect (`-32015`, `webhook-id` = `eventId`, webhook
- * only). `sep`: the official extension (`-32023..-32027`, server-generated
+ * only). `sep`: SEP-3415 (`-32023..-32027`, server-generated
  * `webhook-id`, poll as well).
  */
 export type Dialect = "chatgpt" | "sep";
