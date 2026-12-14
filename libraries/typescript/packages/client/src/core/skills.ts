@@ -19,18 +19,29 @@ export interface Skill {
   resources?: SkillResource[];
 }
 
+/** Cache-scope marker defined by SEP-2549 / SEP-2640. */
+export type SkillCacheScope = "private" | "public";
+
 /** Paginated result returned by `skills/list`. */
 export interface SkillsListResult {
   /** Skills on this page, in server order. */
   skills: Skill[];
   /** Cursor for the next page, absent on the final page. */
   nextCursor?: string;
+  /** Freshness hint in milliseconds indicating how long clients may cache this result. */
+  ttlMs?: number;
+  /** Intended cache scope (`"private"` or `"public"`) for this result. */
+  cacheScope?: SkillCacheScope;
 }
 
 /** Result returned by `skills/get`. */
 export interface SkillGetResult {
   /** The requested skill. */
   skill: Skill;
+  /** Freshness hint in milliseconds indicating how long clients may cache this result. */
+  ttlMs?: number;
+  /** Intended cache scope (`"private"` or `"public"`) for this result. */
+  cacheScope?: SkillCacheScope;
 }
 
 /** One child returned by `resources/directory/read`. */
@@ -49,4 +60,8 @@ export interface SkillDirectoryReadResult {
   resources: SkillDirectoryEntry[];
   /** Cursor for the next page, absent on the final page. */
   nextCursor?: string;
+  /** Freshness hint in milliseconds indicating how long clients may cache this result. */
+  ttlMs?: number;
+  /** Intended cache scope (`"private"` or `"public"`) for this result. */
+  cacheScope?: SkillCacheScope;
 }
