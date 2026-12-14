@@ -6,6 +6,14 @@ rss: true
 tag: "New"
 ---
 
+<Update label="v20.4.4" description="December 2026">
+  ## OAuth discovery behind Cloudflare Access
+  Inspector can now start sign-in for MCP servers protected by Cloudflare Access Managed OAuth.
+
+- **Fix** The proxy now follows the exact `resource_metadata` URL the MCP server advertises in `WWW-Authenticate`, even outside `/.well-known/`. Previously, Inspector could select the wrong authorization server and report a dynamic client registration error ([#3271](https://github.com/mcp-use/mcp-use/issues/3271)).
+- **Update** Updated mcp-use to v2.13.4
+</Update>
+
 <Update label="v20.4.3" description="December 2026">
   ## Dependency security update
   Patch release paired with `mcp-use` v2.13.3 and @mcp-use/cli v5.6.3.
