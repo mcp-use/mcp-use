@@ -24,7 +24,7 @@ async function connect(server: MCPServer, legacy = false) {
   return client;
 }
 
-describe("native SDK server extensions", () => {
+describe("server extensions", () => {
   it.each([false, true])(
     "negotiates capabilities and validates custom requests (legacy=%s)",
     async (legacy) => {

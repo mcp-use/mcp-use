@@ -96,11 +96,11 @@ interface BaseServerConfig {
    */
   websiteUrl?: string;
   /**
-   * Native MCP SDK extensions, installed in order on each request-scoped
+   * Server extensions, installed in order on each request-scoped
    * server. Keep shared state outside setup. Each extension owns its
    * capability and must have a unique ID, including among built-in features.
    *
-   * @experimental The SDK extension API may change in a minor release.
+   * @experimental The extension API may change in a minor release.
    */
   extensions?: readonly ServerExtension[];
   /** Usage instructions surfaced to the model by clients. */
@@ -244,7 +244,7 @@ interface BaseServerConfig {
    */
   cors?: CorsOptions;
   /**
-   * MCP Events (both the official and ChatGPT dialects): subscription storage
+   * MCP Events (SEP-3415 and ChatGPT webhooks): subscription storage
    * and delivery options.
    * Register events with `server.event()`.
    *
