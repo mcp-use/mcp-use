@@ -133,9 +133,11 @@ describe("runBuild", () => {
       "---\nname: not-refunds\ndescription: Invalid\n---\n"
     );
 
-    await expect(runBuild({ cwd })).rejects.toThrow(
-      /frontmatter name must match its parent directory/
-    );
+    await expect(runBuild({ cwd })).rejects.toMatchObject({
+      problems: [
+        { path: "refunds/SKILL.md", message: expect.stringContaining("not-refunds") },
+      ],
+    });
   });
 
   it("emits an ESM bundle + manifest to .mcp-use/build and preserves the default export", async () => {
