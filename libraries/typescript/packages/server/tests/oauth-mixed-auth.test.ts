@@ -343,7 +343,13 @@ describe("mixed auth: signed-out discovery", () => {
 
   it("lists MCP Events signed out but requires sign-in to subscribe or poll", async () => {
     const server = oauthServer();
-    server.event({ name: "note.created" });
+    const subscribers: (string | null)[] = [];
+    server.event({
+      name: "note.created",
+      onSubscribe(ctx) {
+        subscribers.push(ctx.userId);
+      },
+    });
     const list = await server.fetch(post(rpc("events/list")));
     expect(list.status).toBe(200);
     const body = (await list.json()) as {
@@ -359,6 +365,12 @@ describe("mixed auth: signed-out discovery", () => {
       );
       expect(response.status, method).toBe(401);
     }
+    const poll = await server.fetch(
+      post(rpc("events/poll", { name: "note.created" }), bearer("user:alice"))
+    );
+    expect(await poll.json()).toMatchObject({ result: { events: [] } });
+    expect(subscribers).toEqual(["alice"]);
+    await server.close();
   });
 
   it("serves a mixedAuth server that has no noauth tools without warning", async () => {

@@ -477,6 +477,12 @@ Registering an event advertises `capabilities.events` (ChatGPT) and
 `capabilities.extensions["io.modelcontextprotocol/events"]` (official) on
 `initialize` and `server/discover`.
 
+For 2026-07-28 requests, the MCP SDK dispatches these methods through the
+`io.modelcontextprotocol/events` extension. mcp-use shares the subscription
+store and poll log across requests. Legacy clients receive a single JSON
+response through the HTTP compatibility handler. Set `legacy: "reject"` to
+require the modern protocol for Events as well as core methods.
+
 </Accordion>
 
 <Accordion title="Error codes">

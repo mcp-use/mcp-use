@@ -6,15 +6,6 @@ import { postWebhook } from "../src/events/webhook.js";
 const NAME = "note.created";
 const defs = () => new Map([[NAME, { name: NAME }]]);
 
-const ctx = () => ({
-  request: new Request("https://mcp.example.test/mcp", {
-    method: "POST",
-    headers: { "mcp-name": NAME },
-  }),
-  legacy: false,
-  clientName: null,
-});
-
 const subscribeParams = {
   name: NAME,
   arguments: {},
@@ -55,16 +46,11 @@ function recordingFetch(delivered: string[]) {
 }
 
 async function poll(runtime: EventsRuntime, cursor?: string, args?: unknown) {
-  const { outcome } = await runtime.handle(
-    "events/poll",
+  return runtime.poll(
+    "sep",
     { name: NAME, arguments: args, ...(cursor && { cursor }) },
-    undefined,
-    ctx()
+    undefined
   );
-  return outcome as {
-    result?: { cursor: string; events: { eventId: string }[] };
-    error?: { code: number };
-  };
 }
 
 describe("webhook callback address check", () => {
@@ -130,7 +116,7 @@ describe("events delivery queue", () => {
       store: flaky,
       fetch: recordingFetch(delivered),
     });
-    await runtime.handle("events/subscribe", subscribeParams, user, ctx());
+    await runtime.subscribe("sep", subscribeParams, user);
 
     await runtime.emit(NAME, {}, { eventId: "evt_a" });
 
@@ -156,15 +142,15 @@ describe("events/poll", () => {
       },
     };
     const runtime = new EventsRuntime(defs(), { store: slow });
-    const start = (await poll(runtime)).result!.cursor;
+    const start = (await poll(runtime)).cursor;
 
     holdNext = true;
     const inFlight = runtime.emit(NAME, {}, { eventId: "evt_a" });
     await runtime.emit(NAME, {}, { eventId: "evt_b" });
-    const during = (await poll(runtime, start)).result!;
+    const during = await poll(runtime, start);
     hold.open();
     await inFlight;
-    const after = (await poll(runtime, during.cursor)).result!;
+    const after = await poll(runtime, during.cursor);
 
     const seen = [...during.events, ...after.events].map((e) => e.eventId);
     expect(seen.sort()).toEqual(["evt_a", "evt_b"]);
@@ -186,16 +172,22 @@ describe("events/poll", () => {
     };
     const runtime = new EventsRuntime(defs(), { store: flaky });
 
-    expect((await poll(runtime)).error?.code).toBe(-32603);
-    expect((await poll(runtime)).result?.cursor).toEqual(expect.any(String));
+    await expect(poll(runtime)).rejects.toThrow("store unavailable");
+    expect((await poll(runtime)).cursor).toEqual(expect.any(String));
     runtime.close();
   });
 
   it("rejects non-object arguments for an event without inputSchema", async () => {
     const runtime = new EventsRuntime(defs());
-    expect((await poll(runtime, undefined, 5)).error?.code).toBe(-32602);
-    expect((await poll(runtime, undefined, [1])).error?.code).toBe(-32602);
-    expect((await poll(runtime, undefined, {})).result).toBeDefined();
+    await expect(poll(runtime, undefined, 5)).rejects.toMatchObject({
+      code: -32602,
+    });
+    await expect(poll(runtime, undefined, [1])).rejects.toMatchObject({
+      code: -32602,
+    });
+    expect((await poll(runtime, undefined, {})).cursor).toEqual(
+      expect.any(String)
+    );
     runtime.close();
   });
 });

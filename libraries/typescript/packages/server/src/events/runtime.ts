@@ -9,7 +9,12 @@
  * @internal
  */
 
-import type { AuthInfo } from "@modelcontextprotocol/server";
+import {
+  INVALID_PARAMS,
+  ProtocolError,
+  SUBSCRIPTION_ID_META_KEY,
+  type AuthInfo,
+} from "@modelcontextprotocol/server";
 
 import {
   EventsError,
@@ -27,7 +32,6 @@ import {
   upstashEventsStore,
   type EventsStore,
 } from "./store.js";
-import { EVENTS_EXTENSION_ID } from "./sdk-adapter.js";
 import {
   MAX_BODY_BYTES,
   parseWebhookSecret,
@@ -35,10 +39,6 @@ import {
   signWebhook,
 } from "./webhook.js";
 
-const CLIENT_CAPABILITIES_META_KEY =
-  "io.modelcontextprotocol/clientCapabilities";
-const SUBSCRIPTION_ID_META_KEY = "io.modelcontextprotocol/subscriptionId";
-const INVALID_PARAMS = -32602;
 const HEADER_MISMATCH = -32020;
 /** Error codes that differ between the dialects. */
 const CODES = {
@@ -77,15 +77,7 @@ const IN_FLIGHT_MS = 5_000;
  * only). `sep`: the official extension (`-32023..-32027`, server-generated
  * `webhook-id`, poll as well).
  */
-type Dialect = "chatgpt" | "sep";
-
-/** What the HTTP layer knows about an `events/*` request. */
-interface EventsRequestContext {
-  request: Request;
-  /** A pre-2026-07-28 request. */
-  legacy: boolean;
-  clientName: string | null;
-}
+export type Dialect = "chatgpt" | "sep";
 
 interface Subscription {
   id: string;
@@ -110,21 +102,6 @@ interface Job {
   attempt: number;
 }
 
-type RpcOutcome =
-  | { result: unknown }
-  | { error: { code: number; message: string; data?: unknown } };
-
-class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-    readonly data?: unknown,
-    readonly status?: number
-  ) {
-    super(message);
-  }
-}
-
 interface LogEntry {
   seq: number;
   eventId: string;
@@ -137,32 +114,6 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
-}
-
-/**
- * Choose the dialect for one request: ChatGPT for OpenAI clients, OpenAI
- * callback hosts and legacy-era requests; the official one when the client
- * declares the extension or sends `Mcp-Name`; ChatGPT otherwise.
- */
-function pickDialect(
-  p: Record<string, unknown>,
-  ctx: EventsRequestContext
-): Dialect {
-  if (ctx.legacy || /^openai-mcp/i.test(ctx.clientName ?? "")) return "chatgpt";
-  const url = record(p.delivery)?.url;
-  try {
-    const host = new URL(String(url)).hostname;
-    if (host === "openai.com" || host.endsWith(".openai.com")) return "chatgpt";
-  } catch {
-    // no callback URL
-  }
-  const caps = record(record(p._meta)?.[CLIENT_CAPABILITIES_META_KEY]);
-  if (
-    record(caps?.extensions)?.[EVENTS_EXTENSION_ID] !== undefined ||
-    ctx.request.headers.has("mcp-name")
-  )
-    return "sep";
-  return "chatgpt";
 }
 
 /** Decode a SEP-2243 header value (`=?base64?...?=` sentinel or plain). */
@@ -320,12 +271,12 @@ async function validate(
 async function validateArgs(def: AnyEventDefinition, value: unknown) {
   const v = value ?? {};
   if (typeof v !== "object" || Array.isArray(v))
-    throw new RpcError(INVALID_PARAMS, "Invalid arguments", {
+    throw new ProtocolError(INVALID_PARAMS, "Invalid arguments", {
       issues: [{ message: "arguments must be an object" }],
     });
   const args = await validate(def.inputSchema, v);
   if (!args.ok)
-    throw new RpcError(INVALID_PARAMS, "Invalid arguments", {
+    throw new ProtocolError(INVALID_PARAMS, "Invalid arguments", {
       issues: args.issues,
     });
   return args;
@@ -442,7 +393,7 @@ export class EventsRuntime {
     // Never rejects: nothing awaits this promise until a listen stream opens.
     let hash: string | null = null;
     try {
-      hash = await sha256(canonical(await this.#list("sep")));
+      hash = await sha256(canonical(await this.list("sep")));
       if ((await this.#store.get("catalog")) !== hash) {
         await this.#store.set("catalog", hash);
         for (const listener of catalogListeners()) listener(hash);
@@ -455,74 +406,8 @@ export class EventsRuntime {
     return hash;
   }
 
-  /**
-   * Answer one `events/*` JSON-RPC request. `status` is set for errors that
-   * need a non-200 HTTP status (header mismatch: 400).
-   */
-  async handle(
-    method: string,
-    params: unknown,
-    authInfo: AuthInfo | undefined,
-    ctx: EventsRequestContext
-  ): Promise<{ outcome: RpcOutcome; status?: number }> {
-    const p = record(params) ?? {};
-    const dialect = pickDialect(p, ctx);
-    const principal = principalOf(authInfo);
-    try {
-      if (method !== "events/list") await this.#checkHeaders(p, ctx, dialect);
-      switch (method) {
-        case "events/list":
-          return { outcome: { result: await this.#list(dialect) } };
-        case "events/subscribe":
-          return {
-            outcome: {
-              result: await this.#subscribe(p, principal, dialect),
-            },
-          };
-        case "events/unsubscribe":
-          return {
-            outcome: {
-              result: await this.#unsubscribe(p, principal, dialect),
-            },
-          };
-        case "events/poll":
-          return {
-            outcome: { result: await this.#poll(p, principal, dialect) },
-          };
-        default:
-          return {
-            outcome: {
-              error: { code: -32601, message: `Method not found: ${method}` },
-            },
-          };
-      }
-    } catch (thrown) {
-      const error =
-        thrown instanceof EventsError
-          ? new RpcError(
-              thrown.code === "forbidden" ? FORBIDDEN : INVALID_PARAMS,
-              thrown.message,
-              thrown.data
-            )
-          : thrown;
-      if (error instanceof RpcError)
-        return {
-          outcome: {
-            error: {
-              code: error.code,
-              message: error.message,
-              ...(error.data !== undefined && { data: error.data }),
-            },
-          },
-          ...(error.status !== undefined && { status: error.status }),
-        };
-      return {
-        outcome: { error: { code: -32603, message: (error as Error).message } },
-      };
-    }
-  }
-
-  async #list(dialect: Dialect) {
+  /** Return the catalog for the requesting client's dialect. */
+  async list(dialect: Dialect) {
     const events = await Promise.all(
       [...this.#defs.values()].map(async (d) => ({
         name: d.name,
@@ -543,7 +428,7 @@ export class EventsRuntime {
     const name = p.name;
     const def = typeof name === "string" ? this.#defs.get(name) : undefined;
     if (def === undefined)
-      throw new RpcError(
+      throw new ProtocolError(
         CODES[dialect].notFound,
         `Unknown event: ${String(name)}`,
         dialect === "sep" ? { kind: "event" } : undefined
@@ -571,18 +456,16 @@ export class EventsRuntime {
    * Validate `Mcp-Name` and `Mcp-Param-*` against the body (SEP-2243). A
    * mismatch is a 400 `HeaderMismatch`; a missing header is accepted.
    */
-  async #checkHeaders(
+  async checkHeaders(
     p: Record<string, unknown>,
-    ctx: EventsRequestContext,
+    headers: Headers,
     dialect: Dialect
   ) {
-    const headers = ctx.request.headers;
     const mismatch = (header: string, body: unknown) =>
-      new RpcError(
+      new ProtocolError(
         HEADER_MISMATCH,
         `Bad Request: the ${header} header does not match the request body`,
-        { mismatch: { header, body } },
-        400
+        { mismatch: { header, body } }
       );
     const name = headers.get("mcp-name");
     if (name === null) {
@@ -614,7 +497,7 @@ export class EventsRuntime {
     const def = this.#def(p, dialect);
     const delivery = (p.delivery ?? {}) as Record<string, unknown>;
     if (delivery.mode !== "webhook" || typeof delivery.url !== "string")
-      throw new RpcError(
+      throw new ProtocolError(
         INVALID_PARAMS,
         'delivery must be { mode: "webhook", url, secret }'
       );
@@ -622,13 +505,13 @@ export class EventsRuntime {
     try {
       url = new URL(delivery.url);
     } catch {
-      throw new RpcError(INVALID_PARAMS, "delivery.url is not a URL");
+      throw new ProtocolError(INVALID_PARAMS, "delivery.url is not a URL");
     }
     if (
       url.protocol !== "https:" &&
       !(this.#insecure && url.protocol === "http:")
     )
-      throw new RpcError(INVALID_PARAMS, "delivery.url must use https");
+      throw new ProtocolError(INVALID_PARAMS, "delivery.url must use https");
     const args = await validateArgs(def, p.arguments);
     const argumentsValue = (args.value ?? {}) as Record<string, unknown>;
     const id = `sub_${(
@@ -639,13 +522,15 @@ export class EventsRuntime {
     return { def, delivery, url: delivery.url, args: argumentsValue, id };
   }
 
-  async #subscribe(
+  /** Verify and store a new or renewed webhook subscription. */
+  async subscribe(
+    dialect: Dialect,
     p: Record<string, unknown>,
-    principal: string,
-    dialect: Dialect
+    authInfo: AuthInfo | undefined
   ) {
+    const principal = principalOf(authInfo);
     if (dialect === "sep" && principal === "anonymous" && !this.#insecure)
-      throw new RpcError(FORBIDDEN, UNAUTHENTICATED_WEBHOOK_MESSAGE, {
+      throw new ProtocolError(FORBIDDEN, UNAUTHENTICATED_WEBHOOK_MESSAGE, {
         reason: "unauthenticated",
         docs: UNAUTHENTICATED_WEBHOOK_DOCS,
       });
@@ -670,7 +555,7 @@ export class EventsRuntime {
     }
     const secret = delivery.secret;
     if (parseWebhookSecret(secret) === undefined)
-      throw new RpcError(
+      throw new ProtocolError(
         INVALID_PARAMS,
         "delivery.secret must be whsec_ + base64 of 24-64 bytes"
       );
@@ -680,7 +565,7 @@ export class EventsRuntime {
       ttl !== null &&
       (typeof ttl !== "number" || ttl <= 0)
     )
-      throw new RpcError(
+      throw new ProtocolError(
         INVALID_PARAMS,
         "ttlMs must be a positive number or null"
       );
@@ -757,14 +642,16 @@ export class EventsRuntime {
     };
   }
 
-  async #unsubscribe(
+  /** Remove the caller's matching webhook subscription. */
+  async unsubscribe(
+    dialect: Dialect,
     p: Record<string, unknown>,
-    principal: string,
-    dialect: Dialect
+    authInfo: AuthInfo | undefined
   ) {
+    const principal = principalOf(authInfo);
     const { def, id } = await this.#identify(p, principal, dialect);
     if (dialect === "sep" && (await this.#getSub(id)) === undefined)
-      throw new RpcError(CODES.sep.notFound, "Subscription not found", {
+      throw new ProtocolError(CODES.sep.notFound, "Subscription not found", {
         kind: "subscription",
       });
     await this.#removeSub(def.name, id);
@@ -810,11 +697,11 @@ export class EventsRuntime {
       constantTimeEqual(echoed, challenge);
     const code = CODES[dialect].callback;
     if (res.status === 0)
-      throw new RpcError(code, "Callback endpoint unreachable", {
+      throw new ProtocolError(code, "Callback endpoint unreachable", {
         reason: dialect === "sep" ? failureReason(0, res.error) : "timeout",
       });
     if (!passed)
-      throw new RpcError(code, "Callback verification failed", {
+      throw new ProtocolError(code, "Callback verification failed", {
         reason: "challenge_failed",
         ...(dialect === "chatgpt" && { status: res.status }),
       });
@@ -1116,7 +1003,12 @@ export class EventsRuntime {
   }
 
   /** `events/poll`: stateless; the opaque cursor is a position in the log. */
-  async #poll(p: Record<string, unknown>, principal: string, dialect: Dialect) {
+  async poll(
+    dialect: Dialect,
+    p: Record<string, unknown>,
+    authInfo: AuthInfo | undefined
+  ) {
+    const principal = principalOf(authInfo);
     const def = this.#def(p, dialect);
     const args = await validateArgs(def, p.arguments);
     const ctx = contextOf(def.name, principal, "poll");
@@ -1144,7 +1036,7 @@ export class EventsRuntime {
     let truncated = at.seq < floor;
     const minAt =
       typeof p.maxAgeMs === "number" ? Date.now() - p.maxAgeMs : -Infinity;
-    const events: unknown[] = [];
+    const events: Array<EventOccurrence & { name: string }> = [];
     let last = Math.max(at.seq, floor);
     let hasMore = false;
     scan: for (;;) {
