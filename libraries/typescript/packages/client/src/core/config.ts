@@ -20,7 +20,7 @@ import type { StdioStderrMode } from "../transport/stdio.js";
 import { getPackageVersion } from "../utils/version.js";
 
 /**
- * Official SDK extensions installed through `clientOptions.extensions`.
+ * Client extensions installed through `clientOptions.extensions`.
  * @experimental
  */
 export type {
@@ -123,7 +123,7 @@ interface BaseServerConfig extends CallbackConfig {
   /** Initial roots advertised to the server. */
   roots?: Root[];
   /**
-   * Options forwarded to the official MCP SDK Client. Supply experimental
+   * Options for HTTP and stdio clients. Supply experimental
    * client extensions through `clientOptions.extensions` in code. Each
    * extension owns the entry for its ID in `capabilities.extensions`.
    */

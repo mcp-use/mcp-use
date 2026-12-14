@@ -79,11 +79,10 @@ Resolve a template to a concrete URI in your application, then pass that URI to
 
 ## Verify skill files
 
-On HTTP and stdio connections, `connection.skills` exposes the official SDK
-Skills client. Call `list()` to collect all pages of the catalog or `get(uri)`
-to retrieve a single skill. Use `read()` to check a static file's size and
-digest against the manifest. For `SKILL.md`, the SDK also compares its
-frontmatter with the catalog entry.
+Use `connection.skills` on HTTP and stdio connections. Call `list()` to collect
+all pages of the catalog or `get(uri)` to retrieve a single skill. For static
+files, `read()` checks the size and digest against the manifest. For `SKILL.md`,
+it also compares the frontmatter with the catalog entry.
 
 ```typescript
 const skills = connection.skills;

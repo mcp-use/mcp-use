@@ -17,10 +17,12 @@ import type { BaseConnector, NotificationHandler } from "../transport/base.js";
 import type { Skill, SkillGetResult, SkillsListResult } from "./skills.js";
 
 // The original connection and React APIs use an absent manifest to signal
-// a dynamic skill. Keep the SDK's "dynamic" literal on connection.skills only.
+// a dynamic skill. Keep the "dynamic" literal on connection.skills only.
 function compatibleSkill(skill: Skill | SdkSkill): Skill {
   const { resources, ...entry } = skill;
-  return resources === "dynamic" ? entry : { ...entry, resources };
+  return resources === "dynamic" || resources === undefined
+    ? entry
+    : { ...entry, resources };
 }
 
 /** Negotiated protocol era: `"legacy"` or `"modern"`. */
@@ -649,9 +651,9 @@ export class MCPConnection {
   }
 
   /**
-   * Official SDK Skills client for this connection. Check `skills?.supported`
+   * Skills client for this connection. Check `skills?.supported`
    * before use. Its `list()` walks all pages and `read()` verifies static
-   * skill files against their manifest. Disconnected and non-SDK connectors
+   * skill files against their manifest. Disconnected and unsupported connectors
    * return `undefined`. Obtain a fresh client after reconnecting.
    */
   get skills(): SkillsClient | undefined {
@@ -660,7 +662,7 @@ export class MCPConnection {
 
   /**
    * List one page using the original wire API, including servers that lack
-   * the manifest sizes or cache fields required by the SDK Skills client.
+   * the manifest sizes or cache fields required by `connection.skills`.
    */
   async listSkills(
     cursor?: string,
@@ -742,7 +744,7 @@ export type {
 } from "./skills.js";
 export { SKILLS_EXTENSION_ID } from "./skills.js";
 
-/** Official SDK Skills operations, verified files and verification errors. */
+/** Skills operations, verified files and verification errors. */
 export {
   SkillsClient,
   SkillVerificationError,

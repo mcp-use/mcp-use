@@ -86,11 +86,11 @@ connections are available only in Node.js.
 Migrating existing client code? Follow the
 [client migration guide](/typescript/client/migration).
 
-## Install SDK extensions
+## Install client extensions
 
-Pass official SDK client extensions to `clientOptions.extensions` on an HTTP or
-stdio server. Configure extensions in TypeScript or JavaScript so the SDK can
-call their setup functions when it creates a client.
+Pass `ClientExtension` objects to `clientOptions.extensions` on an HTTP or
+stdio connection. Define them in TypeScript or JavaScript so the client can
+run each extension's `setup` function when it connects.
 
 ```typescript
 import { MCPClient, type ClientExtension } from "@mcp-use/client";
@@ -112,13 +112,14 @@ const client = new MCPClient({
 });
 ```
 
-The SDK advertises each installed extension automatically. Declare each ID
-once and set its options through `ctx.capability()`. The SDK rejects duplicate
-IDs, including IDs also set explicitly in `clientOptions.capabilities.extensions`.
-The SDK extension API is experimental and may change in a minor release.
+The client automatically advertises each installed extension. Set its options
+with `ctx.capability()`. Each ID must be unique across `clientOptions.extensions`
+and `clientOptions.capabilities.extensions`.
 
-For [Skills](/typescript/client/resources#verify-skill-files), the SDK client
-is already available on the connection.
+The extension API is experimental and may change in a minor release.
+
+For [Skills](/typescript/client/resources#verify-skill-files), use
+`connection.skills` directly. No setup is required.
 
 ## Next steps
 

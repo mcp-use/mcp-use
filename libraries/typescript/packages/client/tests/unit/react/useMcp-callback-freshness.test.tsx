@@ -253,7 +253,7 @@ describe("useMcp callback freshness", () => {
     expect(elicitV2).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["info", "sdk"])("refreshes skills with %s", async (source) => {
+  it.each(["info", "extension"])("refreshes skills with %s", async (source) => {
     let latest: ReturnType<typeof useMcp> | undefined;
     const skillsClientInfo = {
       name: "skills-host",

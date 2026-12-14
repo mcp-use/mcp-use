@@ -571,7 +571,7 @@ export abstract class BaseConnector {
     return this.disconnectPromise;
   }
 
-  /** Native Skills operations for the active SDK connection, if any. */
+  /** Skills operations available on the active connection, if supported. */
   get skills(): SkillsClient | undefined {
     return this.connected && this.client
       ? new SkillsClient(this.client)

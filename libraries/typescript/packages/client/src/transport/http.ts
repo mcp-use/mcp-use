@@ -455,7 +455,7 @@ export class HttpConnector extends BaseConnector {
       },
       capabilities: {
         ...(this.opts.clientOptions?.capabilities || {}),
-        // The SDK requires an installed extension to own its capability.
+        // Each installed extension declares its own capability.
         extensions: {
           ...(!this.opts.clientOptions?.extensions?.some(
             (extension) => extension.id === EVENTS_EXTENSION_ID

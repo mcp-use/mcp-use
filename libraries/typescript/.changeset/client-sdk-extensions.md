@@ -2,4 +2,4 @@
 "@mcp-use/client": minor
 ---
 
-Import `ClientExtension` and `ClientExtensionContext` from `@mcp-use/client` and install SDK extensions through `clientOptions.extensions`. Installed Events and UI extensions can supply their own capability settings. Use `connection.skills` for SDK catalog validation and verified skill file reads. The existing Skills helpers still support older servers and custom connectors.
+Install client extensions through `clientOptions.extensions` and import `ClientExtension` and `ClientExtensionContext` from `@mcp-use/client`. Events and UI extensions can supply their own capability settings. Use `connection.skills` to load a full catalog and verify file contents. The existing Skills helpers still support older servers and custom connectors.

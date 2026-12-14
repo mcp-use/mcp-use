@@ -28,7 +28,7 @@ const dynamic = {
   resources: "dynamic",
 };
 
-function endpoint() {
+function endpoint(getResult: object = dynamic) {
   const requests: JSONRPCRequest[] = [];
   let file = manifest;
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -64,7 +64,7 @@ function endpoint() {
             : { skills: [skill], nextCursor: "more" }
         );
       case "skills/get":
-        return respond({ skill: dynamic });
+        return respond({ skill: getResult });
       case "resources/read":
         return respond({ contents: [{ uri, text: file }] });
       default:
@@ -85,7 +85,7 @@ function endpoint() {
   };
 }
 
-describe("SDK client extensions", () => {
+describe("client extensions", () => {
   it.each([MCPClient, BrowserMCPClient])(
     "advertises installed extensions alongside explicit capabilities with %s",
     async (Client) => {
@@ -136,7 +136,21 @@ describe("SDK client extensions", () => {
     }
   );
 
-  it("walks the SDK catalog and verifies files without changing one-page reads", async () => {
+  it("preserves a missing resources field on older skills", async () => {
+    const legacy = { uri: dynamic.uri, frontmatter: dynamic.frontmatter };
+    const { server } = endpoint(legacy);
+    const client = new MCPClient({ mcpServers: { demo: server } });
+    try {
+      const connection = await client.connect("demo");
+      expect((await connection.getSkill(legacy.uri)).skill).toStrictEqual(
+        legacy
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("walks the full catalog and verifies files without changing one-page reads", async () => {
     const { server, changeFile } = endpoint();
     const client = new MCPClient({ mcpServers: { demo: server } });
     try {
