@@ -183,7 +183,14 @@ describe("view resource cache keys", () => {
   ])(
     "serves the current view under a URI from an earlier deployment: %s",
     async (uri) => {
-      const read = await rpc(makeServer(), "resources/read", { uri });
+      const server = makeServer();
+      const reads: string[] = [];
+      server.use("mcp:resources/read", async (ctx, next) => {
+        reads.push(`${ctx.view?.name}:${ctx.params.uri}`);
+        return next();
+      });
+      const read = await rpc(server, "resources/read", { uri });
+      expect(reads).toEqual([`dashboard:${uri}`]);
       expect(read.result.contents[0]).toMatchObject({
         uri,
         mimeType: "text/html;profile=mcp-app",

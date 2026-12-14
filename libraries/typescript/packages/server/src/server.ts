@@ -58,7 +58,6 @@ import {
   createMcpMiddlewareEntry,
   matchesPattern,
   runMcpOperation,
-  withMcpMiddlewareParams,
   type McpEventListenerFnFor,
   type McpEventPattern,
   type McpEventListenerEntry,
@@ -2311,11 +2310,11 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         )
       );
     }
-    this.#wrapViewResourceRead(server, viewReaders);
+    this.#installViewFallback(server, viewReaders);
     if (this.#skills !== undefined) {
       registerSkillsRuntime(server, this.#skills);
     }
-    this.#wrapListHandlers(server);
+    this.#installListMiddleware(server);
     return server;
   }
 
@@ -2470,27 +2469,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     return "mixed";
   }
 
-  /**
-   * Wrap native SDK list handlers with the MCP middleware chain.
-   *
-   * ponytail: uses SDK-private `_requestHandlers`; pin compile-time test.
-   *
-   * @internal
-   */
-  #wrapListHandlers(server: SdkMcpServer): void {
-    type RequestHandler = (
-      request: unknown,
-      extra: unknown
-    ) => Promise<unknown>;
-    const handlers = (
-      server.server as unknown as {
-        _requestHandlers?: Map<string, RequestHandler>;
-      }
-    )._requestHandlers;
-    if (handlers === undefined) {
-      return;
-    }
-
+  /** Adapt SDK result envelopes to the typed list middleware's item arrays. */
+  #installListMiddleware(server: SdkMcpServer): void {
     type ListMethod = "tools/list" | "resources/list" | "prompts/list";
     type ListResultKey<M extends ListMethod> = M extends "tools/list"
       ? "tools"
@@ -2505,59 +2485,25 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         items: McpMiddlewareResult<NoInfer<M>>
       ) => McpMiddlewareResult<NoInfer<M>>
     ) => {
-      const original = handlers.get(method);
-      if (original === undefined) {
-        return;
-      }
-      if ((original as { __mcpListWrapped?: boolean }).__mcpListWrapped) {
-        return;
-      }
-
-      const wrapped = async (request: unknown, extra: unknown) => {
-        const serverContext = extra as ServerContext;
-        const params =
-          (request as { params?: MiddlewareContext<M, TEnv>["params"] })
-            .params ?? ({} as MiddlewareContext<M, TEnv>["params"]);
-        const mwCtx = this.#createMiddlewareContext(
-          method,
-          params,
-          serverContext
-        );
-        let originalEnvelope: Record<string, unknown> | undefined;
-        const innerFn = async (): Promise<McpMiddlewareResult<M>> => {
-          const downstreamRequest = withMcpMiddlewareParams<M>(
-            request,
-            mwCtx.params
-          );
-          const result = await original(downstreamRequest, extra);
-          if (typeof result !== "object" || result === null) {
-            throw new TypeError(
-              `[mcp-use] ${method} handler returned a non-object result`
-            );
-          }
-          originalEnvelope = result as Record<string, unknown>;
-          const items = originalEnvelope[resultKey];
+      server.server.use(method, async (request, ctx, next) => {
+        const params = (request.params ?? {}) as MiddlewareContext<
+          M,
+          TEnv
+        >["params"];
+        const mwCtx = this.#createMiddlewareContext(method, params, ctx);
+        let envelope: Record<string, unknown> | undefined;
+        const filtered = await this.#runMcpHook(method, mwCtx, async () => {
+          envelope = await next({ ...request, params: mwCtx.params }, ctx);
+          const items = envelope[resultKey];
           if (!Array.isArray(items)) {
             throw new TypeError(
               `[mcp-use] ${method} handler result is missing a ${resultKey} array`
             );
           }
           return items as McpMiddlewareResult<M>;
-        };
-        const filtered = await this.#runMcpHook(method, mwCtx, innerFn);
-        if (!Array.isArray(filtered)) {
-          throw new TypeError(
-            `[mcp-use] ${method} middleware must return a ${resultKey} array`
-          );
-        }
-        const emitted = transform?.(filtered) ?? filtered;
-        return {
-          ...originalEnvelope,
-          [resultKey]: emitted,
-        };
-      };
-      (wrapped as { __mcpListWrapped?: boolean }).__mcpListWrapped = true;
-      handlers.set(method, wrapped);
+        });
+        return { ...envelope, [resultKey]: transform?.(filtered) ?? filtered };
+      });
     };
 
     // JSON Schema's root `$schema` declaration selects the dialect used for
@@ -2773,29 +2719,16 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
    * document under the requested URI. A host that cached the old URI keeps
    * its copy; one that did not gets the current view instead of an error.
    */
-  #wrapViewResourceRead(
+  #installViewFallback(
     server: SdkMcpServer,
     readers: ReadonlyMap<string, ViewResourceReader>
   ): void {
     if (readers.size === 0) {
       return;
     }
-    type RequestHandler = (
-      request: unknown,
-      extra: unknown
-    ) => Promise<unknown>;
-    const handlers = (
-      server.server as unknown as {
-        _requestHandlers?: Map<string, RequestHandler>;
-      }
-    )._requestHandlers;
-    const original = handlers?.get("resources/read");
-    if (handlers === undefined || original === undefined) {
-      return;
-    }
-    handlers.set("resources/read", async (request, extra) => {
+    server.server.use("resources/read", async (request, ctx, next) => {
       try {
-        return await original(request, extra);
+        return await next(request, ctx);
       } catch (error) {
         if (!(error instanceof ResourceNotFoundError)) {
           throw error;
@@ -2805,7 +2738,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         if (read === undefined) {
           throw error;
         }
-        return await read(new URL(error.uri), extra as ServerContext);
+        return await read(new URL(error.uri), ctx);
       }
     });
   }
