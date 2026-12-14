@@ -1,5 +1,9 @@
 import type { EventsOptions } from "./events/define.js";
-import type { Icon, ServerOptions } from "@modelcontextprotocol/server";
+import type {
+  Icon,
+  ServerExtension,
+  ServerOptions,
+} from "@modelcontextprotocol/server";
 
 import type { LoggingOptions } from "./logging.js";
 import type { OAuthMetadataSource, OAuthProvider } from "./oauth/index.js";
@@ -91,6 +95,14 @@ interface BaseServerConfig {
    * ```
    */
   websiteUrl?: string;
+  /**
+   * Native MCP SDK extensions, installed in order on each request-scoped
+   * server. Keep shared state outside setup. Each extension owns its
+   * capability and must have a unique ID, including among built-in features.
+   *
+   * @experimental The SDK extension API may change in a minor release.
+   */
+  extensions?: readonly ServerExtension[];
   /** Usage instructions surfaced to the model by clients. */
   instructions?: string;
   /**

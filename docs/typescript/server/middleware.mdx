@@ -28,6 +28,58 @@ MCP middleware patterns use the `mcp:` prefix. Hono middleware uses normal
 `server.use(...)` calls. Both layers are request-scoped, and there is no
 transport session affinity between calls.
 
+## Install native SDK extensions
+
+Pass the SDK's `ServerExtension` objects to `MCPServer` to add methods, advertise
+capabilities, or wrap incoming requests. Both `ServerExtension` and
+`ServerExtensionContext` are available from `mcp-use`.
+
+```typescript
+import { MCPServer, type ServerExtension } from "mcp-use";
+import { z } from "zod";
+
+const catalog: ServerExtension = {
+  id: "example.com/catalog",
+  setup(ctx) {
+    ctx.capability({ version: 1 });
+    ctx.setRequestHandler(
+      "catalog/lookup",
+      { params: z.object({ sku: z.string() }) },
+      ({ sku }) => ({ url: `https://shop.example.com/${encodeURIComponent(sku)}` }),
+    );
+
+    ctx.use("tools/list", async (request, context, next) => {
+      const result = await next(request, context);
+      return { ...result, _meta: { ...result._meta, "example.com/catalog": 1 } };
+    });
+  },
+};
+
+export default new MCPServer({
+  name: "shop",
+  version: "1.0.0",
+  extensions: [catalog],
+});
+```
+
+The SDK runs `setup` in array order for each request-scoped server and waits
+for asynchronous setup. Keep shared state outside `setup`. The SDK advertises
+each extension ID once. Use `ctx.require(id)` to declare a dependency on another
+installed extension, including [Events](/typescript/server/events) when an
+event is registered. [Skills](/typescript/server/skills) uses the SDK's separate
+catalog attachment API in this release.
+
+Extension middleware receives the full request before parameter validation and
+request-state verification. It wraps the typed middleware below. Pass the
+request and context to `next(request, context)` and preserve the result envelope.
+Use `server.use("mcp:tools/call", ...)` when you need validated tool arguments.
+Tools registered directly through `ctx.mcp` use SDK callbacks and bypass
+mcp-use's typed callback middleware.
+
+The SDK extension API is experimental and may change in a minor release.
+The SDK handles `subscriptions/listen` outside middleware. Legacy Events requests
+also bypass extension middleware to preserve JSON replies for older clients.
+
 ## Wrap MCP tool calls
 
 Register MCP middleware with `server.use("mcp:<method>", handler)`. The handler
