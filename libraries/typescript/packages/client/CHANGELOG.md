@@ -1,5 +1,11 @@
 # @mcp-use/client
 
+## 2.5.2-canary.0
+
+### Patch Changes
+
+- 10d4a11: Fix OAuth discovery for MCP servers behind Cloudflare Access Managed OAuth and other servers that advertise a custom protected-resource metadata URL in their authentication challenge.
+
 ## 2.5.1
 
 ### Patch Changes

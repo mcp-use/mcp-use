@@ -1,5 +1,15 @@
 # mcp-use
 
+## 2.13.4-canary.0
+
+### Patch Changes
+
+- Rebuild bundled workspace code and synchronize published internal package metadata.
+- Updated dependencies [10d4a11]
+- Updated dependencies
+  - @mcp-use/inspector@20.4.4-canary.0
+  - @mcp-use/cli@5.6.4-canary.0
+
 ## 2.13.3
 
 ### Patch Changes

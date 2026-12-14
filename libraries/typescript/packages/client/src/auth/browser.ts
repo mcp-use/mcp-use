@@ -102,6 +102,7 @@ export class BrowserOAuthClientProvider implements OAuthClientProvider {
   private authorizationPending = false;
   /** Latest protected-resource metadata URL advertised by an MCP 401. */
   private challengedResourceMetadataUrl: string | undefined;
+  private challengePending = false;
   /** Callback invoked immediately before an authorization popup opens. */
   readonly onPopupWindow:
     | ((
@@ -241,6 +242,7 @@ export class BrowserOAuthClientProvider implements OAuthClientProvider {
     const { resourceMetadataUrl } = extractWWWAuthenticateParams(response);
     if (!resourceMetadataUrl) return false;
     this.challengedResourceMetadataUrl = resourceMetadataUrl.toString();
+    this.challengePending = true;
     return true;
   }
 
@@ -297,7 +299,12 @@ export class BrowserOAuthClientProvider implements OAuthClientProvider {
       } catch {
         return await base(input, init);
       }
-      const looksLikeMetadata = pathname.includes("/.well-known/");
+      const inputRequest = input instanceof Request ? input : undefined;
+      const requestMethod = init?.method ?? inputRequest?.method;
+      const looksLikeMetadata =
+        pathname.includes("/.well-known/") ||
+        ((requestMethod ?? "GET").toUpperCase() === "GET" &&
+          url === this.challengedResourceMetadataUrl);
 
       // Metadata responses can carry Origin-specific CORS headers. Never let
       // the browser reuse or revalidate a response cached for another origin.
@@ -398,8 +405,7 @@ export class BrowserOAuthClientProvider implements OAuthClientProvider {
         return response;
       }
 
-      const inputRequest = input instanceof Request ? input : undefined;
-      const method = init?.method ?? inputRequest?.method ?? "POST";
+      const method = requestMethod ?? "POST";
       const requestHeaders = init?.headers ?? inputRequest?.headers;
       let body: unknown;
       if (init?.body !== undefined && init.body !== null) {
@@ -551,10 +557,11 @@ export class BrowserOAuthClientProvider implements OAuthClientProvider {
   /** Return previously saved OAuth discovery state, or `undefined`. */
   async discoveryState(): Promise<OAuthDiscoveryState | undefined> {
     const state = await this.session.discoveryState();
-    const challengedUrl = this.challengedResourceMetadataUrl;
-    this.challengedResourceMetadataUrl = undefined;
+    // Consume the invalidation once but keep the URL for the discovery GET.
+    const challengePending = this.challengePending;
+    this.challengePending = false;
 
-    if (challengedUrl && state) {
+    if (challengePending && state) {
       // A fresh MCP challenge is authoritative. RFC 9728 section 5.2 says it
       // can indicate that protected-resource metadata has changed even when
       // the metadata URL itself is unchanged. Always rediscover after such a

@@ -14,6 +14,7 @@ import { Buffer } from "node:buffer";
 import { isIP } from "node:net";
 import type { Context, Hono } from "hono";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import type { ResourceChallenges } from "./resource-challenges.js";
 import {
   INSPECTOR_API_RATE_LIMIT,
   INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
@@ -92,6 +93,7 @@ interface OAuthProxyOptions {
   ) => Promise<boolean> | boolean;
   /** Shared process-local limiter for Inspector proxy and OAuth routes. */
   rateLimiter?: RateLimiterMemory;
+  challenges?: ResourceChallenges;
 }
 
 const SAFE_REQUEST_HEADERS = new Set([
@@ -184,19 +186,30 @@ export function mountOAuthProxy(
       return c.json({ error: targetResult.error }, 400);
     }
     const target = targetResult.url;
-    const key = canonicalUrl(serverUrl);
+    const key = serverUrl.href;
     const binding = getBinding(bindings, key);
     let metadataKind = classifyMetadataTarget(serverUrl, target, binding);
+    const challenged = !metadataKind
+      ? await options.challenges?.resolve(serverUrl, timeoutMs)
+      : undefined;
+    if (challenged?.href === target.href) {
+      metadataKind = {
+        type: "protected-resource",
+        resourceIdentifier: serverUrl,
+      };
+    }
     if (!metadataKind && binding.authorizationServers.size === 0) {
       try {
-        await hydrateBinding(
+        await hydrateResource(
           serverUrl,
           binding,
           allowLoopback,
           timeoutMs,
-          maxResponseBodyBytes
+          maxResponseBodyBytes,
+          challenged
         );
         bindings.set(key, binding);
+        pruneBindings(bindings);
         metadataKind = classifyMetadataTarget(serverUrl, target, binding);
       } catch {
         // The requested target remains unauthorized below.
@@ -298,12 +311,21 @@ export function mountOAuthProxy(
     if (method !== "GET" && method !== "POST") {
       return c.json({ error: "OAuth endpoint method not allowed" }, 405);
     }
-    const bindingKey = canonicalUrl(serverUrl);
+    const bindingKey = serverUrl.href;
     const binding = getBinding(bindings, bindingKey);
     if (binding.endpoints.size === 0 && binding.userInfoEndpoints.size === 0) {
       try {
-        await hydrateBinding(
-          serverUrl,
+        if (binding.authorizationServers.size === 0) {
+          await hydrateResource(
+            serverUrl,
+            binding,
+            allowLoopback,
+            timeoutMs,
+            maxResponseBodyBytes,
+            await options.challenges?.resolve(serverUrl, timeoutMs)
+          );
+        }
+        await hydrateEndpoints(
           binding,
           allowLoopback,
           timeoutMs,
@@ -676,14 +698,21 @@ async function bindAuthorizationServer(
   }
 }
 
-async function hydrateBinding(
+async function hydrateResource(
   serverUrl: URL,
   binding: Binding,
   allowLoopback: boolean,
   timeoutMs: number,
-  maxResponseBodyBytes: number
+  maxResponseBodyBytes: number,
+  challenged?: URL
 ): Promise<void> {
-  for (const target of protectedResourceMetadataTargets(serverUrl)) {
+  const targets = protectedResourceMetadataTargets(serverUrl);
+  if (challenged && !targets.some(({ url }) => url.href === challenged.href)) {
+    const result = await validateUrl(challenged.href, allowLoopback);
+    if ("error" in result) throw new InvalidUpstreamError(result.error);
+    targets.unshift({ url: result.url, resourceIdentifier: serverUrl });
+  }
+  for (const target of targets) {
     const response = await safeFetch(target.url, {
       method: "GET",
       headers: { Accept: "application/json" },
@@ -710,7 +739,14 @@ async function hydrateBinding(
       "Protected-resource metadata could not be discovered"
     );
   }
+}
 
+async function hydrateEndpoints(
+  binding: Binding,
+  allowLoopback: boolean,
+  timeoutMs: number,
+  maxResponseBodyBytes: number
+): Promise<void> {
   for (const issuer of binding.authorizationServers) {
     let bound = false;
     for (const metadataUrl of authorizationServerMetadataUrls(
