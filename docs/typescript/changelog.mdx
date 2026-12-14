@@ -6,6 +6,15 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.13.4" description="December 2026">
+  ## OAuth discovery for proxied MCP servers
+  The browser client and Inspector now support custom OAuth metadata URLs used by Cloudflare Access Managed OAuth.
+
+- **Fix** (@mcp-use/client v2.5.2) The browser client now sends requests for the metadata URL advertised by the MCP server through the configured OAuth proxy ([#3271](https://github.com/mcp-use/mcp-use/issues/3271)).
+- **Update** Updated @mcp-use/cli to v5.6.4
+- **Update** Updated @mcp-use/inspector to v20.4.4. See the [Inspector changelog](/inspector/changelog).
+</Update>
+
 <Update label="v2.13.3" description="December 2026">
   ## Lane Payments template
   Patch release bundling @mcp-use/cli v5.6.3, @mcp-use/inspector v20.4.3 and create-mcp-use-app v2.2.0, with a new template for paid tools.
