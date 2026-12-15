@@ -5,6 +5,7 @@ import {
   INVALID_PARAMS,
   ProtocolError,
   ResourceTemplate,
+  UriTemplate,
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
@@ -1854,13 +1855,24 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         const provider = this.#config.oauth!;
         const providerOptions = getOAuthProviderOptions(provider);
         const mixedAuth = this.#config.mixedAuth === true;
+        const resourceUris = new Set(
+          Array.from(
+            this.#resources.values(),
+            ({ definition }) => definition.uri
+          )
+        );
+        const templates = Array.from(
+          this.#resourceTemplates.values(),
+          ({ definition }) => new UriTemplate(definition.uriTemplate)
+        );
         const gateOptions: OAuthGateOptions = {
           verifier: wrapOAuthTokenVerifier(provider, resource),
           resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource),
           baselineScopes: providerOptions.requiredScopes ?? [],
           mixedAuth,
           toolSchemes: (name) => this.#tools.get(name)?.schemes,
-          isOpenResourceUri: (uri) => this.#views.isBoundUri(uri),
+          isOpenResourceUri: (uri) =>
+            this.#views.isOpenUri(uri, resourceUris, templates),
         };
         // The gate and its challenge builder load on the first MCP request,
         // keeping them out of the static graph of servers without OAuth.

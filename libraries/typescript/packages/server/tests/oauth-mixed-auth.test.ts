@@ -770,6 +770,42 @@ describe("mixed auth: resources, prompts, and views", () => {
     }
   );
 
+  it.each(["resource", "template"])(
+    "requires baseline scopes when a %s owns a cached view URI",
+    async (owner) => {
+      const server = shopServer();
+      const uri = "ui://views/catalog-card.html?v=archive";
+      const archive = async () => ({
+        contents: [{ uri, text: "archive" }],
+      });
+      if (owner === "resource") {
+        server.resource({ name: "archive", uri }, archive);
+      } else {
+        server.resourceTemplate(
+          {
+            name: "archive",
+            uriTemplate: "ui://views/catalog-card.html?v={id}",
+          },
+          archive
+        );
+      }
+
+      expect((await server.fetch(read(uri))).status).toBe(401);
+      expect(
+        (await server.fetch(read(uri, bearer("scopes:profile")))).status
+      ).toBe(403);
+      expect(
+        await resourceText(await server.fetch(read(uri, bearer("ok"))))
+      ).toBe("archive");
+
+      // The exact current view wins even when a template would also match.
+      const current = await server.fetch(
+        read("ui://views/catalog-card.html?v=a1b2c3")
+      );
+      expect(await resourceText(current)).toContain("<!doctype html>");
+    }
+  );
+
   it("challenges view-like URIs that name no current view and reports them missing after sign-in", async () => {
     const server = shopServer();
     for (const uri of [

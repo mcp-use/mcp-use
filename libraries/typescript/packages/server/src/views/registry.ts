@@ -1,10 +1,13 @@
-import { isInputRequiredResult } from "@modelcontextprotocol/server";
+import {
+  isInputRequiredResult,
+  type UriTemplate,
+} from "@modelcontextprotocol/server";
 import {
   normalizeViewConfig,
   type NormalizedViewConfig,
 } from "../react/runtime/view-config.js";
 import type { ToolDefinition, ToolResult, ToolViewConfig } from "../tools.js";
-import { resolveViewResourceUri } from "./constants.js";
+import { resolveViewResourceUri, viewResourceUri } from "./constants.js";
 import { buildEntrypointMeta, validateEntrypointInput } from "./entrypoints.js";
 import type {
   EmbeddedViewAssets,
@@ -110,10 +113,21 @@ export class ViewRegistry {
     }
   }
 
-  /** Only tool-bound views can be read signed out, including from cached catalogs. */
-  isBoundUri(uri: string): boolean {
+  /** Allow signed-out reads only when the SDK will serve a tool-bound view. */
+  isOpenUri(
+    uri: string,
+    resourceUris: ReadonlySet<string>,
+    templates: readonly UriTemplate[]
+  ): boolean {
+    if (resourceUris.has(uri)) return false;
     const name = resolveViewResourceUri(uri, this.entries.keys());
-    return name !== undefined && this.bindings.has(name);
+    if (name === undefined || !this.bindings.has(name)) return false;
+    // The current view is an exact SDK resource. Cached URIs reach the view
+    // fallback only after every registered template has missed.
+    return (
+      uri === viewResourceUri(name, this.buildId) ||
+      !templates.some((template) => template.match(uri) !== null)
+    );
   }
 
   /** Merge generated view, visibility and launcher metadata for tools/list. */
