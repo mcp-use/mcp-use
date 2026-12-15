@@ -144,6 +144,7 @@ export function useMcp(options: UseMcpInternalOptions): UseMcpResult {
     connectionMode,
     autoProxyFallback = false,
     logLevel: logLevelOption = "silent",
+    probeSkillsOnResourceChange = false,
     autoRetry = false,
     autoReconnect = true,
     reconnectionOptions,
@@ -1006,25 +1007,13 @@ export function useMcp(options: UseMcpInternalOptions): UseMcpResult {
               notification.method === "notifications/resources/list_changed"
             ) {
               addLog("info", "Resources list changed, auto-refreshing...");
-              const clientInfoExtensions = (
-                mergedClientInfo as {
-                  capabilities?: { extensions?: Record<string, unknown> };
-                }
-              ).capabilities?.extensions;
-              const optionExtensions = (
-                effectiveClientOptions?.capabilities as
-                  | { extensions?: Record<string, unknown> }
-                  | undefined
-              )?.extensions;
-              const supportsSkills =
-                effectiveClientOptions?.extensions?.some(
-                  (extension) => extension.id === SKILLS_EXTENSION_ID
-                ) ||
-                optionExtensions?.[SKILLS_EXTENSION_ID] !== undefined ||
-                clientInfoExtensions?.[SKILLS_EXTENSION_ID] !== undefined;
+              const refreshSkills =
+                probeSkillsOnResourceChange ||
+                connectionRef.current?.info.extensions[SKILLS_EXTENSION_ID] !==
+                  undefined;
               Promise.all([
                 connectionOperations.refreshResources(),
-                ...(supportsSkills
+                ...(refreshSkills
                   ? [connectionOperations.refreshSkills()]
                   : []),
               ]).catch((err) =>
@@ -1572,6 +1561,7 @@ export function useMcp(options: UseMcpInternalOptions): UseMcpResult {
     timeout,
     mergedClientInfo,
     effectiveClientOptions,
+    probeSkillsOnResourceChange,
     protocolNegotiation,
     // IMPORTANT: Include proxy-related dependencies so connect() uses updated values after fallback
     gatewayUrl,

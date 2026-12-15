@@ -653,8 +653,10 @@ export class MCPConnection {
   /**
    * Skills client for this connection. Check `skills?.supported`
    * before use. Its `list()` walks all pages and `read()` verifies static
-   * skill files against their manifest. Disconnected and unsupported connectors
-   * return `undefined`. Obtain a fresh client after reconnecting.
+   * skill files against their manifest. A connected SDK client can report
+   * `supported === false`. Disconnected connectors and custom connectors
+   * without a Skills client return `undefined`. Obtain a fresh client after
+   * reconnecting.
    */
   get skills(): SkillsClient | undefined {
     return this.connector.skills;
