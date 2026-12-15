@@ -3,6 +3,8 @@ import {
   localhostAllowedHostnames,
   localhostAllowedOrigins,
   McpServer as SdkMcpServer,
+  INVALID_PARAMS,
+  ProtocolError,
   ResourceTemplate,
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
@@ -19,6 +21,7 @@ import {
   type ServerContext,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
+import { PaginatedRequestParamsSchema } from "@modelcontextprotocol/core";
 import { createServer as createNodeHttpServer } from "#mcp-use-node-http";
 import type { Server as NodeHttpServer } from "node:http";
 import { Hono, type Context, type Env, type MiddlewareHandler } from "hono";
@@ -2486,11 +2489,18 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       ) => McpMiddlewareResult<NoInfer<M>>
     ) => {
       server.server.use(method, async (request, ctx, next) => {
-        const params = (request.params ?? {}) as MiddlewareContext<
-          M,
-          TEnv
-        >["params"];
-        const mwCtx = this.#createMiddlewareContext(method, params, ctx);
+        // SDK middleware wraps the validator. A list filter can answer without
+        // calling next(), so validate before exposing params to typed hooks.
+        const parsed = PaginatedRequestParamsSchema.safeParse(
+          request.params === undefined ? {} : request.params
+        );
+        if (!parsed.success) {
+          throw new ProtocolError(
+            INVALID_PARAMS,
+            `Invalid params for ${method}`
+          );
+        }
+        const mwCtx = this.#createMiddlewareContext(method, parsed.data, ctx);
         let envelope: Record<string, unknown> | undefined;
         const filtered = await this.#runMcpHook(method, mwCtx, async () => {
           envelope = await next({ ...request, params: mwCtx.params }, ctx);

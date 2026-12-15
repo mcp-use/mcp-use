@@ -262,6 +262,61 @@ describe("MCP middleware — rejection", () => {
   });
 });
 
+describe("MCP middleware — list request validation", () => {
+  it.each(["tools/list", "resources/list", "prompts/list"] as const)(
+    "rejects an invalid cursor before observers or short-circuiting %s middleware",
+    async (method) => {
+      const server = new MCPServer({ name: "lists", version: "1" });
+      const calls: string[] = [];
+      server.on(`mcp:${method}`, () => {
+        calls.push("observer");
+      });
+      server.use(`mcp:${method}`, async () => {
+        calls.push("middleware");
+        return [];
+      });
+      const list = async (cursor: unknown) => {
+        const response = await server.fetch(
+          new Request("http://localhost/mcp", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json, text/event-stream",
+              "mcp-protocol-version": "2026-07-28",
+              "mcp-method": method,
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method,
+              params: {
+                cursor,
+                _meta: {
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientInfo": {
+                    name: "test",
+                    version: "1",
+                  },
+                  "io.modelcontextprotocol/clientCapabilities": {},
+                },
+              },
+            }),
+          })
+        );
+        return response.json();
+      };
+      try {
+        expect(await list(42)).toMatchObject({ error: { code: -32602 } });
+        expect(calls).toEqual([]);
+        expect(await list("page-2")).toHaveProperty("result");
+        expect(calls).toEqual(["observer", "middleware"]);
+      } finally {
+        await server.close();
+      }
+    }
+  );
+});
+
 describe("MCP middleware — result validation", () => {
   it("does not send a malformed exact-method replacement", async () => {
     const server = new MCPServer({
