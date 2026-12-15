@@ -29,7 +29,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** Read client identity and capabilities from the request envelope after dispatch. */
+/** Read client identity and capabilities from the supplied request envelope. */
 function dialectOf(
   params: Record<string, unknown>,
   headers: Headers | undefined,
