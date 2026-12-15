@@ -1,6 +1,6 @@
 ---
-"mcp-use": patch
-"@mcp-use/cli": patch
+"mcp-use": minor
+"@mcp-use/cli": minor
 ---
 
 Skill manifests include byte sizes and SHA-256 digests so clients can verify files. On `2026-07-28`, catalog responses also include cache hints.
