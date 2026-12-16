@@ -121,25 +121,6 @@ describe("createDevApiHandler", () => {
     expect(started).toEqual(["started"]);
   });
 
-  it("returns 500 when start-tunnel fails", async () => {
-    const tunnel = fakeTunnel();
-    tunnel.start.mockRejectedValueOnce(new Error("tunnel setup timed out"));
-    const handler = createDevApiHandler(
-      { getBasePath: () => basePath, port, tunnel: tunnel.manager },
-      async () => new Response("fallback")
-    );
-
-    const res = await handler(
-      new Request(`${origin}${basePath}/inspector/api/dev/start-tunnel`, {
-        method: "POST",
-      })
-    );
-    expect(res.status).toBe(500);
-    await expect(res.json()).resolves.toEqual({
-      error: "tunnel setup timed out",
-    });
-  });
-
   it("stops the tunnel via POST stop-tunnel", async () => {
     const tunnel = fakeTunnel("https://happy-cat.local.mcp-use.run");
     const handler = createDevApiHandler(

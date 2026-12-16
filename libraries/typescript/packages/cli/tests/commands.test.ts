@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseMcpArguments } from "../src/client/client.js";
-import { resolveOrganization } from "../src/cloud/cloud-api.js";
+import { findOrganization } from "../src/cloud/auth/account.js";
 import { UsageError } from "../src/core/errors.js";
 
 describe("greenfield CLI command helpers", () => {
@@ -52,10 +52,8 @@ describe("greenfield CLI command helpers", () => {
     const organizations = [
       { id: "org_1", slug: "acme", name: "Acme", role: "admin" },
     ];
-    expect(resolveOrganization(organizations, "org_1").slug).toBe("acme");
-    expect(resolveOrganization(organizations, "acme").id).toBe("org_1");
-    expect(() => resolveOrganization(organizations, "Acme")).toThrow(
-      /not found/i
-    );
+    expect(findOrganization(organizations, "org_1").slug).toBe("acme");
+    expect(findOrganization(organizations, "acme").id).toBe("org_1");
+    expect(() => findOrganization(organizations, "Acme")).toThrow(/not found/i);
   });
 });

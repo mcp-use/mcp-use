@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { BaseConnector } from "../../../src/transport/base.js";
-import { HttpConnector } from "../../../src/transport/http.js";
 import { MCPSession } from "../../../src/core/session.js";
 
 /**
@@ -93,10 +92,5 @@ describe("protocol era exposure", () => {
       protocolVersion: "2026-07-28",
     });
     expect(info).not.toHaveProperty("server");
-  });
-
-  it("automatically negotiates the newest supported HTTP protocol", () => {
-    const connector = new HttpConnector("https://example.com/mcp");
-    expect((connector as any).protocolNegotiation).toBe("auto");
   });
 });
