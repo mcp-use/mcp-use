@@ -6,6 +6,19 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.14.0" description="December 2026">
+  ## MCP extensions and skill verification
+  Servers and clients can now install extensions. The extension APIs are experimental and may change in a minor release.
+
+- **New** Pass `extensions` to [`MCPServer`](/typescript/server/middleware#install-server-extensions) to register custom methods, advertise capabilities and wrap incoming requests. List filters now preserve pagination and response metadata.
+- **New** (@mcp-use/client v2.6.0) Install [client extensions](/typescript/client/index#install-client-extensions) with `clientOptions.extensions` on HTTP and stdio connections.
+- **New** [`connection.skills`](/typescript/client/resources#verify-skill-files) loads the full catalog and checks static files against the byte sizes and SHA-256 digests in the server's manifest. Dynamic files return `verified: false`.
+- **Update** (@mcp-use/cli v5.7.0) `mcp-use dev` and `mcp-use build` now validate [skills](/typescript/server/skills). Quote numbers and booleans in `SKILL.md` metadata so every value is a string. Each skill defaults to a limit of 512 files and 16 MiB.
+- **Enhancement** Servers with MCP App views automatically advertise `io.modelcontextprotocol/ui`. Extensions can wrap reads of current and cached view URIs. Existing `view` declarations keep working.
+- **Fix** [MCP Events](/typescript/server/events) now honors `legacy: "reject"`. On protocol version `2026-07-28`, extension middleware can wrap Events methods.
+- **Update** Updated @mcp-use/agent to v2.0.31 and @mcp-use/inspector to v20.4.5. See the [Inspector changelog](/inspector/changelog).
+</Update>
+
 <Update label="v2.13.4" description="December 2026">
   ## OAuth discovery for proxied MCP servers
   The browser client and Inspector now support custom OAuth metadata URLs used by Cloudflare Access Managed OAuth.
