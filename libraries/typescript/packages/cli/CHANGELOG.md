@@ -1,5 +1,17 @@
 # @mcp-use/cli
 
+## 5.7.0-canary.0
+
+### Minor Changes
+
+- 780c443: Skill manifests include byte sizes and SHA-256 digests so clients can verify files. On `2026-07-28`, catalog responses also include cache hints.
+
+  The CLI validates skills during development and builds. Quote numbers and booleans in `metadata` so all values are strings. Each skill defaults to a limit of 512 files and 16 MiB. Discovery skips hidden entries and symbolic links.
+
+### Patch Changes
+
+- 0fc1d49: Removed the unused internal `CloudApi` client. No command behaviour changes.
+
 ## 5.6.4
 
 ### Patch Changes

@@ -1,0 +1,22 @@
+{
+  "mode": "pre",
+  "tag": "canary",
+  "initialVersions": {
+    "@mcp-use/agent": "2.0.30",
+    "@mcp-use/cli": "5.6.4",
+    "@mcp-use/client": "2.5.2",
+    "create-mcp-use-app": "2.2.0",
+    "@mcp-use/inspector": "20.4.4",
+    "mcp-use": "2.13.4",
+    "@mcp-use/tunnel": "0.2.2"
+  },
+  "changesets": [
+    "cli-remove-unused-cloud-api",
+    "client-sdk-extensions",
+    "mcp-app-views-extension",
+    "native-server-extensions",
+    "sdk-events-dispatch",
+    "sdk-method-middleware",
+    "sdk-skill-catalog"
+  ]
+}
