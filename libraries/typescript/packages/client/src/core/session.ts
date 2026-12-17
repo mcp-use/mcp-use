@@ -9,7 +9,21 @@ import type {
   Root,
   Tool,
 } from "@modelcontextprotocol/client";
+import type {
+  SkillsClient,
+  Skill as SdkSkill,
+} from "@modelcontextprotocol/client/ext/skills";
 import type { BaseConnector, NotificationHandler } from "../transport/base.js";
+import type { Skill, SkillGetResult, SkillsListResult } from "./skills.js";
+
+// The original connection and React APIs use an absent manifest to signal
+// a dynamic skill. Keep the "dynamic" literal on connection.skills only.
+function compatibleSkill(skill: Skill | SdkSkill): Skill {
+  const { resources, ...entry } = skill;
+  return resources === "dynamic" || resources === undefined
+    ? entry
+    : { ...entry, resources };
+}
 
 /** Negotiated protocol era: `"legacy"` or `"modern"`. */
 export type MCPProtocolEra = ProtocolEra;
@@ -636,23 +650,47 @@ export class MCPConnection {
     return this.connector.request(method, params, options);
   }
 
-  /** List one page of skills advertised through the experimental extension. */
-  async listSkills(cursor?: string, options?: RequestOptions) {
-    return (await this.request(
+  /**
+   * Skills client for this connection. Check `skills?.supported`
+   * before use. Its `list()` walks all pages and `read()` verifies static
+   * skill files against their manifest. A connected SDK client can report
+   * `supported === false`. Disconnected connectors and custom connectors
+   * without a Skills client return `undefined`. Obtain a fresh client after
+   * reconnecting.
+   */
+  get skills(): SkillsClient | undefined {
+    return this.connector.skills;
+  }
+
+  /**
+   * List one page using the original wire API, including servers that lack
+   * the manifest sizes or cache fields required by `connection.skills`.
+   */
+  async listSkills(
+    cursor?: string,
+    options?: RequestOptions
+  ): Promise<SkillsListResult> {
+    const page = (await this.request(
       "skills/list",
       cursor === undefined ? {} : { cursor },
       options
-    )) as import("./skills.js").SkillsListResult;
+    )) as SkillsListResult;
+    return {
+      ...page,
+      skills: Array.isArray(page.skills)
+        ? page.skills.map(compatibleSkill)
+        : [],
+    };
   }
 
   /** List the complete skill catalog, following pagination defensively. */
   async listAllSkills(options?: RequestOptions) {
-    const skills: import("./skills.js").Skill[] = [];
+    const skills: Skill[] = [];
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
     do {
       const page = await this.listSkills(cursor, options);
-      skills.push(...(Array.isArray(page.skills) ? page.skills : []));
+      skills.push(...page.skills);
       cursor = page.nextCursor;
       if (cursor !== undefined) {
         if (seenCursors.has(cursor)) {
@@ -665,12 +703,18 @@ export class MCPConnection {
   }
 
   /** Get one skill by its canonical `SKILL.md` URI. */
-  async getSkill(uri: string, options?: RequestOptions) {
-    return (await this.request(
+  async getSkill(
+    uri: string,
+    options?: RequestOptions
+  ): Promise<SkillGetResult> {
+    const result = (await this.request(
       "skills/get",
       { uri },
       options
-    )) as import("./skills.js").SkillGetResult;
+    )) as SkillGetResult;
+    return result.skill
+      ? { ...result, skill: compatibleSkill(result.skill) }
+      : result;
   }
 
   /** Read one non-recursive skill directory. */
@@ -701,3 +745,11 @@ export type {
   SkillsListResult,
 } from "./skills.js";
 export { SKILLS_EXTENSION_ID } from "./skills.js";
+
+/** Skills operations, verified files and verification errors. */
+export {
+  SkillsClient,
+  SkillVerificationError,
+  type SkillFile,
+  type SkillListing,
+} from "@modelcontextprotocol/client/ext/skills";

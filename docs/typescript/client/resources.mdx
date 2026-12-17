@@ -77,6 +77,33 @@ for (const template of page.resourceTemplates) {
 Resolve a template to a concrete URI in your application, then pass that URI to
 `readResource(uri)`.
 
+## Verify skill files
+
+Use `connection.skills` on HTTP and stdio connections. Call `list()` to collect
+all pages of the catalog or `get(uri)` to retrieve a single skill. For static
+files, `read()` checks the size and digest against the manifest. For `SKILL.md`,
+it also compares the frontmatter with the catalog entry.
+
+```typescript
+const skills = connection.skills;
+if (skills?.supported) {
+  const catalog = await skills.list();
+  for (const skill of catalog.skills) {
+    const file = await skills.read(skill);
+    if (file.verified) console.log(file.uri, file.body);
+  }
+}
+```
+
+Failed checks throw `SkillVerificationError`. Dynamic skills lack a static
+manifest, so their files return `verified: false`. Verification checks the
+server's own manifest. Your application decides which servers and skills to trust.
+
+Use `connection.listSkills(cursor?)` for one page at a time. This helper,
+`listAllSkills()`, `getSkill(uri)`, and `readResourceDirectory(uri, cursor?)`
+also work with custom connectors and older servers that omit byte sizes or
+cache fields. These helpers leave file verification to the caller.
+
 ## Subscribe to updates
 
 `subscribeToResource()` uses the legacy `resources/subscribe` request for

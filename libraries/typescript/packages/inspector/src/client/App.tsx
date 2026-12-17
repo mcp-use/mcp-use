@@ -20,6 +20,7 @@ import { ShapeProvider } from "@/client/lib/shape-context";
 import { WidgetDebugProvider } from "./context/WidgetDebugContext";
 import { getPackageVersion, initInspectorTelemetry } from "@/client/telemetry";
 import { getInspectorBase } from "./utils/basePath";
+import { hasDevCliApi } from "./utils/dev-cli";
 import {
   getDefaultInspectorProxyAddress,
   InspectorConnectionStorageProvider,
@@ -138,6 +139,7 @@ function App() {
               proxyAddress ? { enabled: true, proxyAddress } : false
             }
             defaultServerConfig={{
+              probeSkillsOnResourceChange: hasDevCliApi(),
               preventAutoAuth: true,
               useRedirectFlow: true,
               wrapTransport: wrapTransportForLegacySampling,
