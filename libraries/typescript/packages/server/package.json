@@ -187,7 +187,7 @@
     "typescript": "^7.0.2",
     "vitest": "^4.1.12",
     "zod": "^4.6.6",
-    "vite": "8.1.6"
+    "vite": "8.1.7"
   },
   "publishConfig": {
     "access": "public"
