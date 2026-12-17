@@ -85,7 +85,7 @@ npx @mcp-use/inspector --help
 
 The inspector API (MCP proxy, OAuth proxy and events inbox) only accepts browser requests from the inspector's own page. To let a page on another origin call it, list that origin here.
 
-**Format:** Comma-separated list of origins
+**Format:** Comma-separated list of origins, or `*` to accept every origin. Use `*` only for a public deployment that does not proxy to loopback.
 
 ```bash
 INSPECTOR_ALLOWED_ORIGINS=https://app.example.com npx @mcp-use/inspector

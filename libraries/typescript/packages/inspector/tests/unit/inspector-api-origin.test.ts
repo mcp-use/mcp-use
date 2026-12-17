@@ -142,6 +142,20 @@ describe("Inspector API rejects cross-origin browser requests", () => {
     );
   });
 
+  it("serves every origin only when explicitly configured with *", async () => {
+    const handler = mountInspector({
+      basePath: "/mcp",
+      oauthProxyAllowedOrigins: ["*"],
+    });
+    const response = await handler(
+      proxyPost({ Origin: "https://any-app.example" })
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://any-app.example"
+    );
+  });
+
   it("guards the OAuth BFF and events inbox too", async () => {
     const handler = inspector();
     const oauth = await handler(

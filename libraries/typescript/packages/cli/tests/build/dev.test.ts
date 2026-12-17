@@ -1128,6 +1128,14 @@ throw new Error("startup failure after MCPServer construction");
     expect(await rawStatus(proxyUrl, { "sec-fetch-site": "same-origin" })).toBe(
       200
     );
+    // Behind a port forwarder (e.g. Codespaces) the page origin is the
+    // forwarded host, while Host stays localhost.
+    expect(
+      await rawStatus(proxyUrl, {
+        origin: "https://box-3000.forward.example",
+        "x-forwarded-host": "box-3000.forward.example",
+      })
+    ).toBe(200);
     // Webhook deliveries come from servers, not browsers.
     expect(
       await rawStatus(hookUrl, { origin: "https://attacker.example" })

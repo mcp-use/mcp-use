@@ -50,8 +50,10 @@ export function isInspectorApiPath(
  * Whether a request to an Inspector API route may proceed: it comes from a
  * page on this listener's own origin, or from a non-browser client.
  *
- * With an `Origin` header, its host must equal the request's `Host` (Host
- * itself is validated against DNS rebinding separately). Without one, a
+ * With an `Origin` header, its host must equal the request's host: the first
+ * `X-Forwarded-Host` value when a port forwarder set one, otherwise `Host`
+ * (validated against DNS rebinding separately). A cross-origin page cannot add
+ * `X-Forwarded-Host` without a preflight, which this check rejects. Without one, a
  * browser still sends `Sec-Fetch-Site`, and only `same-origin` or `none`
  * (user-typed URL) pass: `same-site` would admit any other localhost port.
  * `Origin: null` (sandboxed frames) never passes.
@@ -59,15 +61,14 @@ export function isInspectorApiPath(
 export function isSameOriginInspectorApiRequest(headers: {
   origin?: string | undefined;
   host?: string | undefined;
+  forwardedHost?: string | undefined;
   secFetchSite?: string | undefined;
 }): boolean {
   if (headers.origin !== undefined) {
-    if (!headers.host) return false;
+    const host = headers.forwardedHost?.split(",")[0]?.trim() || headers.host;
+    if (!host) return false;
     try {
-      return (
-        new URL(headers.origin).host.toLowerCase() ===
-        headers.host.toLowerCase()
-      );
+      return new URL(headers.origin).host.toLowerCase() === host.toLowerCase();
     } catch {
       return false;
     }

@@ -1074,6 +1074,8 @@ function enforceRegistrationRedirectUri(
 }
 
 export function normalizeOrigin(origin: string): string {
+  // "*" is an explicit opt-in for public deployments that serve any caller.
+  if (origin === "*") return origin;
   const url = new URL(origin);
   if (url.pathname !== "/" || url.search || url.hash) {
     throw new Error(`OAuth proxy allowed origin must be an origin: ${origin}`);
@@ -1090,6 +1092,7 @@ export function isAllowedOrigin(
   c: Context,
   allowed: ReadonlySet<string>
 ): boolean {
+  if (allowed.has("*")) return true;
   try {
     const normalized = normalizeOrigin(origin);
     if (normalized === new URL(c.req.url).origin || allowed.has(normalized)) {

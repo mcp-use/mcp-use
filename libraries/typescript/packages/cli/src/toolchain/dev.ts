@@ -1329,6 +1329,7 @@ export async function runDev(options: DevOptions): Promise<void> {
       !isSameOriginInspectorApiRequest({
         origin: req.headers.origin,
         host: req.headers.host,
+        forwardedHost: [req.headers["x-forwarded-host"]].flat()[0],
         secFetchSite: [req.headers["sec-fetch-site"]].flat()[0],
       })
     ) {
