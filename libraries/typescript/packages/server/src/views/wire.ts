@@ -1,12 +1,8 @@
+import { RESOURCE_URI_META_KEY } from "@modelcontextprotocol/ext-apps/server";
 import type { MetaObject } from "@modelcontextprotocol/server";
 
-import type { ViewManifestEntry, ViewResourceFacts } from "./types.js";
-import {
-  UI_META_KEY,
-  UI_MIME_TYPE,
-  UI_RESOURCE_URI_META_KEY,
-  viewResourceUri,
-} from "./constants.js";
+import type { ViewResourceFacts } from "./types.js";
+import { UI_META_KEY, viewResourceUri } from "./constants.js";
 import { buildMergedResourceCsp, type BuildCspOptions } from "./csp-env.js";
 import {
   hasExplicitAssetsBase,
@@ -20,7 +16,7 @@ import {
  * Tool declaration `_meta` for `tools/list`.
  *
  * When `viewName` is set, emits `ui.resourceUri` plus the legacy flat
- * {@link UI_RESOURCE_URI_META_KEY} key. When `visibility` is set, emits
+ * {@link RESOURCE_URI_META_KEY} key. When `visibility` is set, emits
  * `ui.visibility: [visibility]`. Either may be set independently — a
  * view-less tool can still declare app-only visibility. Returns `undefined`
  * only when no view, visibility, or existing metadata is provided.
@@ -61,12 +57,12 @@ export function buildToolUiMeta(
   if (viewName !== undefined) {
     const resourceUri = viewResourceUri(viewName, buildId);
     ui["resourceUri"] = resourceUri;
-    meta[UI_RESOURCE_URI_META_KEY] = resourceUri;
+    meta[RESOURCE_URI_META_KEY] = resourceUri;
   } else {
     // These keys describe the top-level view contract. Do not advertise an
     // author-supplied URI when the tool has no declared view.
     delete ui["resourceUri"];
-    delete meta[UI_RESOURCE_URI_META_KEY];
+    delete meta[RESOURCE_URI_META_KEY];
   }
 
   if (visibility !== undefined) {
@@ -92,7 +88,7 @@ export function buildToolUiMeta(
  * from a view-bound tool.
  *
  * Emits the nested `ui.resourceUri` key and the legacy flat
- * {@link UI_RESOURCE_URI_META_KEY} key so hosts can open the bound view.
+ * {@link RESOURCE_URI_META_KEY} key so hosts can open the bound view.
  * Error results (`isError: true`) and intermediate `input_required` returns
  * must not receive this metadata. A stamped error URI would create a new
  * rendered view through legacy host behavior. Result `_meta` is view-only and
@@ -109,7 +105,7 @@ export function buildToolResultUiMeta(
   const resourceUri = viewResourceUri(viewName, buildId);
   return {
     [UI_META_KEY]: { resourceUri },
-    [UI_RESOURCE_URI_META_KEY]: resourceUri,
+    [RESOURCE_URI_META_KEY]: resourceUri,
   };
 }
 
@@ -191,27 +187,5 @@ export function buildResourceUiMeta(
         }),
       },
     }),
-  };
-}
-
-/**
- * Listing metadata for a primed view resource.
- */
-export function viewResourceConfig(
-  _viewName: string,
-  _entry: ViewManifestEntry,
-  authorFacts: ViewResourceFacts | undefined,
-  options?: BuildResourceUiMetaOptions
-): {
-  mimeType: string;
-  description?: string;
-  _meta: Record<string, unknown>;
-} {
-  return {
-    mimeType: UI_MIME_TYPE,
-    ...(authorFacts?.description !== undefined && {
-      description: authorFacts.description,
-    }),
-    _meta: buildResourceUiMeta(authorFacts, options),
   };
 }

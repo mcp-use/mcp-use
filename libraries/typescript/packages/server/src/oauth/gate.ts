@@ -33,7 +33,7 @@ export interface OAuthGateOptions {
   toolSchemes: (name: string) => readonly ToolSecurityScheme[] | undefined;
   /**
    * Whether `resources/read` serves this URI signed out on a `mixedAuth`
-   * server: any URI that resolves to a tool's view.
+   * server after accounting for resource and template precedence.
    */
   isOpenResourceUri: (uri: string) => boolean;
 }

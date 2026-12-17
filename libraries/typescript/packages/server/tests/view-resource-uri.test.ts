@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { inputRequired, MCPServer, registerViews } from "../src/index.js";
-import type { ViewRegistrationOptions } from "../src/views/types.js";
+import type {
+  ViewManifestEntry,
+  ViewRegistrationOptions,
+} from "../src/views/types.js";
 
 const servers: MCPServer[] = [];
 afterEach(async () => {
@@ -10,17 +13,18 @@ afterEach(async () => {
 
 function makeServer(
   options: ViewRegistrationOptions = { buildId: "a1b2c3" },
-  extraViews: Record<string, string> = {}
+  extraViews: Record<string, string> = {},
+  dashboard: ViewManifestEntry = {
+    kind: "inline",
+    js: 'console.log("built view")',
+    css: "",
+  }
 ) {
   const server = new MCPServer({ name: "versioned-view", version: "1" });
   servers.push(server);
   server[registerViews](
     {
-      dashboard: {
-        kind: "inline",
-        js: 'console.log("built view")',
-        css: "",
-      },
+      dashboard,
       ...Object.fromEntries(
         Object.entries(extraViews).map(([name, js]) => [
           name,
@@ -200,6 +204,61 @@ describe("view resource cache keys", () => {
       );
     }
   );
+
+  it.each([
+    "ui://views/dashboard.html?v=a1b2c3",
+    "ui://views/dashboard.html?v=old",
+  ])("lets middleware request input before rendering %s", async (uri) => {
+    // Reading a stylesheet path is observable even if the HTML is discarded.
+    let assetReads = 0;
+    const css: string[] = [];
+    Object.defineProperty(css, 0, {
+      get() {
+        assetReads++;
+        return "assets/dashboard.css";
+      },
+    });
+    const server = makeServer(
+      undefined,
+      {},
+      {
+        kind: "external",
+        entry: "assets/dashboard.js",
+        css,
+      }
+    );
+    let confirmed = false;
+    server.use("mcp:resources/read", async (ctx, next) => {
+      if (ctx.view?.name !== "dashboard" || confirmed) return next();
+      return inputRequired({
+        inputRequests: {
+          confirm: inputRequired.elicit({
+            message: "Open dashboard?",
+            requestedSchema: z.object({ confirm: z.boolean() }),
+          }),
+        },
+      });
+    });
+    const read = await rpc(server, "resources/read", { uri });
+    expect(read.result.inputRequests).toHaveProperty("confirm");
+    expect(read.result).not.toHaveProperty("contents");
+    expect(assetReads).toBe(0);
+
+    confirmed = true;
+    const rendered = await rpc(server, "resources/read", { uri });
+    expect(rendered.result.contents[0].text).toContain("assets/dashboard.css");
+    expect(assetReads).toBeGreaterThan(0);
+  });
+
+  it("prefers an explicitly registered resource over a cached view URI", async () => {
+    const server = makeServer();
+    const uri = "ui://views/dashboard.html?v=archived";
+    server.resource({ name: "archive", uri }, async () => ({
+      contents: [{ uri, text: "archived document" }],
+    }));
+    const read = await rpc(server, "resources/read", { uri });
+    expect(read.result.contents).toEqual([{ uri, text: "archived document" }]);
+  });
 
   it.each([
     "ui://views/missing.html?v=0123abcd",
