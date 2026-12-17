@@ -28,6 +28,62 @@ MCP middleware patterns use the `mcp:` prefix. Hono middleware uses normal
 `server.use(...)` calls. Both layers are request-scoped, and there is no
 transport session affinity between calls.
 
+## Install server extensions
+
+Use `extensions` on `MCPServer` to add methods, advertise capabilities, or wrap
+incoming requests. Import `ServerExtension` and `ServerExtensionContext` from
+`mcp-use`.
+
+```typescript
+import { MCPServer, type ServerExtension } from "mcp-use";
+import { z } from "zod";
+
+const catalog: ServerExtension = {
+  id: "example.com/catalog",
+  setup(ctx) {
+    ctx.capability({ version: 1 });
+    ctx.setRequestHandler(
+      "catalog/lookup",
+      { params: z.object({ sku: z.string() }) },
+      ({ sku }) => ({ url: `https://shop.example.com/${encodeURIComponent(sku)}` }),
+    );
+
+    ctx.use("tools/list", async (request, context, next) => {
+      const result = await next(request, context);
+      return { ...result, _meta: { ...result._meta, "example.com/catalog": 1 } };
+    });
+  },
+};
+
+export default new MCPServer({
+  name: "shop",
+  version: "1.0.0",
+  extensions: [catalog],
+});
+```
+
+Each HTTP request gets a fresh server. It runs `setup` in array order and
+awaits asynchronous setup. Keep shared state outside `setup`.
+
+Give each extension a unique ID. Clients discover that ID and the settings
+you pass to `ctx.capability()`. Use `ctx.require(id)` to declare a dependency
+on another installed extension. For example, you can require
+`io.modelcontextprotocol/events` after registering an [event](/typescript/server/events).
+[Skills](/typescript/server/skills) attaches a catalog separately.
+
+Extension middleware receives the full request before parameter validation
+and request-state verification. Call `next(request, context)` to continue and
+preserve the result envelope when you modify a response. List filters also
+run before validation so they can forward updated parameters.
+
+Use `server.use("mcp:tools/call", ...)` when you need validated tool arguments.
+Tools registered directly through `ctx.mcp` bypass this typed middleware.
+
+`subscriptions/listen` runs outside extension middleware. Legacy Events requests
+also bypass it to preserve JSON replies for older clients.
+
+The extension API is experimental and may change in a minor release.
+
 ## Wrap MCP tool calls
 
 Register MCP middleware with `server.use("mcp:<method>", handler)`. The handler
@@ -106,7 +162,7 @@ Client metadata and middleware state belong to the current request only.
 ## Add an OAuth scope guard
 
 Configure OAuth before reading `ctx.auth`. In MCP middleware, `ctx.auth` is
-the verified token's SDK `AuthInfo`, not the `ctx.auth` that tool callbacks
+the verified token's `AuthInfo`, not the `ctx.auth` that tool callbacks
 receive. It is optional: it is `undefined` when the request carried no token,
 such as a signed-out call on a `mixedAuth` server. Its `scopes` and `clientId`
 are top-level fields, and the provider's mapped user is at

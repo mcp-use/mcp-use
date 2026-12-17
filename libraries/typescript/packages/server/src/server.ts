@@ -1895,7 +1895,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       }
       this.#validateViewBindingsAtMount();
 
-      const extensions: ServerExtension[] = [];
+      const extensions = [...(this.#config.extensions ?? [])];
+      if (this.#settings) extensions.push(this.#settings.extension);
       const getEvents = () => this.#eventsRuntimeInstance();
       if (this.#events.size > 0) extensions.push(eventsExtension(getEvents));
 
@@ -2211,10 +2212,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         tools: { listChanged: true },
         prompts: { listChanged: true },
         resources: { listChanged: true, subscribe: true },
-        ...(this.#settings !== undefined && {
-          extensions: { "openai/settings": this.#settings.capability },
-          experimental: { "openai/settings": this.#settings.capability },
-        }),
       },
       ...(instructions !== undefined && { instructions }),
       ...(authInfo !== undefined && { authInfo }),
