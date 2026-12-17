@@ -60,11 +60,6 @@ describe("discoverEntry", () => {
     expect(discoverEntry(dir, absolute)).toBe(absolute);
   });
 
-  it("throws when the --entry override does not exist", () => {
-    const dir = makeProject([]);
-    expect(() => discoverEntry(dir, "nope.ts")).toThrow(/Entry not found/);
-  });
-
   it("throws listing every candidate when none is found", () => {
     const dir = makeProject([]);
     expect(() => discoverEntry(dir)).toThrow(

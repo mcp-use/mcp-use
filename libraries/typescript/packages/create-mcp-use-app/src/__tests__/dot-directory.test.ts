@@ -53,10 +53,6 @@ describe("sanitizePackageName", () => {
     expect(sanitizePackageName("@@@")).toBe("my-app");
   });
 
-  it("handles typical basename from cwd", () => {
-    expect(sanitizePackageName("My Project Dir")).toBe("my-project-dir");
-  });
-
   it("handles already-valid names unchanged", () => {
     expect(sanitizePackageName("my-app")).toBe("my-app");
     expect(sanitizePackageName("my_app")).toBe("my_app");

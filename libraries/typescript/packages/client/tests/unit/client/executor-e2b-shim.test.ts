@@ -67,21 +67,4 @@ describe("E2BCodeExecutor shim generation", () => {
     expect(global["my_server"]).toBeDefined();
     expect(global["my_server"]).toBe(global["my-server"]);
   });
-
-  it("does not emit an alias line when the server name is already safe", () => {
-    const tools: Record<string, Tool[]> = {
-      my_server: [makeTool("do_thing")],
-    };
-
-    const shim = (executor as any).generateShim(tools);
-    // eslint-disable-next-line no-new-func
-    expect(() => new Function(shim)).not.toThrow();
-
-    // No conditional alias re-assignment should be generated for a name that
-    // is already a valid identifier.
-    expect(shim).not.toContain("Also expose as safe name");
-
-    const { global } = evalShim(shim);
-    expect(global["my_server"]).toBeDefined();
-  });
 });

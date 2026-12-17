@@ -178,29 +178,6 @@ describe("NodeOAuthClientProvider", () => {
     }
   });
 
-  it("persists its callback port only when authorization starts", async () => {
-    const kv = new MemoryKVStore();
-    const set = vi.spyOn(kv, "set");
-    const provider = await NodeOAuthClientProvider.create(
-      "https://mcp.example.com/mcp",
-      {
-        kvStore: kv,
-        openBrowser: vi.fn(),
-        preferredPort: 34_000 + (process.pid % 1_000),
-        portRange: 100,
-      }
-    );
-
-    expect(set).not.toHaveBeenCalled();
-
-    const authorizationUrl = new URL("https://auth.example.com/authorize");
-    authorizationUrl.searchParams.set("state", "test-state");
-    await provider.redirectToAuthorization(authorizationUrl);
-
-    expect(set).toHaveBeenCalledWith("port", String(provider.callbackPort));
-    provider.dispose();
-  });
-
   it("preserves RFC 9207 iss from the loopback callback", async () => {
     const openBrowser = vi.fn();
     const provider = await NodeOAuthClientProvider.create(

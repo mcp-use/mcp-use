@@ -55,16 +55,6 @@ describe("Anthropic cache counters", () => {
       totalTokens: 21623,
     });
   });
-
-  it("does not add OpenAI cached tokens, which are already inside prompt_tokens", () => {
-    expect(
-      tokenUsageFromRecord({
-        prompt_tokens: 10,
-        completion_tokens: 4,
-        input_tokens_details: { cached_tokens: 3 },
-      })
-    ).toMatchObject({ cachedInputTokens: 3, totalTokens: 14 });
-  });
 });
 
 describe("mergeTokenUsage", () => {

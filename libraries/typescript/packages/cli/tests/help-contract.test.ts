@@ -51,7 +51,6 @@ describe("offline help contract", () => {
     ["link", ["link", "--help"]],
     ["unlink", ["unlink", "-h"]],
     ["screenshot", ["screenshot", "--help"]],
-    ["client", ["client", "--help"]],
     ["client", ["client", "--", "--help"]],
   ] as const)(
     "mcp-use %s prints its own usage",

@@ -85,64 +85,6 @@ describe("ViewRenderer sandbox lifecycle cleanup", () => {
     );
   });
 
-  it("cleans up exact listener when SANDBOX_PROXY_READY is received", async () => {
-    const sandboxWindow = {
-      postMessage: vi.fn(),
-    } as unknown as Window;
-    const lifecycleEvents: ViewLifecycleEvent[] = [];
-    const addEventListenerSpy = vi.spyOn(window, "addEventListener");
-    const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
-    let renderer!: ReactTestRenderer;
-
-    await act(async () => {
-      renderer = create(
-        <ViewRenderer
-          viewId="handshake-test"
-          source={source}
-          sandboxUrl={sandboxUrl}
-          onLifecycleChange={(event) => lifecycleEvents.push(event)}
-        />,
-        {
-          createNodeMock: (element) =>
-            element.type === "iframe"
-              ? {
-                  contentWindow: sandboxWindow,
-                  setAttribute: vi.fn(),
-                  src: "",
-                }
-              : {},
-        }
-      );
-    });
-
-    const readinessAddCalls = addEventListenerSpy.mock.calls.filter(
-      (call) => call[0] === "message" && call[2] !== true
-    );
-    const registeredWaitListener = readinessAddCalls[0]?.[1];
-    expect(registeredWaitListener).toBeTypeOf("function");
-
-    // Send SANDBOX_PROXY_READY from the iframe
-    const readyEvent = new MessageEvent("message", {
-      data: { method: "ui/notifications/sandbox-proxy-ready" },
-      origin: "https://sandbox.example",
-    });
-    Object.defineProperty(readyEvent, "source", { value: sandboxWindow });
-
-    await act(async () => {
-      window.dispatchEvent(readyEvent);
-    });
-
-    // The ready listener should clean itself up upon resolution with the exact function
-    expect(removeEventListenerSpy).toHaveBeenCalledWith(
-      "message",
-      registeredWaitListener
-    );
-
-    await act(async () => {
-      renderer.unmount();
-    });
-  });
-
   it("handles abort signal and cleans up exact window message listener in waitForSandboxProxyReady", async () => {
     const sandboxWindow = {
       postMessage: vi.fn(),

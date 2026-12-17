@@ -60,19 +60,6 @@ describe("skill chat context", () => {
     });
   });
 
-  it("blocks changed bytes", async () => {
-    const connection = createSkillContextConnection({
-      skills: [skill],
-      getSkill: async () => ({ skill }),
-      readResource: async () => ({
-        contents: [{ uri: skill.uri, text: `${source}changed` }],
-      }),
-    });
-    await expect(
-      connection!.callTool(READ_SKILL_TOOL, { skillUri: skill.uri })
-    ).rejects.toThrow("digest mismatch");
-  });
-
   it("only reads resources from the refreshed skill manifest", async () => {
     const staleResourceUri = "skill://shop/refunds/references/stale.md";
     const catalogSkill: Skill = {

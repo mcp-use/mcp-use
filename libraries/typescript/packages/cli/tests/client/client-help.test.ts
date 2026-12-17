@@ -44,8 +44,11 @@ const helpTree: readonly [path: readonly string[], usage: string][] = [
 
 describe("client help tree", () => {
   test.for(
-    helpTree.flatMap(([path, usage]) =>
-      ["--help", "-h"].map((flag) => [[...path, flag], usage] as const)
+    // Every path shares one -h/--help check, so -h runs on the first path only.
+    helpTree.flatMap(([path, usage], index) =>
+      (index === 0 ? ["--help", "-h"] : ["--help"]).map(
+        (flag) => [[...path, flag], usage] as const
+      )
     )
   )("mcp-use client %s prints scoped help", async ([args, usage], { cli }) => {
     const result = await cli.run(["client", ...args]);

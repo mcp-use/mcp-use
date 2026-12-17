@@ -1,7 +1,7 @@
 {
   // Typechecks src + tests together (the build tsconfig excludes tests).
-  // Run via `pnpm typecheck`; the type-level contract tests in
-  // tests/type-level.test.ts rely on this (vitest itself does not typecheck).
+  // Run via `pnpm typecheck`. The type-level contract tests in
+  // tests/*.test-d.ts rely on this: vitest does not run or typecheck them.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "composite": false,

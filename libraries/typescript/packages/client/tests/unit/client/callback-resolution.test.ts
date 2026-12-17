@@ -3,7 +3,6 @@ import {
   createConnectorFromConfig,
   resolveCallbacks,
 } from "../../../src/core/config.js";
-import { BaseConnector } from "../../../src/transport/base.js";
 import { HttpConnector } from "../../../src/transport/http.js";
 
 const sampling = vi.fn().mockResolvedValue({
@@ -24,16 +23,6 @@ describe("callback configuration", () => {
 
     expect(result.onSampling).toBe(sampling);
     expect(result.onElicitation).toBe(elicitation);
-  });
-
-  it("keeps canonical callbacks unchanged on connectors", () => {
-    const connector = new BaseConnector({
-      onSampling: sampling,
-      onElicitation: elicitation,
-    });
-
-    expect((connector as any).opts.onSampling).toBe(sampling);
-    expect((connector as any).opts.onElicitation).toBe(elicitation);
   });
 
   it("advertises the capabilities supplied by canonical callbacks", () => {

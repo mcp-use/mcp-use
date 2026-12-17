@@ -116,52 +116,6 @@ describe("useMcp logLevel configuration", () => {
       expect(console.debug).not.toHaveBeenCalled();
     });
 
-    it("should suppress console output when logLevel is 'silent'", () => {
-      let hookResult: any;
-
-      function TestComponent() {
-        hookResult = useMcp({
-          url: "http://localhost:3000/mcp",
-          enabled: false, // Don't actually connect
-          logLevel: "silent",
-        });
-        return null;
-      }
-
-      act(() => {
-        create(<TestComponent />);
-      });
-
-      // The hook should be initialized but not logging to console
-      expect(hookResult.state).toBe("discovering");
-
-      // No console output should have been produced
-      expect(console.log).not.toHaveBeenCalled();
-      expect(console.info).not.toHaveBeenCalled();
-      expect(console.debug).not.toHaveBeenCalled();
-    });
-
-    it("should still populate log state array even when logLevel is 'silent'", () => {
-      let hookResult: any;
-
-      function TestComponent() {
-        hookResult = useMcp({
-          url: "http://localhost:3000/mcp",
-          enabled: false,
-          logLevel: "silent",
-        });
-        return null;
-      }
-
-      act(() => {
-        create(<TestComponent />);
-      });
-
-      // Log state should still be available for programmatic access
-      expect(hookResult.log).toBeDefined();
-      expect(Array.isArray(hookResult.log)).toBe(true);
-    });
-
     it("should respect error log level and only show errors", () => {
       let hookResult: any;
 

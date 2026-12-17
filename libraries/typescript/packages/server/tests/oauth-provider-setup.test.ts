@@ -645,65 +645,66 @@ describe("OAuth provider setup hook: mixedAuth", () => {
   });
 });
 
-describe("OAuth provider setup hook: types", () => {
-  it("types ctx.auth with the provider's user", () => {
-    server((host) => {
-      host.tool({ name: "signed_in" }, async (_args, ctx) => {
-        const id: string = ctx.auth.user.id;
-        // @ts-expect-error TestUser has no email
-        void ctx.auth.user.email;
-        return { content: [{ type: "text", text: id }] };
-      });
-      host.tool(
-        { name: "browse", securitySchemes: [{ type: "noauth" }] },
-        async (_args, ctx) => {
-          // @ts-expect-error ctx.auth is optional on a noauth tool
-          void ctx.auth.user.id;
-          const id: string | undefined = ctx.auth?.user.id;
-          return { content: [{ type: "text", text: id ?? "guest" }] };
-        }
-      );
-      host.tool(
-        {
-          name: "orders",
-          securitySchemes: [{ type: "oauth2", scopes: ["orders"] }],
-        },
-        async (_args, ctx) => {
-          const id: string = ctx.auth.user.id;
-          return { content: [{ type: "text", text: id }] };
-        }
-      );
-      host.resource(
-        { name: "profile", uri: "provider://profile" },
-        async (uri, ctx) => {
-          const id: string = ctx.auth.user.id;
-          return { contents: [{ uri: uri.href, text: id }] };
-        }
-      );
-      host.resourceTemplate(
-        { name: "order", uriTemplate: "provider://orders/{id}" },
-        async (uri, params, ctx) => {
-          const orderId: string | string[] = params.id;
-          // @ts-expect-error the template has no {sku} variable
-          void params.sku;
-          const id: string = ctx.auth.user.id;
-          return { contents: [{ uri: uri.href, text: `${orderId}:${id}` }] };
-        }
-      );
-      host.prompt(
-        { name: "reorder", schema: z.object({ orderId: z.string() }) },
-        async ({ orderId }, ctx) => {
-          const id: string = ctx.auth.user.id;
-          return {
-            messages: [
-              {
-                role: "user",
-                content: { type: "text", text: `${orderId}:${id}` },
-              },
-            ],
-          };
-        }
-      );
+// This function is intentionally not invoked: tsconfig.test.json typechecks
+// that ctx.auth carries the provider's user. It has no runtime behaviour.
+function verifyProviderUserTyping(): void {
+  server((host) => {
+    host.tool({ name: "signed_in" }, async (_args, ctx) => {
+      const id: string = ctx.auth.user.id;
+      // @ts-expect-error TestUser has no email
+      void ctx.auth.user.email;
+      return { content: [{ type: "text", text: id }] };
     });
+    host.tool(
+      { name: "browse", securitySchemes: [{ type: "noauth" }] },
+      async (_args, ctx) => {
+        // @ts-expect-error ctx.auth is optional on a noauth tool
+        void ctx.auth.user.id;
+        const id: string | undefined = ctx.auth?.user.id;
+        return { content: [{ type: "text", text: id ?? "guest" }] };
+      }
+    );
+    host.tool(
+      {
+        name: "orders",
+        securitySchemes: [{ type: "oauth2", scopes: ["orders"] }],
+      },
+      async (_args, ctx) => {
+        const id: string = ctx.auth.user.id;
+        return { content: [{ type: "text", text: id }] };
+      }
+    );
+    host.resource(
+      { name: "profile", uri: "provider://profile" },
+      async (uri, ctx) => {
+        const id: string = ctx.auth.user.id;
+        return { contents: [{ uri: uri.href, text: id }] };
+      }
+    );
+    host.resourceTemplate(
+      { name: "order", uriTemplate: "provider://orders/{id}" },
+      async (uri, params, ctx) => {
+        const orderId: string | string[] = params.id;
+        // @ts-expect-error the template has no {sku} variable
+        void params.sku;
+        const id: string = ctx.auth.user.id;
+        return { contents: [{ uri: uri.href, text: `${orderId}:${id}` }] };
+      }
+    );
+    host.prompt(
+      { name: "reorder", schema: z.object({ orderId: z.string() }) },
+      async ({ orderId }, ctx) => {
+        const id: string = ctx.auth.user.id;
+        return {
+          messages: [
+            {
+              role: "user",
+              content: { type: "text", text: `${orderId}:${id}` },
+            },
+          ],
+        };
+      }
+    );
   });
-});
+}
+void verifyProviderUserTyping;

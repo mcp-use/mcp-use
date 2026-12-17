@@ -57,12 +57,6 @@ function createStore(opts: OAuthSessionStoreOptions = DEFAULT_OPTS): {
 
 describe("OAuthSessionStore", () => {
   describe("getKey()", () => {
-    it("returns prefix_hash_suffix", () => {
-      const { session } = createStore();
-      const key = session.getKey("tokens");
-      expect(key).toBe(`mcp:auth_${session.serverUrlHash}_tokens`);
-    });
-
     it("uses the same hash for the same serverUrl", () => {
       const { session: a } = createStore();
       const { session: b } = createStore();

@@ -1,6 +1,6 @@
 /**
- * Compile-time contract tests for the result-type model. vitest executes this
- * file but does not typecheck it — the real assertions are the
+ * Compile-time contract tests for the result-type model. vitest does not run
+ * this file (`.test-d.ts`) — the real assertions are the
  * `@ts-expect-error` directives and `expectTypeOf` calls, enforced by
  * `pnpm typecheck` (tsc over tsconfig.test.json). An unused `@ts-expect-error`
  * fails that typecheck, so a regression in strictness cannot land silently.

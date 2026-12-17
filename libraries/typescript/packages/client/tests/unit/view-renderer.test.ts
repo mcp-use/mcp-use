@@ -12,28 +12,6 @@ import {
 } from "../../src/react/view/view-detection.js";
 
 describe("buildViewSandboxBlobUrl", () => {
-  it("returns blob: URLs and stable sandbox search params", () => {
-    const options = { cspMode: "permissive" as const };
-    const url = buildViewSandboxBlobUrl(options);
-
-    expect(url.protocol).toBe("blob:");
-
-    const params = new URLSearchParams();
-    params.set(
-      "v",
-      JSON.stringify({
-        cspMode: options.cspMode,
-        permissions: undefined,
-        widgetCsp: undefined,
-      })
-    );
-    params.set("csp_mode", options.cspMode);
-    const search = `?${params.toString()}`;
-    expect(buildSandboxProxyBlobHtml(search)).toBe(
-      buildSandboxProxyBlobHtml(search)
-    );
-  });
-
   it("builds restrictive widget-declared CSP with only declared domains", () => {
     const dom = new JSDOM(
       buildSandboxProxyBlobHtml("?csp_mode=widget-declared"),

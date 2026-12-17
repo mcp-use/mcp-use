@@ -48,37 +48,6 @@ describe("shouldShowFreeTierUpgrade", () => {
   });
 });
 
-describe("managed model chrome visibility", () => {
-  it("only dashboard embeds suppress the inspector model badge when hideModelBadge is set", () => {
-    const managedLlmConfig = {
-      provider: "openai-compatible" as const,
-      model: "test",
-      apiKey: "key",
-    };
-    const hideModelBadge = true;
-    const suppressInspectorModelChrome =
-      Boolean(managedLlmConfig) && Boolean(hideModelBadge);
-    expect(suppressInspectorModelChrome).toBe(true);
-
-    const unsetHideModelBadge: boolean | undefined = undefined;
-    const hostedDefaultHidden = unsetHideModelBadge ?? false;
-    expect(hostedDefaultHidden).toBe(false);
-  });
-
-  it("keeps model chrome visible for signed-in hosted users (hideModelBadge defaults false)", () => {
-    const managedLlmConfig = {
-      provider: "openai-compatible" as const,
-      model: "m",
-      apiKey: "k",
-    };
-    const hideModelBadge: boolean | undefined = undefined;
-    const effectiveHideModelBadge = hideModelBadge ?? false;
-    const suppressInspectorModelChrome =
-      Boolean(managedLlmConfig) && Boolean(effectiveHideModelBadge);
-    expect(suppressInspectorModelChrome).toBe(false);
-  });
-});
-
 describe("shouldUseManagedClientSide", () => {
   it("enables managed client-side chat for loopback servers with chatApiUrl", () => {
     expect(
