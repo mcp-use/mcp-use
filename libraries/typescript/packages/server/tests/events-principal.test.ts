@@ -11,15 +11,6 @@ const echo: typeof fetch = async (_url, init) => {
   });
 };
 
-const ctx = () => ({
-  request: new Request("https://mcp.example.test/mcp", {
-    method: "POST",
-    headers: { "mcp-name": "note.created" },
-  }),
-  legacy: false,
-  clientName: null,
-});
-
 // The shape mcp-use OAuth providers return: claims under extra.payload, and
 // the same OAuth client for both users.
 const user = (sub: string): AuthInfo => ({
@@ -49,37 +40,23 @@ describe("events subscription ownership with OAuth", () => {
       { fetch: echo }
     );
 
-    const alice = await runtime.handle(
-      "events/subscribe",
-      subscribe,
-      user("alice"),
-      ctx()
-    );
-    const bob = await runtime.handle(
-      "events/subscribe",
-      subscribe,
-      user("bob"),
-      ctx()
-    );
-    const aliceId = (alice.outcome as { result: { id: string } }).result.id;
-    const bobId = (bob.outcome as { result: { id: string } }).result.id;
-    expect(aliceId).not.toBe(bobId);
+    const alice = await runtime.subscribe("sep", subscribe, user("alice"));
+    const bob = await runtime.subscribe("sep", subscribe, user("bob"));
+    expect(alice.id).not.toBe(bob.id);
 
     // Bob unsubscribing removes only his subscription.
-    const bobUnsubscribe = await runtime.handle(
-      "events/unsubscribe",
+    const bobUnsubscribe = await runtime.unsubscribe(
+      "sep",
       subscribe,
-      user("bob"),
-      ctx()
+      user("bob")
     );
-    expect(bobUnsubscribe.outcome).toEqual({ result: {} });
-    const aliceUnsubscribe = await runtime.handle(
-      "events/unsubscribe",
+    expect(bobUnsubscribe).toEqual({});
+    const aliceUnsubscribe = await runtime.unsubscribe(
+      "sep",
       subscribe,
-      user("alice"),
-      ctx()
+      user("alice")
     );
-    expect(aliceUnsubscribe.outcome).toEqual({ result: {} });
+    expect(aliceUnsubscribe).toEqual({});
   });
 });
 
@@ -107,16 +84,11 @@ describe("events scoped to the subscriber", () => {
   });
 
   async function poll(runtime: EventsRuntime, auth: AuthInfo, cursor?: string) {
-    const { outcome } = await runtime.handle(
-      "events/poll",
+    return runtime.poll(
+      "sep",
       { name: "note.created", arguments: {}, ...(cursor && { cursor }) },
-      auth,
-      ctx()
+      auth
     );
-    return outcome as {
-      result?: { cursor: string; events: { data: { ownerId: string } }[] };
-      error?: { code: number };
-    };
   }
 
   it("without match, a {} webhook subscription receives every user's events", async () => {
@@ -124,18 +96,8 @@ describe("events scoped to the subscriber", () => {
     const runtime = new EventsRuntime(new Map([["note.created", note]]), {
       fetch,
     });
-    await runtime.handle(
-      "events/subscribe",
-      webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
-    );
-    await runtime.handle(
-      "events/subscribe",
-      webhook(BOB_HOOK),
-      user("bob"),
-      ctx()
-    );
+    await runtime.subscribe("sep", webhook(ALICE_HOOK), user("alice"));
+    await runtime.subscribe("sep", webhook(BOB_HOOK), user("bob"));
 
     const result = await runtime.emit("note.created", { ownerId: "alice" });
 
@@ -158,18 +120,8 @@ describe("events scoped to the subscriber", () => {
       ]),
       { fetch }
     );
-    await runtime.handle(
-      "events/subscribe",
-      webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
-    );
-    await runtime.handle(
-      "events/subscribe",
-      webhook(BOB_HOOK),
-      user("bob"),
-      ctx()
-    );
+    await runtime.subscribe("sep", webhook(ALICE_HOOK), user("alice"));
+    await runtime.subscribe("sep", webhook(BOB_HOOK), user("bob"));
 
     const result = await runtime.emit("note.created", { ownerId: "alice" });
 
@@ -191,17 +143,15 @@ describe("events scoped to the subscriber", () => {
       ]),
       { fetch: echo }
     );
-    const aliceStart = (await poll(runtime, user("alice"))).result!.cursor;
-    const bobStart = (await poll(runtime, user("bob"))).result!.cursor;
+    const aliceStart = (await poll(runtime, user("alice"))).cursor;
+    const bobStart = (await poll(runtime, user("bob"))).cursor;
 
     await runtime.emit("note.created", { ownerId: "alice" });
 
     const alice = await poll(runtime, user("alice"), aliceStart);
     const bob = await poll(runtime, user("bob"), bobStart);
-    expect(alice.result!.events.map((e) => e.data)).toEqual([
-      { ownerId: "alice" },
-    ]);
-    expect(bob.result!.events).toEqual([]);
+    expect(alice.events.map((e) => e.data)).toEqual([{ ownerId: "alice" }]);
+    expect(bob.events).toEqual([]);
   });
 
   it("onSubscribe refuses webhook subscribe and poll with Forbidden", async () => {
@@ -221,25 +171,21 @@ describe("events scoped to the subscriber", () => {
       { fetch: echo }
     );
 
-    const bobSub = await runtime.handle(
-      "events/subscribe",
-      webhook(BOB_HOOK),
-      user("bob"),
-      ctx()
-    );
-    const aliceSub = await runtime.handle(
-      "events/subscribe",
+    const bobSub = runtime.subscribe("sep", webhook(BOB_HOOK), user("bob"));
+    await expect(bobSub).rejects.toMatchObject({ code: "forbidden" });
+    const aliceSub = await runtime.subscribe(
+      "sep",
       webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
+      user("alice")
     );
-    expect((bobSub.outcome as { error: { code: number } }).error.code).toBe(
-      -32024
-    );
-    expect("result" in aliceSub.outcome).toBe(true);
+    expect(aliceSub.id).toEqual(expect.any(String));
 
-    expect((await poll(runtime, user("bob"))).error?.code).toBe(-32024);
-    expect((await poll(runtime, user("alice"))).result).toBeDefined();
+    await expect(poll(runtime, user("bob"))).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect((await poll(runtime, user("alice"))).cursor).toEqual(
+      expect.any(String)
+    );
   });
   it("a refused webhook refresh deletes the existing subscription", async () => {
     let allowed = true;
@@ -258,40 +204,32 @@ describe("events scoped to the subscriber", () => {
       ]),
       { fetch }
     );
-    const first = await runtime.handle(
-      "events/subscribe",
+    const first = await runtime.subscribe(
+      "sep",
       webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
+      user("alice")
     );
-    expect("result" in first.outcome).toBe(true);
+    expect(first.id).toEqual(expect.any(String));
 
     allowed = false;
-    const refresh = await runtime.handle(
-      "events/subscribe",
+    const refresh = runtime.subscribe(
+      "sep",
       webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
+      user("alice")
     );
-    expect((refresh.outcome as { error: { code: number } }).error.code).toBe(
-      -32024
-    );
+    await expect(refresh).rejects.toMatchObject({ code: "forbidden" });
 
     const result = await runtime.emit("note.created", { ownerId: "alice" });
     expect(result.deliveries).toBe(0);
     expect(delivered).toEqual([]);
-    const unsubscribe = await runtime.handle(
-      "events/unsubscribe",
+    const unsubscribe = runtime.unsubscribe(
+      "sep",
       webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
+      user("alice")
     );
-    expect(unsubscribe.outcome).toEqual({
-      error: {
-        code: -32023,
-        message: "Subscription not found",
-        data: { kind: "subscription" },
-      },
+    await expect(unsubscribe).rejects.toMatchObject({
+      code: -32023,
+      data: { kind: "subscription" },
     });
   });
 
@@ -312,23 +250,15 @@ describe("events scoped to the subscriber", () => {
       ]),
       { fetch }
     );
-    await runtime.handle(
-      "events/subscribe",
-      webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
-    );
+    await runtime.subscribe("sep", webhook(ALICE_HOOK), user("alice"));
 
     failing = true;
-    const refresh = await runtime.handle(
-      "events/subscribe",
+    const refresh = runtime.subscribe(
+      "sep",
       webhook(ALICE_HOOK),
-      user("alice"),
-      ctx()
+      user("alice")
     );
-    expect(refresh.outcome).toEqual({
-      error: { code: -32603, message: "database unavailable" },
-    });
+    await expect(refresh).rejects.toThrow("database unavailable");
 
     const result = await runtime.emit("note.created", { ownerId: "alice" });
     expect(result.deliveries).toBe(1);
@@ -367,16 +297,13 @@ describe("events subscription lifetime", () => {
       { fetch: echo, ...(defaultTtlMs !== undefined && { defaultTtlMs }) }
     );
     const before = Date.now();
-    const { outcome } = await runtime.handle(
-      "events/subscribe",
+    const subscription = await runtime.subscribe(
+      "sep",
       { ...subscribe, ttlMs },
-      user("alice"),
-      ctx()
+      user("alice")
     );
     const after = Date.now();
-    const at = Date.parse(
-      (outcome as { result: { refreshBefore: string } }).result.refreshBefore
-    );
+    const at = Date.parse(subscription.refreshBefore);
     return { at, before, after };
   }
 

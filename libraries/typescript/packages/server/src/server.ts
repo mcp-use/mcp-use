@@ -11,13 +11,13 @@ import {
   PROTOCOL_VERSION_META_KEY,
   isJSONRPCRequest,
   isInputRequiredResult,
-  isLegacyRequest,
   ResourceNotFoundError,
   type ClientCapabilities,
   type McpHttpHandler,
   type McpRequestContext,
   type PromptCallback as SdkPromptCallback,
   type ServerEventBus,
+  type ServerExtension,
   type ServerContext,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
@@ -79,13 +79,7 @@ import type {
   EventHandle,
 } from "./events/define.js";
 import type { EventsRuntime } from "./events/runtime.js";
-import {
-  EVENTS_EXTENSION_ID,
-  asEventsListenRequest,
-  asEventsRequest,
-  rpcResponse,
-  stampModernResult,
-} from "./events/sdk-adapter.js";
+import { eventsExtension, eventsPreflight } from "./events/sdk-adapter.js";
 import {
   prepareSettings,
   type SettingsFields,
@@ -240,23 +234,6 @@ function productId(value: unknown, fallback: string): string {
     })
     ? normalized
     : fallback;
-}
-
-function eventsClientName(params: unknown): string | null {
-  const meta = record(record(params)?.["_meta"]);
-  const name = record(meta?.[CLIENT_INFO_META_KEY])?.["name"];
-  if (typeof name !== "string") return null;
-  // Keep long names such as "openai-mcp (Codex)/<version>" (cut, not dropped);
-  // strip control characters so the name is safe to display.
-  const clean = [...name]
-    .filter((character) => {
-      const code = character.charCodeAt(0);
-      return code >= 32 && code !== 127;
-    })
-    .join("")
-    .trim()
-    .slice(0, 128);
-  return clean.length > 0 ? clean : null;
 }
 
 function clientUsageFromBody(body: unknown): ClientUsage | undefined {
@@ -1918,44 +1895,20 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       }
       this.#validateViewBindingsAtMount();
 
+      const extensions: ServerExtension[] = [];
+      const getEvents = () => this.#eventsRuntimeInstance();
+      if (this.#events.size > 0) extensions.push(eventsExtension(getEvents));
+
       const { handler, fetch: mcpFetch } = createMcpMount(
-        (ctx) => this.#buildSdkServer(ctx),
+        (ctx) => this.#buildSdkServer(ctx, extensions),
         {
           path: basePath,
           ...(this.#events.size > 0 && {
-            preflight: async (request, body, authInfo) => {
-              const listen = asEventsListenRequest(body);
-              if (listen !== undefined) {
-                if (await isLegacyRequest(request, body)) return undefined;
-                return (await this.#eventsRuntimeInstance()).listen(
-                  listen,
-                  request.signal,
-                  this.#eventBus
-                );
-              }
-              const rpc = asEventsRequest(body);
-              if (rpc === undefined) return undefined;
-              const runtime = await this.#eventsRuntimeInstance();
-              const legacy = await isLegacyRequest(request, body);
-              const { outcome, status } = await runtime.handle(
-                rpc.method,
-                rpc.params,
-                authInfo,
-                { request, legacy, clientName: eventsClientName(rpc.params) }
-              );
-              return rpcResponse(
-                rpc.id,
-                "result" in outcome && !legacy
-                  ? {
-                      result: stampModernResult(
-                        outcome.result,
-                        this.#implementationInfo(request)
-                      ),
-                    }
-                  : outcome,
-                status
-              );
-            },
+            preflight: eventsPreflight(
+              getEvents,
+              this.#eventBus,
+              this.#config.legacy
+            ),
           }),
           ...((this.#config.legacy !== undefined ||
             this.#eventBus !== undefined) && {
@@ -2244,28 +2197,22 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   }
 
   /** Build a fully registered SDK server from the immutable registry. */
-  async #buildSdkServer(ctx: McpRequestContext): Promise<SdkMcpServer> {
+  async #buildSdkServer(
+    ctx: McpRequestContext,
+    extensions: readonly ServerExtension[]
+  ): Promise<SdkMcpServer> {
     const instructions =
       this.#instructionsOverride ?? this.#config.instructions;
     const authInfo = ctx.authInfo;
     const server = new SdkMcpServer(this.#implementationInfo(ctx.requestInfo), {
+      extensions,
       capabilities: {
         logging: {},
         tools: { listChanged: true },
         prompts: { listChanged: true },
         resources: { listChanged: true, subscribe: true },
-        ...(this.#events.size > 0 && { events: {} }),
-        ...((this.#settings !== undefined || this.#events.size > 0) && {
-          extensions: {
-            ...(this.#events.size > 0 && {
-              [EVENTS_EXTENSION_ID]: { listChanged: true },
-            }),
-            ...(this.#settings !== undefined && {
-              "openai/settings": this.#settings.capability,
-            }),
-          },
-        }),
         ...(this.#settings !== undefined && {
+          extensions: { "openai/settings": this.#settings.capability },
           experimental: { "openai/settings": this.#settings.capability },
         }),
       },

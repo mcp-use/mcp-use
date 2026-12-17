@@ -1,104 +1,161 @@
-/**
- * SDK boundary for MCP Events. mcp-use answers every `events/*` request
- * itself, before the SDK handler sees it, so an SDK release that adds native
- * Events handlers cannot take these methods over.
- *
- * @internal
- */
+/** MCP Events protocol registration and HTTP compatibility. @internal */
 
-/** Extension identifier of the official (SEP-3415) Events dialect. */
-export const EVENTS_EXTENSION_ID = "io.modelcontextprotocol/events";
+import { JSONObjectSchema } from "@modelcontextprotocol/core";
+import {
+  CLIENT_CAPABILITIES_META_KEY,
+  CLIENT_INFO_META_KEY,
+  INVALID_PARAMS,
+  INTERNAL_ERROR,
+  ProtocolError,
+  isJSONRPCRequest,
+  isLegacyRequest,
+  type JSONObject,
+  type ServerCapabilities,
+  type ServerEventBus,
+  type ServerExtension,
+} from "@modelcontextprotocol/server";
 
-/** A single JSON-RPC request whose method is `events/*`. */
-interface EventsRequest {
-  id: string | number;
-  method: string;
-  params: unknown;
+import type { MountMcpOptions } from "../mount-mcp.js";
+import { EventsError } from "./define.js";
+import type { Dialect, EventsRuntime } from "./runtime.js";
+
+const EVENTS_EXTENSION_ID = "io.modelcontextprotocol/events";
+const OPERATIONS = ["list", "subscribe", "unsubscribe", "poll"] as const;
+type GetRuntime = () => Promise<EventsRuntime>;
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/** Read client identity and capabilities from the supplied request envelope. */
+function dialectOf(
+  params: Record<string, unknown>,
+  headers: Headers | undefined,
+  envelope: unknown
+): Dialect {
+  const meta = record(envelope);
+  const name = record(meta?.[CLIENT_INFO_META_KEY])?.name;
+  if (typeof name === "string" && /^openai-mcp/i.test(name.trim()))
+    return "chatgpt";
+  const url = record(params.delivery)?.url;
+  if (typeof url === "string" && URL.canParse(url)) {
+    const host = new URL(url).hostname;
+    if (host === "openai.com" || host.endsWith(".openai.com")) return "chatgpt";
+  }
+  const caps = record(meta?.[CLIENT_CAPABILITIES_META_KEY]);
+  return record(caps?.extensions)?.[EVENTS_EXTENSION_ID] !== undefined ||
+    headers?.has("mcp-name")
+    ? "sep"
+    : "chatgpt";
+}
+
+function protocolError(error: unknown): ProtocolError {
+  if (error instanceof ProtocolError) return error;
+  if (error instanceof EventsError)
+    return new ProtocolError(
+      error.code === "forbidden" ? -32024 : INVALID_PARAMS,
+      error.message,
+      error.data
+    );
+  return new ProtocolError(
+    INTERNAL_ERROR,
+    error instanceof Error ? error.message : String(error)
+  );
 }
 
 /**
- * Recognise an `events/*` JSON-RPC request in a parsed body.
- *
- * @param body - The parsed request body.
+ * Install one set of request handlers per request-scoped server. The runtime, including
+ * subscriptions, polling cursors and the delivery queue, outlives the server.
  */
-export function asEventsRequest(body: unknown): EventsRequest | undefined {
-  if (body === null || typeof body !== "object" || Array.isArray(body)) return;
-  const b = body as Record<string, unknown>;
-  if (
-    b.jsonrpc !== "2.0" ||
-    typeof b.method !== "string" ||
-    !b.method.startsWith("events/") ||
-    (typeof b.id !== "string" && typeof b.id !== "number")
-  )
-    return;
-  return { id: b.id, method: b.method, params: b.params };
+export function eventsExtension(getRuntime: GetRuntime): ServerExtension {
+  return {
+    id: EVENTS_EXTENSION_ID,
+    setup(ctx) {
+      ctx.capability({ listChanged: true });
+      // ChatGPT looks for this additional top-level capability.
+      const chatgpt: ServerCapabilities & { events: JSONObject } = {
+        events: {},
+      };
+      ctx.mcp.server.registerCapabilities(chatgpt);
+      for (const operation of OPERATIONS) {
+        ctx.setRequestHandler(
+          `events/${operation}`,
+          { params: JSONObjectSchema },
+          async (params, { http, mcpReq }) => {
+            const runtime = await getRuntime();
+            const dialect = dialectOf(
+              params,
+              http?.req?.headers,
+              mcpReq.envelope
+            );
+            try {
+              return await runtime[operation](dialect, params, http?.authInfo);
+            } catch (error) {
+              throw protocolError(error);
+            }
+          }
+        );
+      }
+    },
+  };
 }
 
 /**
- * Recognise a `subscriptions/listen` request that opts in to
- * `eventsListChanged`; mcp-use serves those itself to own the acknowledged
- * filter.
- *
- * @param body - The parsed request body.
+ * Handle list-change streams, routing errors that require HTTP 400 and
+ * single JSON replies for ChatGPT clients that use initialize. These
+ * responses need transport controls unavailable in method handlers.
  */
-export function asEventsListenRequest(
-  body: unknown
-): { id: string | number; params: unknown } | undefined {
-  if (body === null || typeof body !== "object" || Array.isArray(body)) return;
-  const b = body as Record<string, unknown>;
-  const n = (b.params as { notifications?: { eventsListChanged?: unknown } })
-    ?.notifications;
-  if (
-    b.jsonrpc !== "2.0" ||
-    b.method !== "subscriptions/listen" ||
-    (typeof b.id !== "string" && typeof b.id !== "number") ||
-    n?.eventsListChanged !== true
-  )
-    return;
-  return { id: b.id, params: b.params };
-}
-
-/**
- * Wrap a JSON-RPC result or error in an HTTP response.
- *
- * @param id - Request id.
- * @param outcome - `{ result }` or `{ error }`.
- * @param status - HTTP status; default 200.
- */
-export function rpcResponse(
-  id: string | number,
-  outcome: { result: unknown } | { error: unknown },
-  status = 200
-): Response {
-  return Response.json({ jsonrpc: "2.0", id, ...outcome }, { status });
-}
-
-/** `_meta` key under which 2026-07-28 results carry the server identity. */
-const SERVER_INFO_META_KEY = "io.modelcontextprotocol/serverInfo";
-
-/**
- * Stamp a result the way the SDK's 2026-07-28 encode seam stamps every
- * custom-method result: `resultType: "complete"` (events results only support
- * `complete`) and the server identity under `_meta`. Values already present
- * are kept. Earlier-revision results are sent unstamped.
- *
- * @param result - The plain events result.
- * @param serverInfo - The server's `Implementation` identity.
- */
-export function stampModernResult(
-  result: unknown,
-  serverInfo: object
-): Record<string, unknown> {
-  const r = { ...(result as Record<string, unknown>) };
-  r.resultType ??= "complete";
-  const meta = r._meta;
-  if (meta === undefined) r._meta = { [SERVER_INFO_META_KEY]: serverInfo };
-  else if (
-    meta !== null &&
-    typeof meta === "object" &&
-    !Array.isArray(meta) &&
-    (meta as Record<string, unknown>)[SERVER_INFO_META_KEY] === undefined
-  )
-    r._meta = { ...meta, [SERVER_INFO_META_KEY]: serverInfo };
-  return r;
+export function eventsPreflight(
+  getRuntime: GetRuntime,
+  bus: ServerEventBus | undefined,
+  legacy: "stateless" | "reject" | undefined
+): NonNullable<MountMcpOptions["preflight"]> {
+  return async (request, body, authInfo) => {
+    const candidate = record(body)?.method;
+    if (
+      typeof candidate !== "string" ||
+      !(
+        candidate.startsWith("events/") || candidate === "subscriptions/listen"
+      ) ||
+      !isJSONRPCRequest(body)
+    )
+      return;
+    const { id, method, params = {} } = body;
+    if (method === "subscriptions/listen") {
+      if (
+        record(params.notifications)?.eventsListChanged !== true ||
+        (await isLegacyRequest(request, body))
+      )
+        return;
+      return (await getRuntime()).listen(body, request.signal, bus);
+    }
+    const operation = OPERATIONS.find((name) => method === `events/${name}`);
+    if (operation === undefined) return;
+    // ChatGPT also supports webhooks over initialize. SEP-3415 starts at 2026-07-28.
+    const isLegacy = await isLegacyRequest(request, body);
+    if (isLegacy && legacy === "reject") return;
+    if (!isLegacy && operation === "list") return;
+    const runtime = await getRuntime();
+    try {
+      if (operation !== "list")
+        await runtime.checkHeaders(
+          params,
+          request.headers,
+          isLegacy
+            ? "chatgpt"
+            : dialectOf(params, request.headers, params._meta)
+        );
+      if (!isLegacy) return;
+      const result = await runtime[operation]("chatgpt", params, authInfo);
+      return Response.json({ jsonrpc: "2.0", id, result });
+    } catch (error) {
+      const { code, message, data } = protocolError(error);
+      return Response.json(
+        { jsonrpc: "2.0", id, error: { code, message, data } },
+        { status: code === -32020 ? 400 : 200 }
+      );
+    }
+  };
 }

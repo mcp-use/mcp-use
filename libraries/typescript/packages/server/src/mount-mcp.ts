@@ -33,7 +33,8 @@ export interface MountMcpOptions {
   authInfo?: (request: Request) => AuthInfo | undefined;
   /**
    * Answer a request before the SDK handler sees it: return a `Response`, or
-   * `undefined` to continue. MCP Events answers `events/*` here.
+   * `undefined` to continue. Events uses this for legacy JSON replies,
+   * HTTP header errors and list-change streams.
    */
   preflight?: (
     request: Request,

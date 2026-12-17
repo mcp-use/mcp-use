@@ -235,7 +235,7 @@ decide what it may receive.
 A request without an access token has the principal `anonymous`. If anonymous
 webhooks were allowed, anyone who can reach the server could register their
 own URL and receive every event, including events that carry other users'
-data. So by default the official dialect refuses them:
+data. By default, the server rejects anonymous SEP-3415 webhook subscriptions.
 
 ```json
 {
@@ -450,15 +450,28 @@ with webhook delivery. Each event starts one automation run.
 
 ## Protocol details
 
-mcp-use speaks two versions of the protocol from the same `server.event()`
-definitions and picks one per client, so you don't configure anything.
+Define each event once with `server.event()`. Your server can then serve both
+[ChatGPT webhooks](https://developers.openai.com/plugins/build/mcp-events) and
+[SEP-3415 Events](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx).
 
-|                    | ChatGPT                                                                                                              | Official extension                                                                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spec               | [OpenAI MCP Events](https://developers.openai.com/plugins/build/mcp-events)                                          | [`io.modelcontextprotocol/events`](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/3415-events-extension.md) (SEP-3415) |
-| Delivery           | Webhook                                                                                                              | Webhook and poll                                                                                                                                    |
-| Chosen when        | Client name starts with `openai-mcp`, the callback is on `openai.com`, or the protocol revision is before 2026-07-28 | The client declares the extension or sends an `Mcp-Name` header                                                                                     |
-| Anonymous webhooks | Allowed                                                                                                              | Refused with `-32024` (allowed under `mcp-use dev`)                                                                                                 |
+SEP-3415 requires protocol version `2026-07-28` or later. Clients discover
+`io.modelcontextprotocol/events` with `server/discover` and send their
+capabilities on each request.
+
+ChatGPT can also discover webhooks through `capabilities.events` during
+`initialize` on earlier versions. Those clients receive a webhook-only catalog
+and a single JSON response per call. Set `legacy: "reject"` to require
+`2026-07-28` for Events and core methods alike.
+
+|                    | ChatGPT                                                       | SEP-3415                                                  |
+| ------------------ | ------------------------------------------------------------- | --------------------------------------------------------- |
+| Delivery           | Webhook                                                       | Webhook and poll                                          |
+| Anonymous webhooks | Allowed                                                       | Refused with `-32024` (allowed under `mcp-use dev`)         |
+
+On `2026-07-28`, the server selects ChatGPT webhooks when the client name starts
+with `openai-mcp` or the callback is on `openai.com` or a subdomain. Otherwise,
+declaring the Events extension or sending an `Mcp-Name` header selects SEP-3415.
+Requests without either signal default to ChatGPT webhooks.
 
 Push delivery (`events/stream`) and webhook replay are not implemented.
 
@@ -471,17 +484,17 @@ Push delivery (`events/stream`) and webhook replay are not implemented.
 | `events/list`        | Event names, descriptions, `delivery`, `inputSchema` and `payloadSchema`. With insecure events, `_meta["com.mcp-use/events"]` is `{ insecure: true }`.                                  |
 | `events/subscribe`   | Validates the name, arguments and `whsec_` secret (24 to 64 bytes), verifies the callback and stores the subscription. Returns `{ id, refreshBefore, cursor: null, truncated: false }`. |
 | `events/unsubscribe` | Removes the subscription with the same name, arguments and callback URL. Returns `{}`.                                                                                                  |
-| `events/poll`        | Official extension only. Takes `{ name, arguments, cursor, maxEvents?, maxAgeMs? }` and returns `{ events, cursor, truncated, hasMore, nextPollMs }`.                                   |
+| `events/poll`        | Advertised for SEP-3415. Takes `{ name, arguments, cursor, maxEvents?, maxAgeMs? }` and returns `{ events, cursor, truncated, hasMore, nextPollMs }`.                                   |
 
-Registering an event advertises `capabilities.events` (ChatGPT) and
-`capabilities.extensions["io.modelcontextprotocol/events"]` (official) on
-`initialize` and `server/discover`.
+On `2026-07-28`, extension middleware can wrap these methods. Earlier versions
+use the HTTP compatibility handler for ChatGPT webhooks. The subscription
+store and poll log persist across requests.
 
 </Accordion>
 
 <Accordion title="Error codes">
 
-|                              | ChatGPT                       | Official                                                         |
+|                              | ChatGPT                       | SEP-3415                                                         |
 | ---------------------------- | ----------------------------- | ---------------------------------------------------------------- |
 | Unknown event                | `-32602`                      | `-32023` `NotFound`                                              |
 | Callback verification failed | `-32015`                      | `-32027` `CallbackEndpointError`                                 |
@@ -497,7 +510,7 @@ the headers `webhook-id`, `webhook-timestamp`, `webhook-signature`
 (`v1,<base64 HMAC-SHA256>`) and `X-MCP-Subscription-Id`.
 
 - `webhook-id` is the `eventId` for ChatGPT, and a generated `msg_...` id
-  (kept across retries) for the official extension.
+  (kept across retries) for SEP-3415.
 - The verification request body is `{"type":"verification","challenge":"..."}`
   and expects a 2xx response with `{"challenge":"..."}`. Success is cached
   for an hour per subscriber and URL.
