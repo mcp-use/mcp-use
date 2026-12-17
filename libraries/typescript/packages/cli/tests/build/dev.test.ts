@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -698,14 +699,23 @@ export default server;`
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     cleanups.push(() => errorSpy.mockRestore());
     writeFileSync(entry, "this is not valid typescript {{{\n");
-    await waitFor(async () =>
-      errorSpy.mock.calls.some((call) =>
-        String(call[0]).includes("reload failed")
-      )
-        ? true
-        : undefined
+    const failure = await waitFor(async () =>
+      errorSpy.mock.calls
+        .map((call) => String(call[0]))
+        .find((line) => line.includes("reload failed"))
     );
     expect(await listToolNames(dev.url)).toEqual(["add", "subtract"]);
+    // The parser's code frame keeps its line breaks, so the broken source
+    // line appears on a line of its own, as it does when dev starts.
+    const failureLines = stripVTControlCharacters(failure).split("\n");
+    expect(failureLines.length).toBeGreaterThan(1);
+    expect(
+      failureLines.some(
+        (line) =>
+          line.includes("this is not valid typescript {{{") &&
+          !line.includes("reload failed")
+      )
+    ).toBe(true);
   });
 
   it("runs a tool-only server without a views directory", async () => {

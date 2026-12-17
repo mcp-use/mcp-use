@@ -1020,11 +1020,11 @@ export async function runDev(options: DevOptions): Promise<void> {
         } catch (error) {
           if (isAborted()) return;
           if (revision !== desiredRevision) continue;
+          // Keep the message's line breaks: a parse error carries a code frame
+          // that points at the broken line, and it is unreadable on one line.
           const message = (
             error instanceof Error ? error.message : String(error)
-          )
-            .replace(/\s+/g, " ")
-            .trim();
+          ).trim();
           console.error(
             `[mcp-use] reload failed — keeping the previous server: ${message}`
           );
