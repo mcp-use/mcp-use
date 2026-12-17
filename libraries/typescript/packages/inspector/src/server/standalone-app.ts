@@ -1,3 +1,7 @@
+import {
+  localhostAllowedHostnames,
+  validateHostHeader,
+} from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { registerInspectorShell } from "./inspector-shell.js";
 import { registerInspectorProxyRoutes } from "./proxy-routes.js";
@@ -59,16 +63,6 @@ export function parseAllowedOrigins(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-/** Hostname from a `Host` header, without port or IPv6 brackets. */
-function hostnameFromHostHeader(host: string | undefined): string | undefined {
-  if (!host) return undefined;
-  try {
-    return stripBrackets(new URL(`http://${host}`).hostname);
-  } catch {
-    return undefined;
-  }
-}
-
 export type StandaloneInspectorAppOptions = {
   /** Listen address; a loopback address enables Host-header validation. */
   host: string;
@@ -88,9 +82,10 @@ export function createStandaloneInspectorApp(
   // 127.0.0.1 is same-origin with itself, so Origin checks cannot catch it;
   // the Host header still names the attacker's domain.
   if (isLoopbackBindHost(options.host)) {
+    const allowedHostnames = localhostAllowedHostnames();
     app.use("*", async (c, next) => {
-      const hostname = hostnameFromHostHeader(c.req.header("Host"));
-      if (hostname === undefined || !LOOPBACK_HOSTNAMES.has(hostname)) {
+      const result = validateHostHeader(c.req.header("Host"), allowedHostnames);
+      if (!result.ok) {
         return c.json({ error: "Host not allowed" }, 403);
       }
       await next();
