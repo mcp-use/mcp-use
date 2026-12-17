@@ -1,5 +1,5 @@
 /** Identifier negotiated for the experimental Skills over MCP extension. */
-export const SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills" as const;
+export { SKILLS_EXTENSION_ID } from "@modelcontextprotocol/core/ext/skills";
 
 /** Configuration for file-based Agent Skills discovery. */
 export interface SkillsOptions {
@@ -48,6 +48,8 @@ export interface SkillSnapshotEntry {
     uri: string;
     /** SHA-256 digest of that file's raw bytes. */
     digest: string;
+    /** Raw byte length, absent in snapshots from older builds. */
+    size?: number;
   }>;
 }
 

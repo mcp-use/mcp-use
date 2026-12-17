@@ -156,10 +156,9 @@ import {
   validateEntrypointInput,
 } from "./views/entrypoints.js";
 import { isLikelyBot, isUsageDisabled, recordUsage } from "./usage.js";
-import { registerSkillsRuntime } from "./skills/runtime.js";
+import { loadSkillsCatalog } from "./skills/runtime.js";
 import {
   registerSkills,
-  SKILLS_EXTENSION_ID,
   type SkillsOptions,
   type SkillsSnapshot,
 } from "./skills/types.js";
@@ -432,6 +431,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   readonly #landingHtmlCache = new Map<string, Promise<string>>();
   #inspectorPath: string | undefined;
   #skills: SkillsSnapshot | undefined;
+  #skillsCatalog?: ReturnType<typeof loadSkillsCatalog>;
   #skillsPrimed = false;
   #skillsDiscovery: Promise<void> | undefined;
   /**
@@ -912,7 +912,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     conventionalDirectory: string
   ): Promise<SkillsSnapshot | undefined> {
     const { discoverConfiguredSkills } = await import("#mcp-use-skills-loader");
-    const snapshot = discoverConfiguredSkills(
+    const snapshot = await discoverConfiguredSkills(
       this.#config.skills,
       projectRoot,
       conventionalDirectory
@@ -2244,7 +2244,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   }
 
   /** Build a fully registered SDK server from the immutable registry. */
-  #buildSdkServer(ctx: McpRequestContext): SdkMcpServer {
+  async #buildSdkServer(ctx: McpRequestContext): Promise<SdkMcpServer> {
     const instructions =
       this.#instructionsOverride ?? this.#config.instructions;
     const authInfo = ctx.authInfo;
@@ -2255,15 +2255,10 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         prompts: { listChanged: true },
         resources: { listChanged: true, subscribe: true },
         ...(this.#events.size > 0 && { events: {} }),
-        ...((this.#skills !== undefined ||
-          this.#settings !== undefined ||
-          this.#events.size > 0) && {
+        ...((this.#settings !== undefined || this.#events.size > 0) && {
           extensions: {
             ...(this.#events.size > 0 && {
               [EVENTS_EXTENSION_ID]: { listChanged: true },
-            }),
-            ...(this.#skills !== undefined && {
-              [SKILLS_EXTENSION_ID]: { directoryRead: true },
             }),
             ...(this.#settings !== undefined && {
               "openai/settings": this.#settings.capability,
@@ -2315,7 +2310,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     }
     this.#installViewFallback(server, viewReaders);
     if (this.#skills !== undefined) {
-      registerSkillsRuntime(server, this.#skills);
+      this.#skillsCatalog ??= loadSkillsCatalog(this.#skills);
+      (await this.#skillsCatalog).attach(server);
     }
     this.#installListMiddleware(server);
     return server;

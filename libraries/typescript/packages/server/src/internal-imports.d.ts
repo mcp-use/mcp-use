@@ -7,7 +7,7 @@ declare module "#mcp-use-skills-loader" {
     config: boolean | import("./skills/types.js").SkillsOptions | undefined,
     projectRoot: string,
     conventionalDirectory?: string
-  ): import("./skills/types.js").SkillsSnapshot | undefined;
+  ): Promise<import("./skills/types.js").SkillsSnapshot | undefined>;
 }
 
 declare module "#mcp-use-vite-handler" {

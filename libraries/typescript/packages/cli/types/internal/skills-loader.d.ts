@@ -14,7 +14,7 @@ export interface SkillsSnapshot {
   skills: Array<{
     uri: string;
     frontmatter: Record<string, unknown>;
-    resources: Array<{ uri: string; digest: string }>;
+    resources: Array<{ uri: string; digest: string; size?: number }>;
   }>;
   resources: SkillResourceSnapshot[];
   directories: Array<{ uri: string; name: string }>;
@@ -34,7 +34,7 @@ export declare function discoverConfiguredSkills(
   projectRoot: string,
   conventionalDirectory?: string,
   options?: SkillsDiscoveryOptions
-): SkillsSnapshot | undefined;
+): Promise<SkillsSnapshot | undefined>;
 
 /** Resolve the effective directory watched and read by CLI tooling. */
 export declare function resolveConfiguredSkillsDirectory(

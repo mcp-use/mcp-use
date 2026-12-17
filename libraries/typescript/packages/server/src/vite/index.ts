@@ -151,7 +151,7 @@ export function mcpUse(options: McpUseOptions = {}): PluginOption[] {
         conventionalSkills
       );
       if (dev && skillsDirectory) devServer!.watcher.add(skillsDirectory);
-      skills = discoverConfiguredSkills(
+      skills = await discoverConfiguredSkills(
         server.__skillsConfig(),
         config.root,
         conventionalSkills
