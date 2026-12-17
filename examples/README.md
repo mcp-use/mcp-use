@@ -52,6 +52,7 @@ When you clone this repository locally, you'll find `python/` and `typescript/` 
 
 ### MCP Server Integrations
 - **[Airbnb MCP](../libraries/python/examples/airbnb_use.py)** - Airbnb integration
+- **[battle.training MCP](../libraries/python/examples/battle_training_use.py)** - Remote Streamable HTTP arena for coding agents; direct read-only tool calls, no LLM key needed
 - **[Blender Use](../libraries/python/examples/blender_use.py)** - Blender integration
 - **[Browser Use](../libraries/python/examples/browser_use.py)** - Browser automation
 - **[Filesystem Use](../libraries/python/examples/filesystem_use.py)** - Filesystem operations
