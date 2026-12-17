@@ -1073,7 +1073,7 @@ function enforceRegistrationRedirectUri(
   }
 }
 
-function normalizeOrigin(origin: string): string {
+export function normalizeOrigin(origin: string): string {
   const url = new URL(origin);
   if (url.pathname !== "/" || url.search || url.hash) {
     throw new Error(`OAuth proxy allowed origin must be an origin: ${origin}`);
@@ -1081,10 +1081,14 @@ function normalizeOrigin(origin: string): string {
   return url.origin;
 }
 
-function isAllowedOrigin(
+/**
+ * Whether a browser `Origin` is this deployment's own origin (including behind
+ * a forwarding proxy) or one of the explicitly allowed cross-origin callers.
+ */
+export function isAllowedOrigin(
   origin: string,
   c: Context,
-  allowed: Set<string>
+  allowed: ReadonlySet<string>
 ): boolean {
   try {
     const normalized = normalizeOrigin(origin);
@@ -1144,7 +1148,9 @@ function isLoopbackHostname(hostname: string): boolean {
     normalized === "localhost" ||
     normalized.endsWith(".localhost") ||
     normalized === "::1" ||
-    normalized.startsWith("127.")
+    // Only a literal 127/8 address: a DNS name such as 127.example.com is not
+    // loopback and must go through the resolver and public-address checks.
+    (isIP(normalized) === 4 && normalized.startsWith("127."))
   );
 }
 

@@ -11,6 +11,7 @@ export function isValidUrl(urlString: string): boolean {
 // Find available port starting from 8080
 export async function findAvailablePort(
   startPort = 8080,
+  host?: string,
   maxAttempts = 100
 ): Promise<number> {
   const net = await import("node:net");
@@ -19,7 +20,7 @@ export async function findAvailablePort(
     try {
       await new Promise<void>((resolve, reject) => {
         const server = net.createServer();
-        server.listen(port, () => {
+        server.listen(port, host, () => {
           server.close(() => resolve());
         });
         server.on("error", (err) => reject(err));

@@ -26,7 +26,11 @@ export interface MountInspectorOptions {
   devMode?: boolean;
   /** Override the sandbox origin for MCP Apps widgets. */
   sandboxOrigin?: string | null;
-  /** Explicit cross-origin callers of the OAuth BFF. Same-origin is implicit. */
+  /**
+   * Explicit cross-origin browser callers of the Inspector API (MCP proxy,
+   * OAuth BFF, events inbox). Same-origin is implicit; every other browser
+   * origin is rejected.
+   */
   oauthProxyAllowedOrigins?: readonly string[];
   /** Allow OAuth and MCP proxy requests to loopback targets (default `true`). */
   oauthProxyAllowLoopback?: boolean;

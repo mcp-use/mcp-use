@@ -37,3 +37,41 @@ export function isInspectorEventsHook(
     pathname.length > prefix.length
   );
 }
+
+/** Whether a URL pathname is an Inspector API route (`<inspector>/api/…`). */
+export function isInspectorApiPath(
+  pathname: string,
+  basePath: string
+): boolean {
+  return pathname.startsWith(`${pathUnderBase(basePath, "inspector")}/api/`);
+}
+
+/**
+ * Whether a request to an Inspector API route may proceed: it comes from a
+ * page on this listener's own origin, or from a non-browser client.
+ *
+ * With an `Origin` header, its host must equal the request's `Host` (Host
+ * itself is validated against DNS rebinding separately). Without one, a
+ * browser still sends `Sec-Fetch-Site`, and only `same-origin` or `none`
+ * (user-typed URL) pass: `same-site` would admit any other localhost port.
+ * `Origin: null` (sandboxed frames) never passes.
+ */
+export function isSameOriginInspectorApiRequest(headers: {
+  origin?: string | undefined;
+  host?: string | undefined;
+  secFetchSite?: string | undefined;
+}): boolean {
+  if (headers.origin !== undefined) {
+    if (!headers.host) return false;
+    try {
+      return (
+        new URL(headers.origin).host.toLowerCase() ===
+        headers.host.toLowerCase()
+      );
+    } catch {
+      return false;
+    }
+  }
+  const site = headers.secFetchSite?.toLowerCase();
+  return site === undefined || site === "same-origin" || site === "none";
+}

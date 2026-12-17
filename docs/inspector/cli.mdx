@@ -43,6 +43,20 @@ npx @mcp-use/inspector --port 9000
 
 **Port Range:** Must be between 1 and 65535
 
+### `--host <host>`
+
+Set the address the inspector listens on. By default it listens on `127.0.0.1`, so only your own machine can reach it. Under `NODE_ENV=production` the default is `0.0.0.0`, which suits containers and hosted deployments.
+
+```bash
+npx @mcp-use/inspector --host 0.0.0.0
+```
+
+You can also set the address with the `INSPECTOR_HOST` environment variable. The `--host` flag takes precedence.
+
+<Warning>
+When the inspector listens on any address other than loopback, every machine that can reach that address can use its proxy. Proxying to loopback servers is then off unless you set `INSPECTOR_ALLOW_LOOPBACK=true`.
+</Warning>
+
 ### `--no-open`
 
 Prevent the inspector from automatically opening a browser tab when it starts. Useful in CI/CD pipelines, headless environments, or when you prefer to open the URL manually.
@@ -66,6 +80,20 @@ npx @mcp-use/inspector --help
 ```
 
 ## Environment Variables
+
+### `INSPECTOR_ALLOWED_ORIGINS`
+
+The inspector API (MCP proxy, OAuth proxy and events inbox) only accepts browser requests from the inspector's own page. To let a page on another origin call it, list that origin here.
+
+**Format:** Comma-separated list of origins
+
+```bash
+INSPECTOR_ALLOWED_ORIGINS=https://app.example.com npx @mcp-use/inspector
+```
+
+### `INSPECTOR_ALLOW_LOOPBACK`
+
+Set to `true` or `false` to allow or block proxying to loopback servers such as `http://localhost:3000/mcp`. By default loopback is allowed only when the inspector listens on loopback outside production.
 
 ### `MCP_INSPECTOR_FRAME_ANCESTORS`
 

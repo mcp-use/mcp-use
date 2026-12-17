@@ -19,6 +19,7 @@ import {
 } from "../rate-limit.js";
 // ponytail: vendored from mcp-use/src/server/middleware/mcp-proxy.ts — keep in sync manually.
 import { isSafeProxyTarget } from "./oauth-proxy.js";
+import { browserOriginGuard } from "../browser-origin-guard.js";
 
 const MAX_REDIRECTS = 3;
 
@@ -66,6 +67,12 @@ interface McpProxyOptions {
 
   /** Permit loopback HTTP targets for explicit local development. */
   allowLoopback?: boolean;
+
+  /**
+   * Cross-origin browser origins allowed to call the proxy. Same-origin calls
+   * are always allowed; every other browser origin is rejected with 403.
+   */
+  allowedOrigins?: readonly string[];
 
   /**
    * Enable request logging
@@ -127,8 +134,10 @@ export function isOpenEndedSseResponse(
  * ```
  *
  * @remarks
- * WARNING: This proxy does not implement authentication by default.
- * For production use, provide an `authenticate` function or restrict access to localhost only.
+ * Browser requests from any origin other than the proxy's own (or one listed
+ * in `allowedOrigins`) are rejected. The proxy does not authenticate
+ * non-browser clients: for production use, provide an `authenticate` function
+ * or restrict access to localhost only.
  */
 export function mountMcpProxy(app: Hono, options: McpProxyOptions = {}): void {
   const basePath = options.path || "/mcp/proxy";
@@ -142,13 +151,19 @@ export function mountMcpProxy(app: Hono, options: McpProxyOptions = {}): void {
     });
   const rateLimit = inspectorApiRateLimit(rateLimiter);
 
-  // CRITICAL: Enable CORS and expose all headers for FastMCP session management
-  // The Mcp-Session-Id header MUST be exposed for the browser to read it
+  // Reject cross-origin browser requests (including preflights) before CORS
+  // or any upstream fetch: the proxy can reach loopback services, so it must
+  // only serve the Inspector page itself and explicitly allowed origins.
+  app.use(`${basePath}/*`, browserOriginGuard(options.allowedOrigins));
+
+  // CORS for the allowed cross-origin callers only (the guard above has already
+  // rejected every other Origin, so reflecting is safe). Expose all headers for
+  // session management: the browser MUST be able to read Mcp-Session-Id.
   // NOTE: Authorization must be listed explicitly — the wildcard * does NOT cover it per the Fetch spec.
   app.use(
     `${basePath}/*`,
     cors({
-      origin: "*",
+      origin: (origin) => origin || null,
       allowHeaders: [
         "Authorization",
         "Content-Type",
