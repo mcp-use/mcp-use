@@ -334,7 +334,8 @@ export async function enableHostedChatMode(
  * Reusable across chat and sampling tests.
  */
 export async function configureLLMAPI(page: Page): Promise<void> {
-  const apiKey = process.env.OPENAI_API_KEY || "";
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY required for live chat");
 
   // Navigate to Chat tab
   await openTab(page, "chat", "Chat");
@@ -359,19 +360,17 @@ export async function configureLLMAPI(page: Page): Promise<void> {
     await apiKeyTab.click();
   }
 
-  // Enter API key
+  // Check the provider before entering its key so it goes to the right API.
+  const provider = dialog.getByRole("combobox");
+  await provider.click();
+  await page.getByRole("option", { name: "Anthropic" }).click();
+  await expect(provider).toContainText("Anthropic");
   await dialog.getByTestId("chat-config-api-key-input").fill(apiKey);
-  await page.waitForTimeout(1000);
 
-  // Select model
+  // Search by API ID. The picker renders Anthropic's display name.
   await dialog.getByTestId("chat-config-model-select").click();
-  const modelSearch = page.getByPlaceholder("Search models...");
-  await expect(modelSearch).toBeVisible();
-  await modelSearch.fill("gpt-5-nano");
-  await page
-    .getByRole("option", { name: /gpt-5-nano/ })
-    .first()
-    .click();
+  await page.getByPlaceholder("Search models...").fill("claude-haiku-5-5");
+  await page.getByRole("option", { name: /haiku[ -]5[.-]5/i }).click();
 
   // Save configuration
   await dialog.getByTestId("chat-config-save-button").click();

@@ -62,7 +62,7 @@ jobs:
         env:
           MCP_USE_ANONYMIZED_TELEMETRY: "false"
           NODE_ENV: test
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           cd packages/inspector
           node tests/e2e/scripts/run-test-matrix.mjs mix
@@ -124,7 +124,7 @@ jobs:
         env:
           MCP_USE_ANONYMIZED_TELEMETRY: "false"
           NODE_ENV: test
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           cd packages/inspector
           node tests/e2e/scripts/run-test-matrix.mjs prod
@@ -186,7 +186,7 @@ jobs:
         env:
           MCP_USE_ANONYMIZED_TELEMETRY: "false"
           NODE_ENV: test
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           cd packages/inspector
           node tests/e2e/scripts/run-test-matrix.mjs builtin
@@ -263,7 +263,7 @@ jobs:
         env:
           MCP_USE_ANONYMIZED_TELEMETRY: "false"
           NODE_ENV: test
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: pnpm test:e2e:python
 
       - name: Upload Playwright Report

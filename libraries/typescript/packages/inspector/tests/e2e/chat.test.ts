@@ -12,15 +12,15 @@ test.describe("Inspector Chat Tests", () => {
   // Note: To run these tests with a real MCP server:
   // 1. cd packages/server/examples/conformance
   // 2. pnpm build && pnpm start --port 3002
-  // 3. Ensure you have OPENAI_API_KEY in your .env file
+  // 3. Ensure you have ANTHROPIC_API_KEY in your .env file
   // Then run: pnpm test:e2e tests/e2e/chat.test.ts
   //
   // Tests run sequentially to avoid interference between chat sessions
 
   test.beforeEach(async ({ page, context }) => {
     test.skip(
-      !process.env.OPENAI_API_KEY,
-      "OPENAI_API_KEY required for chat tests"
+      !process.env.ANTHROPIC_API_KEY,
+      "ANTHROPIC_API_KEY required for chat tests"
     );
 
     // Clear localStorage and cookies before each test

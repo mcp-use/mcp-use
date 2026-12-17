@@ -195,8 +195,8 @@ test.describe("Conformance UI widgets - Resources Tab", () => {
 test.describe("Conformance UI widgets - Chat Tab", () => {
   test.beforeEach(async ({ page, context }) => {
     test.skip(
-      !process.env.OPENAI_API_KEY,
-      "OPENAI_API_KEY required for chat widget tests"
+      !process.env.ANTHROPIC_API_KEY,
+      "ANTHROPIC_API_KEY required for chat widget tests"
     );
 
     await context.clearCookies();

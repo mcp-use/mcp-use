@@ -736,7 +736,7 @@ test.describe("Inspector MCP Server Connections", () => {
     page,
   }) => {
     // Skip if no API key available
-    const apiKey = process.env.OPENAI_API_KEY || "";
+    const apiKey = process.env.ANTHROPIC_API_KEY || "";
     if (!apiKey) {
       test.skip();
       return;

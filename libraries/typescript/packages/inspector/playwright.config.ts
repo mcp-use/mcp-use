@@ -72,7 +72,8 @@ export default defineConfig({
   },
   use: {
     baseURL,
-    trace: "on-first-retry",
+    // Live chat traces would capture the API key in form input and headers.
+    trace: process.env.ANTHROPIC_API_KEY ? "off" : "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
     // Slow down actions in CI for more reliable iframe interactions

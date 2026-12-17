@@ -194,7 +194,7 @@ test.describe("Debugger Tools - Live Widget Updates", () => {
       page,
     }) => {
       // Configure LLM API key first
-      const apiKey = process.env.OPENAI_API_KEY || "";
+      const apiKey = process.env.ANTHROPIC_API_KEY || "";
       if (!apiKey) {
         test.skip();
         return;

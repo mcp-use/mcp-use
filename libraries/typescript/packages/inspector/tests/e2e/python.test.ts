@@ -48,7 +48,7 @@ test.describe("python", () => {
   test("chat sends message and receives response when API key configured", async ({
     page,
   }) => {
-    const apiKey = process.env.OPENAI_API_KEY || "";
+    const apiKey = process.env.ANTHROPIC_API_KEY || "";
     if (!apiKey) {
       test.skip();
       return;

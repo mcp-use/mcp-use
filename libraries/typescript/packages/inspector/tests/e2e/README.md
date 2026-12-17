@@ -91,7 +91,7 @@ Runs a subset of E2E tests against the Python MCP server (from `libraries/python
 pnpm test:e2e:python
 ```
 
-With Infisical for secrets (e.g. `OPENAI_API_KEY` for the chat test):
+With Infisical for secrets (e.g. `ANTHROPIC_API_KEY` for the chat test):
 
 ```bash
 infisical run --env=dev --projectId=13272018-648f-41fd-911c-908a27c9901e -- pnpm test:e2e:python
