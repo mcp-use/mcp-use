@@ -45,7 +45,7 @@ npx @mcp-use/inspector --port 9000
 
 ### `--host <host>`
 
-Set the address the inspector listens on. By default it listens on `127.0.0.1`, so only your own machine can reach it. Under `NODE_ENV=production` the default is `0.0.0.0`, which suits containers and hosted deployments.
+Set the address the inspector listens on. By default it listens on `127.0.0.1`, so only your own machine can reach it. Under `NODE_ENV=production` it listens on every interface, which suits containers and hosted deployments.
 
 ```bash
 npx @mcp-use/inspector --host 0.0.0.0
@@ -90,10 +90,6 @@ Use a comma-separated list of HTTP or HTTPS origins, including the port when nee
 ```bash
 INSPECTOR_ALLOWED_ORIGINS=https://app.example.com npx @mcp-use/inspector
 ```
-
-### `INSPECTOR_ALLOW_LOOPBACK`
-
-Set to `true` or `false` to allow or block proxying to loopback servers such as `http://localhost:3000/mcp`. By default loopback is allowed only when the inspector listens on loopback outside production.
 
 ### `MCP_INSPECTOR_FRAME_ANCESTORS`
 

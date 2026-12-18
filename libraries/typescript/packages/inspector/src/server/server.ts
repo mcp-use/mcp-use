@@ -23,7 +23,7 @@ async function startServer() {
     const port =
       cliPort ??
       (Number(process.env.INSPECTOR_API_PORT) || (isDev ? 3001 : 3000));
-    const available = await isPortAvailable(port);
+    const available = await isPortAvailable(port, "127.0.0.1");
 
     if (!available) {
       console.error(

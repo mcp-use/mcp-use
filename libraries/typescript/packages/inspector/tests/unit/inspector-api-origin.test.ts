@@ -252,7 +252,7 @@ describe("standalone Inspector", () => {
   it("binds loopback by default and every interface in production", () => {
     expect(resolveStandaloneHost(undefined, {})).toBe("127.0.0.1");
     expect(resolveStandaloneHost(undefined, { NODE_ENV: "production" })).toBe(
-      "0.0.0.0"
+      "::"
     );
     expect(
       resolveStandaloneHost(undefined, { INSPECTOR_HOST: "0.0.0.0" })

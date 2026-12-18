@@ -27,8 +27,9 @@ export function isWildcardBindHost(host: string): boolean {
 
 /**
  * Listen address for the standalone Inspector: `--host`, then
- * `INSPECTOR_HOST`, then `0.0.0.0` under `NODE_ENV=production` (hosted
- * deployments such as the Docker image), otherwise `127.0.0.1`.
+ * `INSPECTOR_HOST`, then `::` under `NODE_ENV=production` (hosted deployments
+ * such as the Docker image), otherwise `127.0.0.1`. `::` accepts IPv4 and
+ * IPv6 connections on every interface.
  */
 export function resolveStandaloneHost(
   hostFlag: string | undefined,
@@ -36,7 +37,7 @@ export function resolveStandaloneHost(
 ): string {
   const explicit = hostFlag?.trim() || env.INSPECTOR_HOST?.trim();
   if (explicit) return explicit;
-  return env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1";
+  return env.NODE_ENV === "production" ? "::" : "127.0.0.1";
 }
 
 /**

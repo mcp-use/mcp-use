@@ -71,8 +71,8 @@ Usage:
 Options:
   --url <url>    MCP server URL to auto-connect to (e.g., http://localhost:3000/mcp)
   --port <port>  Starting port to try (default: 8080, will find next available)
-  --host <host>  Address to listen on (default: 127.0.0.1; 0.0.0.0 when
-                 NODE_ENV=production). Also read from INSPECTOR_HOST.
+  --host <host>  Address to listen on (default: 127.0.0.1; every interface
+                 when NODE_ENV=production). Also read from INSPECTOR_HOST.
   --no-open      Do not auto-open inspector in browser
   --version, -v  Show the inspector version
   --help, -h     Show this help message
@@ -108,20 +108,24 @@ const displayHost =
       ? `[${host}]`
       : host;
 
+// `::` is Node's own default listen address. Passing no hostname for it keeps
+// Node's fallback to `0.0.0.0` on machines without IPv6.
+const listenHost = host === "::" ? undefined : host;
+
 async function startServer() {
   try {
-    const port = await findAvailablePort(startPort, host);
+    const port = await findAvailablePort(startPort, listenHost);
     serve({
       fetch: app.fetch,
       port,
-      hostname: host,
+      hostname: listenHost,
     });
     console.log(
       `MCP Inspector started at http://${displayHost}:${port}/inspector`
     );
     if (!isLoopbackBindHost(host)) {
       console.warn(
-        `Listening on ${host}: the Inspector proxy is reachable from the network.`
+        `The Inspector proxy is reachable from the network (listening on ${host}).`
       );
     }
     if (mcpUrl) {
