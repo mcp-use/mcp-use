@@ -8,12 +8,19 @@ import type {
   ElicitRequestURLParams,
   ElicitResult,
   AuthProvider,
+  McpSubscription,
+  SubscriptionFilter,
   Notification,
   OAuthClientProvider,
   ProtocolEra,
   RequestOptions,
   Root,
   Tool,
+} from "@modelcontextprotocol/client";
+import {
+  ProtocolErrorCode,
+  SdkErrorCode,
+  SdkHttpError,
 } from "@modelcontextprotocol/client";
 import { logger } from "../utils/logging.js";
 import { isOAuthInteractionRequired } from "../auth/flow.js";
@@ -44,6 +51,57 @@ import {
   buildMcpParamHeaders,
   sdkMirrorsMcpParamHeaders,
 } from "./mcp-param-headers.js";
+
+/** Lists a server can announce with list_changed. */
+type ListKind = "tools" | "prompts" | "resources";
+
+/** JSON with object keys sorted, so field order never reads as a change. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item as Record<string, unknown>).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0
+          )
+        )
+      : item
+  );
+}
+
+/** A listen stream open this long counts as healthy; the next drop restarts backoff. */
+const STABLE_LISTEN_MS = 30_000;
+
+/**
+ * Errors that a retry cannot fix, or that need the user: the server does not
+ * offer `subscriptions/listen`, rejects the request, or asks for sign-in. A
+ * background retry must not keep prompting for OAuth.
+ */
+function isPermanentListenError(error: unknown, depth = 0): boolean {
+  if (!error || depth > 5) return false;
+  if (isOAuthInteractionRequired(error)) return true;
+  if (error instanceof SdkHttpError) {
+    const status = error.status;
+    if (
+      status !== undefined &&
+      status >= 400 &&
+      status < 500 &&
+      status !== 408 &&
+      status !== 429
+    )
+      return true;
+  }
+  const code = (error as { code?: unknown }).code;
+  if (
+    code === SdkErrorCode.MethodNotSupportedByProtocolVersion ||
+    code === ProtocolErrorCode.MethodNotFound ||
+    code === ProtocolErrorCode.InvalidParams
+  )
+    return true;
+  return isPermanentListenError(
+    (error as { cause?: unknown }).cause,
+    depth + 1
+  );
+}
 
 /**
  * Handles a notification received from an MCP server.
@@ -141,6 +199,16 @@ export abstract class BaseConnector {
   protected client: Client | null = null;
   protected connectionManager: ConnectionManager<any> | null = null;
   protected toolsCache: Tool[] | null = null;
+  /** Bumped on every live list_changed, so an older catch-up refresh never overwrites it. */
+  private listVersions: Record<ListKind, number> = {
+    tools: 0,
+    prompts: 0,
+    resources: 0,
+  };
+  /** Last list a listen catch-up compared against, per kind. */
+  private lastListJson: Partial<
+    Record<"tools" | "prompts" | "resources", string>
+  > = {};
   protected capabilitiesCache: Record<string, unknown> | null = null;
   /** Capabilities as sent on the wire (`initialize` or `server/discover`). */
   private rawCapabilities: Record<string, unknown> | undefined;
@@ -224,10 +292,53 @@ export abstract class BaseConnector {
       logger.warn(`[Auto] ${method} refresh failed:`, error);
       return;
     }
+    const kind = method.slice(
+      "notifications/".length,
+      -"/list_changed".length
+    ) as "tools" | "prompts" | "resources";
+    this.markLiveListChange(kind);
     if (method === "notifications/tools/list_changed" && tools) {
       this.toolsCache = [...tools];
     }
     await this.forwardNotification({ method } as Notification);
+  }
+
+  /** A live list_changed landed: newer than any catch-up in flight. */
+  private markLiveListChange(kind: ListKind): void {
+    this.listVersions[kind]++;
+    delete this.lastListJson[kind];
+  }
+
+  /** Remember a list the caller fetched, as the baseline a catch-up compares to. */
+  private noteListSeen(kind: ListKind, items: unknown[] | undefined): void {
+    if (items) this.lastListJson[kind] = stableJson(items);
+  }
+
+  /**
+   * Wrap the caller's `clientOptions.listChanged` callbacks so their live
+   * notifications run the same bookkeeping as the built-in handler.
+   */
+  protected withListChangeBookkeeping(
+    listChanged: ClientOptions["listChanged"]
+  ): ClientOptions["listChanged"] {
+    if (!listChanged) return {};
+    const wrapped = { ...listChanged };
+    for (const kind of ["tools", "prompts", "resources"] as const) {
+      const entry = listChanged[kind];
+      if (!entry?.onChanged) continue;
+      const onChanged = entry.onChanged as (
+        error: Error | null,
+        items: unknown[] | null
+      ) => void;
+      wrapped[kind] = {
+        ...entry,
+        onChanged: (error: Error | null, items: unknown[] | null) => {
+          if (!error) this.markLiveListChange(kind);
+          onChanged(error, items);
+        },
+      } as never;
+    }
+    return wrapped;
   }
 
   /**
@@ -469,6 +580,13 @@ export abstract class BaseConnector {
           throw new Error("Connection cancelled by disconnect");
         }
         this.connected = true;
+        if (this.client) {
+          this.keepListening(
+            this.client,
+            this.client.autoOpenedSubscription,
+            generation
+          );
+        }
       } catch (err) {
         this.connected = false;
         await this.cleanupResources();
@@ -480,6 +598,181 @@ export abstract class BaseConnector {
 
     this.connectPromise = currentConnect;
     return this.connectPromise;
+  }
+
+  /**
+   * Re-open the change-notification stream (`subscriptions/listen`) when it
+   * drops, or open it when the SDK's first listen at connect failed. The SDK
+   * opens it once and never re-listens, so without this a server restart or
+   * network blip ends list_changed delivery for the rest of the connection
+   * while requests keep working.
+   *
+   * @param attempt - Backoff step to resume from; reset once a stream has
+   * stayed open long enough, so a server that closes streams at once cannot
+   * make the client re-listen every second.
+   */
+  private keepListening(
+    client: Client,
+    subscription: McpSubscription | undefined,
+    generation: number,
+    attempt = 0
+  ): void {
+    // Only 2026-07-28 connections use a listen stream; a 2025-era one
+    // receives list_changed unsolicited.
+    if (subscription === undefined && client.getProtocolEra?.() !== "modern") {
+      return;
+    }
+    // What the SDK asked for at connect: every list the server can announce.
+    // Not `honoredFilter`, which is empty when the server's ack fails validation.
+    const capabilities = client.getServerCapabilities();
+    const filter: SubscriptionFilter = {
+      ...(capabilities?.tools?.listChanged && { toolsListChanged: true }),
+      ...(capabilities?.prompts?.listChanged && { promptsListChanged: true }),
+      ...(capabilities?.resources?.listChanged && {
+        resourcesListChanged: true,
+      }),
+    };
+    if (Object.keys(filter).length === 0) return;
+    // Stop once this connection is replaced, disconnected, or its transport
+    // has closed (a dead transport can never carry a new listen stream).
+    const live = () =>
+      this.client === client &&
+      generation === this.disconnectGeneration &&
+      client.transport !== undefined;
+    const openedAt = Date.now();
+    const ended: Promise<"local" | "graceful" | "remote" | "missing"> =
+      subscription?.closed ?? Promise.resolve("missing");
+    void ended
+      .then(async (reason) => {
+        if (reason === "local") return;
+        let step = Date.now() - openedAt >= STABLE_LISTEN_MS ? 0 : attempt;
+        for (; live(); step++) {
+          // Same curve as the SDK transport reconnection options in http.ts.
+          const delay = Math.min(1000 * 1.5 ** step, 30_000);
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(
+              resolve,
+              delay * (0.5 + Math.random() / 2)
+            );
+            (timer as { unref?: () => void }).unref?.();
+          });
+          if (!live()) return;
+          let next: McpSubscription;
+          try {
+            next = await client.listen(filter);
+          } catch (err) {
+            if (isPermanentListenError(err)) {
+              // A 2025-era connection has no listen stream: nothing to report.
+              const level =
+                (err as { code?: unknown }).code ===
+                SdkErrorCode.MethodNotSupportedByProtocolVersion
+                  ? "debug"
+                  : "warn";
+              logger[level](
+                "[Auto] subscriptions/listen not accepted; change notifications stopped:",
+                err
+              );
+              return;
+            }
+            logger.debug("[Auto] subscriptions/listen retry failed:", err);
+            continue;
+          }
+          if (!live()) {
+            await next.close().catch(() => undefined);
+            return;
+          }
+          logger.debug("[Auto] subscriptions/listen re-established");
+          this.keepListening(client, next, generation, step + 1);
+          await this.catchUpListChanges(client, filter, live);
+          return;
+        }
+      })
+      .catch((err: unknown) =>
+        logger.warn("[Auto] subscriptions/listen recovery failed:", err)
+      );
+  }
+
+  /**
+   * Announce what changed while the listen stream was down: those changes
+   * were never sent. Refetch each subscribed list past the SDK response cache
+   * and, when it differs from the last one seen, hand it to the same
+   * `onChanged` a live list_changed reaches (the caller's own, when set in
+   * `clientOptions.listChanged`). A live refresh that lands first wins.
+   */
+  private async catchUpListChanges(
+    client: Client,
+    filter: SubscriptionFilter,
+    live: () => boolean
+  ): Promise<void> {
+    const refresh = { cacheMode: "refresh" } as const;
+    const lists = [
+      {
+        flag: "toolsListChanged",
+        kind: "tools",
+        fetch: async () => (await client.listTools(undefined, refresh)).tools,
+      },
+      {
+        flag: "promptsListChanged",
+        kind: "prompts",
+        fetch: async () =>
+          (await client.listPrompts(undefined, refresh)).prompts,
+      },
+      {
+        flag: "resourcesListChanged",
+        kind: "resources",
+        fetch: async () => {
+          // Best effort: a server may list resources without templates.
+          await client
+            .listResourceTemplates(undefined, refresh)
+            .catch(() => undefined);
+          return (await client.listResources(undefined, refresh)).resources;
+        },
+      },
+    ] as const;
+    for (const { flag, kind, fetch } of lists) {
+      if (!filter[flag]) continue;
+      const version = this.listVersions[kind];
+      let items: unknown[];
+      try {
+        items = await fetch();
+      } catch (err) {
+        logger.debug(`[Auto] ${kind} catch-up refresh failed:`, err);
+        continue;
+      }
+      // Disconnected, or a live list_changed refreshed this list meanwhile
+      // (its data is newer than ours).
+      if (!live() || this.listVersions[kind] !== version) continue;
+      const seen = stableJson(items);
+      const previous =
+        this.lastListJson[kind] ??
+        (kind === "tools" && this.toolsCache !== null
+          ? stableJson(this.toolsCache)
+          : undefined);
+      if (seen === previous) {
+        this.lastListJson[kind] = seen;
+        continue;
+      }
+      try {
+        const onChanged =
+          this.opts.clientOptions?.listChanged?.[kind]?.onChanged;
+        if (onChanged) {
+          (onChanged as (error: Error | null, items: unknown[] | null) => void)(
+            null,
+            items
+          );
+        } else {
+          await this.handleListChanged(
+            `notifications/${kind}/list_changed`,
+            null,
+            kind === "tools" ? (items as Tool[]) : undefined
+          );
+        }
+      } catch (err) {
+        logger.error(`[Auto] ${kind} list_changed handler threw:`, err);
+      }
+      // After the handler: a live refresh clears this baseline, ours sets it.
+      this.lastListJson[kind] = seen;
+    }
   }
 
   /**
@@ -844,9 +1137,13 @@ export abstract class BaseConnector {
     }
 
     logger.debug("Listing resources", cursor ? `with cursor: ${cursor}` : "");
-    return await this.executeRequest(() =>
+    const result = await this.executeRequest(() =>
       this.client!.listResources({ cursor }, options)
     );
+    if (!cursor && !result.nextCursor) {
+      this.noteListSeen("resources", result.resources);
+    }
+    return result;
   }
 
   /**
@@ -886,6 +1183,7 @@ export abstract class BaseConnector {
           cursor = result.nextCursor;
         } while (cursor);
 
+        this.noteListSeen("resources", allResources);
         return { resources: allResources };
       });
     } catch (err: unknown) {
@@ -1011,7 +1309,11 @@ export abstract class BaseConnector {
 
     try {
       logger.debug("Listing prompts");
-      return await this.executeRequest(() => this.client!.listPrompts());
+      const result = await this.executeRequest(() =>
+        this.client!.listPrompts()
+      );
+      this.noteListSeen("prompts", result.prompts);
+      return result;
     } catch (err: unknown) {
       const error = err as Error & { code?: number };
       // Gracefully handle if server advertises but doesn't actually support it
