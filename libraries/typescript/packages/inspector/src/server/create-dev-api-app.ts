@@ -9,7 +9,6 @@ export function createDevApiApp(): Hono {
   const app = new Hono();
 
   registerInspectorProxyRoutes(app, {
-    oauthProxyAllowedOrigins: [],
     oauthProxyAllowLoopback: true,
   });
 

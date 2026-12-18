@@ -6,6 +6,10 @@
 import type { TunnelManager } from "@mcp-use/tunnel";
 
 import { pathUnderBase } from "../base-path.js";
+import {
+  isInspectorEventsHook,
+  isSameOriginInspectorApiRequest,
+} from "./inspector-route.js";
 
 /** Web-standard request handler compatible with `MCPServer.fetch`. */
 type FetchHandler = (request: Request) => Promise<Response>;
@@ -77,6 +81,18 @@ export function createDevApiHandler(
     const startPath = pathUnderBase(basePath, "inspector/api/dev/start-tunnel");
     const stopPath = pathUnderBase(basePath, "inspector/api/dev/stop-tunnel");
     const pathname = new URL(request.url).pathname;
+
+    // Protect tunnel controls and projects running an older Inspector.
+    if (
+      pathname.startsWith(pathUnderBase(basePath, "inspector/api/")) &&
+      !isInspectorEventsHook(request.method, pathname, basePath) &&
+      !isSameOriginInspectorApiRequest(request)
+    ) {
+      return Response.json(
+        { error: "Cross-origin request not allowed" },
+        { status: 403 }
+      );
+    }
 
     if (request.method === "GET" && pathname === infoPath) {
       return Response.json(devInfo());

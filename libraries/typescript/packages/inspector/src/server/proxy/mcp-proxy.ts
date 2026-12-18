@@ -8,7 +8,6 @@
  */
 
 import type { Context, Hono } from "hono";
-import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { RateLimiterMemory } from "rate-limiter-flexible";
 import type { ResourceChallenges } from "./resource-challenges.js";
@@ -151,34 +150,7 @@ export function mountMcpProxy(app: Hono, options: McpProxyOptions = {}): void {
     });
   const rateLimit = inspectorApiRateLimit(rateLimiter);
 
-  // Reject cross-origin browser requests (including preflights) before CORS
-  // or any upstream fetch: the proxy can reach loopback services, so it must
-  // only serve the Inspector page itself and explicitly allowed origins.
   app.use(`${basePath}/*`, browserOriginGuard(options.allowedOrigins));
-
-  // CORS for the allowed cross-origin callers only (the guard above has already
-  // rejected every other Origin, so reflecting is safe). Expose all headers for
-  // session management: the browser MUST be able to read Mcp-Session-Id.
-  // NOTE: Authorization must be listed explicitly — the wildcard * does NOT cover it per the Fetch spec.
-  app.use(
-    `${basePath}/*`,
-    cors({
-      origin: (origin) => origin || null,
-      allowHeaders: [
-        "Authorization",
-        "Content-Type",
-        "Accept",
-        "X-Target-URL",
-        "X-MCP-Target",
-        "Mcp-Session-Id",
-        "mcp-session-id",
-        "mcp-protocol-version",
-        "X-Server-Id",
-        "X-Requested-With",
-      ],
-      exposeHeaders: ["*"],
-    })
-  );
 
   // Apply logger middleware to proxy routes
   if (enableLogging) {

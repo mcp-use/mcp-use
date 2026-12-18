@@ -7,7 +7,10 @@ import {
 } from "../../src/server/standalone-app";
 
 const PUBLIC_TARGET = "https://93.184.216.34/mcp";
-const PROXY = "http://localhost:3000/mcp/inspector/api/proxy";
+const API = "http://localhost:3000/mcp/inspector/api";
+const PROXY = `${API}/proxy`;
+const INBOXES = `${API}/events/inboxes`;
+const APP = "https://app.example.com";
 
 let upstream: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -34,19 +37,33 @@ function proxyPost(headers: Record<string, string>, url = PROXY): Request {
   });
 }
 
-describe("Inspector API rejects cross-origin browser requests", () => {
-  const inspector = () => mountInspector({ basePath: "/mcp" });
+function preflight(url: string, origin: string, header: string): Request {
+  return new Request(url, {
+    method: "OPTIONS",
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": header,
+    },
+  });
+}
 
-  it("rejects a foreign Origin without contacting the target", async () => {
-    const response = await inspector()(
-      proxyPost({ Origin: "https://attacker.example" })
+describe("Inspector API browser origins", () => {
+  it.each([
+    "https://attacker.example",
+    "null",
+    "http://localhost:5173",
+    "https://localhost:3000",
+  ])("rejects %s before contacting the target", async (origin) => {
+    const response = await mountInspector()(
+      proxyPost({ Host: "localhost:3000", Origin: origin })
     );
     expect(response.status).toBe(403);
     expect(upstream).not.toHaveBeenCalled();
   });
 
   it("proxies a request from the Inspector's own origin", async () => {
-    const response = await inspector()(
+    const response = await mountInspector()(
       proxyPost({ Origin: "http://localhost:3000" })
     );
     expect(response.status).toBe(200);
@@ -55,31 +72,11 @@ describe("Inspector API rejects cross-origin browser requests", () => {
   });
 
   it("rejects a foreign preflight and grants no CORS", async () => {
-    const response = await inspector()(
-      new Request(PROXY, {
-        method: "OPTIONS",
-        headers: {
-          Origin: "https://attacker.example",
-          "Access-Control-Request-Method": "POST",
-          "Access-Control-Request-Headers": "x-target-url",
-        },
-      })
+    const response = await mountInspector()(
+      preflight(PROXY, "https://attacker.example", "x-target-url")
     );
     expect(response.status).toBe(403);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
-  });
-
-  it("rejects Origin: null from sandboxed frames", async () => {
-    const response = await inspector()(proxyPost({ Origin: "null" }));
-    expect(response.status).toBe(403);
-    expect(upstream).not.toHaveBeenCalled();
-  });
-
-  it("rejects another localhost port as a different origin", async () => {
-    const response = await inspector()(
-      proxyPost({ Origin: "http://localhost:5173" })
-    );
-    expect(response.status).toBe(403);
   });
 
   it.each([
@@ -88,20 +85,20 @@ describe("Inspector API rejects cross-origin browser requests", () => {
     ["same-origin", 200],
     ["none", 200],
   ])("without Origin, Sec-Fetch-Site %s gets %i", async (fetchSite, status) => {
-    const response = await inspector()(
+    const response = await mountInspector()(
       proxyPost({ "Sec-Fetch-Site": fetchSite })
     );
     expect(response.status).toBe(status);
   });
 
   it("serves non-browser clients that send neither header", async () => {
-    const response = await inspector()(proxyPost({}));
+    const response = await mountInspector()(proxyPost({}));
     expect(response.status).toBe(200);
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
   it("accepts the https page origin behind a TLS-terminating proxy", async () => {
-    const response = await mountInspector({ basePath: "/mcp" })(
+    const response = await mountInspector()(
       proxyPost(
         {
           Host: "inspector.example.com",
@@ -114,89 +111,86 @@ describe("Inspector API rejects cross-origin browser requests", () => {
     expect(response.status).toBe(200);
   });
 
-  it("allows and reflects an explicitly allowed cross-origin caller", async () => {
-    const handler = mountInspector({
-      basePath: "/mcp",
-      oauthProxyAllowedOrigins: ["https://app.example.com"],
-    });
-    const preflight = await handler(
-      new Request(PROXY, {
-        method: "OPTIONS",
-        headers: {
-          Origin: "https://app.example.com",
-          "Access-Control-Request-Method": "POST",
-        },
-      })
-    );
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(
-      "https://app.example.com"
-    );
-
-    const response = await handler(
-      proxyPost({ Origin: "https://app.example.com" })
-    );
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
-      "https://app.example.com"
-    );
+  it("rejects wildcard configuration", () => {
+    expect(() => mountInspector({ allowedOrigins: ["*"] })).toThrow();
   });
 
-  it("serves every origin only when explicitly configured with *", async () => {
-    const handler = mountInspector({
-      basePath: "/mcp",
-      oauthProxyAllowedOrigins: ["*"],
-    });
-    const response = await handler(
-      proxyPost({ Origin: "https://any-app.example" })
-    );
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
-      "https://any-app.example"
-    );
+  it.each([
+    [PROXY, "x-target-url"],
+    [INBOXES, "content-type"],
+    [`${API}/oauth/proxy`, "authorization"],
+  ])("grants an allowed origin preflight on %s", async (url, header) => {
+    const handler = mountInspector({ allowedOrigins: [APP] });
+    const response = await handler(preflight(url, APP, header));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+    expect(
+      response.headers
+        .get("Access-Control-Allow-Headers")
+        ?.toLowerCase()
+        .split(",")
+    ).toContain(header);
   });
 
-  it("guards the OAuth BFF and events inbox too", async () => {
-    const handler = inspector();
+  it("keeps the existing OAuth allowlist option working", async () => {
+    const handler = mountInspector({ oauthProxyAllowedOrigins: [APP] });
+    const response = await handler(proxyPost({ Origin: APP }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+  });
+
+  it("allows a configured origin to create and read an inbox", async () => {
+    const handler = mountInspector({ allowedOrigins: [APP] });
+    const headers = { Origin: APP };
+    const created = await handler(
+      new Request(INBOXES, { method: "POST", headers })
+    );
+    expect(created.status).toBe(200);
+    expect(created.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+    const { id } = await created.json();
+    const inbox = await handler(new Request(`${INBOXES}/${id}`, { headers }));
+    expect(inbox.status).toBe(200);
+    expect(inbox.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+  });
+
+  it("guards OAuth metadata and inbox management", async () => {
+    const handler = mountInspector();
     const oauth = await handler(
-      new Request(
-        "http://localhost:3000/mcp/inspector/api/oauth/metadata?serverUrl=x",
-        { headers: { "Sec-Fetch-Site": "cross-site" } }
-      )
+      new Request(`${API}/oauth/metadata?serverUrl=x`, {
+        headers: { "Sec-Fetch-Site": "cross-site" },
+      })
     );
     expect(oauth.status).toBe(403);
 
-    const foreignInbox = await handler(
-      new Request("http://localhost:3000/mcp/inspector/api/events/inboxes", {
-        method: "POST",
-        headers: { Origin: "https://attacker.example" },
-      })
+    const inbox = await handler(
+      new Request(INBOXES, { method: "POST", headers: { Origin: APP } })
     );
-    expect(foreignInbox.status).toBe(403);
-
-    const ownInbox = await handler(
-      new Request("http://localhost:3000/mcp/inspector/api/events/inboxes", {
-        method: "POST",
-        headers: { Origin: "http://localhost:3000" },
-      })
-    );
-    expect(ownInbox.status).not.toBe(403);
+    expect(inbox.status).toBe(403);
   });
 
-  it("still accepts webhook deliveries from servers", async () => {
-    const response = await inspector()(
-      new Request(
-        "http://localhost:3000/mcp/inspector/api/events/hooks/unknown-inbox",
-        {
+  it.each([undefined, "https://sender.example"])(
+    "checks the webhook signature regardless of Origin (%s)",
+    async (origin) => {
+      const handler = mountInspector();
+      const created = await handler(
+        new Request(INBOXES, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { Origin: "http://localhost:3000" },
+        })
+      );
+      expect(created.status).toBe(200);
+      const { path } = await created.json();
+      const response = await handler(
+        new Request(new URL(path, PROXY), {
+          method: "POST",
+          headers: origin ? { Origin: origin } : {},
           body: "{}",
-        }
-      )
-    );
-    // Reaches the inbox handler: an unknown inbox is gone, not forbidden.
-    expect(response.status).toBe(410);
-  });
+        })
+      );
+      expect(response.status).toBe(401);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    }
+  );
 });
 
 describe("loopback target policy", () => {

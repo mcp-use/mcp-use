@@ -1114,6 +1114,9 @@ throw new Error("startup failure after MCPServer construction");
     expect(
       await rawStatus(proxyUrl, { origin: `http://localhost:${port + 1}` })
     ).toBe(403);
+    expect(
+      await rawStatus(proxyUrl, { origin: `https://localhost:${port}` })
+    ).toBe(403);
     expect(await rawStatus(proxyUrl, { "sec-fetch-site": "cross-site" })).toBe(
       403
     );
@@ -1134,6 +1137,7 @@ throw new Error("startup failure after MCPServer construction");
       await rawStatus(proxyUrl, {
         origin: "https://box-3000.forward.example",
         "x-forwarded-host": "box-3000.forward.example",
+        "x-forwarded-proto": "https",
       })
     ).toBe(200);
     // Webhook deliveries come from servers, not browsers.

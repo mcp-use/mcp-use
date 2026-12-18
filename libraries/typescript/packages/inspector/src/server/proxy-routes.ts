@@ -10,15 +10,16 @@ import {
   INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
 } from "./rate-limit.js";
 
-export type InspectorProxyRoutesConfig = {
+export interface InspectorOriginOptions {
+  /** Additional browser origins allowed to use the Inspector API. */
+  allowedOrigins?: readonly string[];
+  /** @deprecated Use `allowedOrigins` instead. */
+  oauthProxyAllowedOrigins?: readonly string[];
+}
+
+export type InspectorProxyRoutesConfig = InspectorOriginOptions & {
   /** URL passed to the client via config.json for auto-connect. */
   autoConnectUrl?: string | null;
-  /**
-   * Explicit cross-origin browser callers of the Inspector API (MCP proxy,
-   * OAuth BFF, events inbox). Same-origin is implicit; every other browser
-   * origin is rejected.
-   */
-  oauthProxyAllowedOrigins?: readonly string[];
   /** Allow the OAuth BFF to reach loopback servers in local development. */
   oauthProxyAllowLoopback?: boolean;
   /** Mount OAuth BFF routes (default true). */
@@ -37,18 +38,13 @@ export function registerInspectorProxyRoutes(
 ) {
   const p = (suffix: string) => `${basePath}${suffix}`;
   const allowLoopback = config?.oauthProxyAllowLoopback ?? false;
-  const allowedOrigins = config?.oauthProxyAllowedOrigins ?? [];
+  const allowedOrigins =
+    config?.allowedOrigins ?? config?.oauthProxyAllowedOrigins;
   const mountOAuth = config?.oauth !== false;
   const apiRateLimiter = new RateLimiterMemory({
     points: INSPECTOR_API_RATE_LIMIT,
     duration: INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
   });
-
-  // Every API route can act on the developer's behalf (proxying into local
-  // services, OAuth, webhook inboxes): serve only the Inspector's own page and
-  // explicitly allowed origins. Webhook deliveries are server-to-server and
-  // carry no browser headers, so they pass.
-  app.use(p("/inspector/api/*"), browserOriginGuard(allowedOrigins));
 
   app.get(p("/inspector/health"), (c) => {
     return c.json({
@@ -59,6 +55,11 @@ export function registerInspectorProxyRoutes(
     });
   });
 
+  // Guard inbox management only. Webhook POSTs use signature verification.
+  app.use(
+    p("/inspector/api/events/inboxes/*"),
+    browserOriginGuard(allowedOrigins)
+  );
   mountEventsInbox(app, basePath, inspectorApiRateLimit(apiRateLimiter));
 
   const challenges = mountOAuth ? new ResourceChallenges() : undefined;

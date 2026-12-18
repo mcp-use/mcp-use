@@ -82,11 +82,9 @@ import {
   type ProjectInspectorModule,
 } from "./inspector.js";
 import {
-  isInspectorApiPath,
   isInspectorEventsHook,
   isInspectorPath,
   isInspectorRequest,
-  isSameOriginInspectorApiRequest,
 } from "./inspector-route.js";
 // Bundled into the CLI artifact without becoming a runtime dependency.
 // eslint-disable-next-line import/no-extraneous-dependencies
@@ -1316,25 +1314,6 @@ export async function runDev(options: DevOptions): Promise<void> {
     ) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("Not Found");
-      return;
-    }
-    // Inspector API routes (MCP/OAuth proxy, tunnel control) act on the
-    // developer's behalf, so only the Inspector page on this listener's own
-    // origin may call them: any other site could otherwise drive the proxy
-    // into local services. Enforced here as well as in the Inspector package,
-    // because the project may have an older Inspector installed.
-    if (
-      isInspectorApiPath(pathname, basePath) &&
-      !isInspectorEventsHook(req.method ?? "GET", pathname, basePath) &&
-      !isSameOriginInspectorApiRequest({
-        origin: req.headers.origin,
-        host: req.headers.host,
-        forwardedHost: [req.headers["x-forwarded-host"]].flat()[0],
-        secFetchSite: [req.headers["sec-fetch-site"]].flat()[0],
-      })
-    ) {
-      res.writeHead(403, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "Cross-origin request not allowed" }));
       return;
     }
     // Keep the client environment available for a landing.tsx created after

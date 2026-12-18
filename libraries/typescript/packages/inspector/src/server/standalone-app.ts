@@ -94,7 +94,7 @@ export function createStandaloneInspectorApp(
 
   registerInspectorProxyRoutes(app, {
     autoConnectUrl: options.autoConnectUrl,
-    oauthProxyAllowedOrigins: options.allowedOrigins ?? [],
+    allowedOrigins: options.allowedOrigins,
     oauthProxyAllowLoopback: options.allowLoopback,
   });
 
