@@ -16,7 +16,8 @@ rss: true
 - **Update** (@mcp-use/cli v5.7.0) `mcp-use dev` and `mcp-use build` now validate [skills](/typescript/server/skills). Quote numbers and booleans in `SKILL.md` metadata so every value is a string. Each skill defaults to a limit of 512 files and 16 MiB.
 - **Enhancement** Servers with MCP App views automatically advertise `io.modelcontextprotocol/ui`. Extensions can wrap reads of current and cached view URIs. Existing `view` declarations keep working.
 - **Fix** [MCP Events](/typescript/server/events) now honors `legacy: "reject"`. On protocol version `2026-07-28`, extension middleware can wrap Events methods.
-- **Update** Updated @mcp-use/agent to v2.0.31 and @mcp-use/inspector to v20.4.5. See the [Inspector changelog](/inspector/changelog).
+- **Security** (@mcp-use/cli v5.7.0) `mcp-use dev` accepts Inspector API requests, including tunnel start and stop, only from the dev server's own origin.
+- **Update** Updated @mcp-use/agent to v2.0.31 and @mcp-use/inspector to v20.5.0. The Inspector API now accepts only its own origin; see the [Inspector changelog](/inspector/changelog).
 </Update>
 
 <Update label="v2.13.4" description="December 2026">

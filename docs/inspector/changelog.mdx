@@ -6,11 +6,14 @@ rss: true
 tag: "New"
 ---
 
-<Update label="v20.4.5" description="December 2026">
-  ## Discover the first skill on hot reload
-  You can now add your first skill during `mcp-use dev` and see it in Inspector without reconnecting.
+<Update label="v20.5.0" description="December 2026">
+  ## Inspector API accepts only its own origin
+  The Inspector's proxy, OAuth proxy and events inbox no longer answer requests from other websites, and the standalone CLI listens on `127.0.0.1` by default. Upgrade if you run the Inspector or `mcp-use dev` locally.
 
-- **Enhancement** Inspector checks for skills when the server reports a resource change. Outside `mcp-use dev`, these checks only run when the server advertises Skills support.
+- **Security** The Inspector API (`/inspector/api/*`) accepts browser requests only from the Inspector's own origin and no longer sends `Access-Control-Allow-Origin: *`. Allow another origin with `allowedOrigins` on [`mountInspector`](/inspector/integration) or `INSPECTOR_ALLOWED_ORIGINS` for the CLI. Webhook deliveries still use signature verification.
+- **Security** The standalone CLI listens on `127.0.0.1` by default and checks the `Host` header there. Use [`--host`](/inspector/cli) or `INSPECTOR_HOST` to change it; under `NODE_ENV=production` and in the Docker image it listens on every interface (`::`).
+- **Security** The proxies treat only `localhost`, `*.localhost`, `::1` and literal `127.x.x.x` addresses as loopback. Host names such as `127.example.com` go through the normal public-address checks.
+- **Enhancement** Inspector checks for skills when the server reports a resource change, so a first skill added during `mcp-use dev` appears without reconnecting. Outside `mcp-use dev`, these checks only run when the server advertises Skills support.
 - **Update** Updated mcp-use to v2.14.0
 </Update>
 
