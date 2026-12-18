@@ -23,6 +23,10 @@ interface FixtureOptions {
   /** Answer the first listen request (the SDK's own at connect) with this HTTP status. */
   firstListenStatus?: number;
   clientOptions?: ClientOptions;
+  /** Advertise prompts with listChanged and answer prompts/list. */
+  prompts?: boolean;
+  /** Hold the first tools/list after a re-listen (the catch-up) this long. */
+  delayCatchUpToolsListMs?: number;
 }
 
 /**
@@ -38,6 +42,8 @@ async function fixture(options: FixtureOptions = {}) {
   }> = [];
   const listenWaiters: Array<() => void> = [];
   let toolNames = ["first"];
+  let reorderToolKeys = false;
+  let delayedCatchUp = false;
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const chunks: Buffer[] = [];
@@ -51,23 +57,53 @@ async function fixture(options: FixtureOptions = {}) {
       case "server/discover":
         return reply({
           supportedVersions: ["2026-07-28"],
-          capabilities: { tools: { listChanged: true } },
+          capabilities: {
+            tools: { listChanged: true },
+            ...(options.prompts && { prompts: { listChanged: true } }),
+          },
           resultType: "complete",
           ttlMs: 0,
           cacheScope: "private",
           _meta: meta,
         });
-      case "tools/list":
+      case "prompts/list":
         return reply({
-          tools: toolNames.map((name) => ({
-            name,
-            inputSchema: { type: "object", properties: {} },
-          })),
+          prompts: [{ name: "greet" }],
+          resultType: "complete",
+          ttlMs: 0,
+          cacheScope: "private",
+          _meta: meta,
+        });
+      case "tools/list": {
+        // Snapshot now, answer later: a held reply carries the list as it
+        // was when the request arrived.
+        // `properties` is a free-form map, so its key order survives the SDK's
+        // schema parse (fixed keys like `type` do not).
+        const properties = reorderToolKeys
+          ? { b: { type: "string" }, a: { type: "string" } }
+          : { a: { type: "string" }, b: { type: "string" } };
+        const tools = toolNames.map((name) => ({
+          name,
+          inputSchema: { type: "object", properties },
+        }));
+        if (
+          options.delayCatchUpToolsListMs !== undefined &&
+          listens.length >= 2 &&
+          !delayedCatchUp
+        ) {
+          delayedCatchUp = true;
+          await new Promise((resolve) =>
+            setTimeout(resolve, options.delayCatchUpToolsListMs)
+          );
+        }
+        return reply({
+          tools,
           resultType: "complete",
           ttlMs: options.toolsTtlMs ?? 0,
           cacheScope: "private",
           _meta: meta,
         });
+      }
       case "subscriptions/listen": {
         listens.push({
           id: String(message.id),
@@ -183,6 +219,7 @@ async function fixture(options: FixtureOptions = {}) {
     notifyToolsChanged,
     start,
     setTools: (names: string[]) => (toolNames = names),
+    reorderToolKeys: () => (reorderToolKeys = true),
   };
 }
 
@@ -243,9 +280,9 @@ describe("HTTP connector change notifications after a dropped listen stream", ()
     await f.start();
 
     await sleep(6500);
-    // Backoff 1 s, 2 s, 4 s (jittered down to half at most): at most 3
-    // re-listens in 6.5 s, where a reset to 1 s each time makes 6 or more.
-    expect(f.listens.length).toBeLessThanOrEqual(4);
+    // Backoff 1 s growing 1.5x, jittered to between half and full: at most
+    // 5 re-listens in 6.5 s. Restarting at 1 s every time makes 6 or more.
+    expect(f.listens.length).toBeLessThanOrEqual(6);
     // Nothing changed between streams, so nothing is announced.
     expect(f.notifications).not.toContain("notifications/tools/list_changed");
   }, 15_000);
@@ -305,6 +342,58 @@ describe("HTTP connector change notifications after a dropped listen stream", ()
     await f.listenCount(2);
     // vitest fails the run on an unhandled rejection from the catch-up.
     await sleep(1000);
+  }, 15_000);
+
+  it("does not announce a list that only changed its JSON key order", async () => {
+    const f = await fixture();
+    await f.start();
+
+    f.reorderToolKeys();
+    f.listens[0]!.response.destroy();
+    await f.listenCount(2);
+    await sleep(1000);
+    expect(f.notifications).not.toContain("notifications/tools/list_changed");
+  }, 15_000);
+
+  it("does not announce prompts the caller already listed when nothing changed", async () => {
+    const f = await fixture({ prompts: true });
+    await f.start();
+    await f.connector.listPrompts();
+
+    f.listens[0]!.response.destroy();
+    await f.listenCount(2);
+    await sleep(1000);
+    expect(f.notifications).not.toContain("notifications/prompts/list_changed");
+  }, 15_000);
+
+  it("lets a live list_changed win over a slower catch-up (caller's onChanged)", async () => {
+    const seen: string[][] = [];
+    const f = await fixture({
+      delayCatchUpToolsListMs: 800,
+      clientOptions: {
+        listChanged: {
+          tools: {
+            autoRefresh: true,
+            onChanged: (_error, tools) =>
+              seen.push((tools ?? []).map((tool) => tool.name)),
+          },
+        },
+      },
+    });
+    await f.start();
+    f.setTools(["first", "gap"]);
+
+    f.listens[0]!.response.destroy();
+    await f.listenCount(2);
+    // The catch-up request is held with ["first", "gap"]; a newer change
+    // arrives live on the new stream and is delivered first.
+    await sleep(100);
+    f.setTools(["first", "gap", "live"]);
+    f.notifyToolsChanged(1);
+
+    await expect.poll(() => seen.at(-1)).toEqual(["first", "gap", "live"]);
+    await sleep(1200);
+    expect(seen.at(-1)).toEqual(["first", "gap", "live"]);
   }, 15_000);
 
   it("stops trying to re-listen after disconnect()", async () => {

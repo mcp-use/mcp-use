@@ -52,6 +52,22 @@ import {
   sdkMirrorsMcpParamHeaders,
 } from "./mcp-param-headers.js";
 
+/** Lists a server can announce with list_changed. */
+type ListKind = "tools" | "prompts" | "resources";
+
+/** JSON with object keys sorted, so field order never reads as a change. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item as Record<string, unknown>).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0
+          )
+        )
+      : item
+  );
+}
+
 /** A listen stream open this long counts as healthy; the next drop restarts backoff. */
 const STABLE_LISTEN_MS = 30_000;
 
@@ -184,7 +200,11 @@ export abstract class BaseConnector {
   protected connectionManager: ConnectionManager<any> | null = null;
   protected toolsCache: Tool[] | null = null;
   /** Bumped on every live list_changed, so an older catch-up refresh never overwrites it. */
-  private listVersions = { tools: 0, prompts: 0, resources: 0 };
+  private listVersions: Record<ListKind, number> = {
+    tools: 0,
+    prompts: 0,
+    resources: 0,
+  };
   /** Last list a listen catch-up compared against, per kind. */
   private lastListJson: Partial<
     Record<"tools" | "prompts" | "resources", string>
@@ -276,12 +296,49 @@ export abstract class BaseConnector {
       "notifications/".length,
       -"/list_changed".length
     ) as "tools" | "prompts" | "resources";
-    this.listVersions[kind]++;
-    delete this.lastListJson[kind];
+    this.markLiveListChange(kind);
     if (method === "notifications/tools/list_changed" && tools) {
       this.toolsCache = [...tools];
     }
     await this.forwardNotification({ method } as Notification);
+  }
+
+  /** A live list_changed landed: newer than any catch-up in flight. */
+  private markLiveListChange(kind: ListKind): void {
+    this.listVersions[kind]++;
+    delete this.lastListJson[kind];
+  }
+
+  /** Remember a list the caller fetched, as the baseline a catch-up compares to. */
+  private noteListSeen(kind: ListKind, items: unknown[] | undefined): void {
+    if (items) this.lastListJson[kind] = stableJson(items);
+  }
+
+  /**
+   * Wrap the caller's `clientOptions.listChanged` callbacks so their live
+   * notifications run the same bookkeeping as the built-in handler.
+   */
+  protected withListChangeBookkeeping(
+    listChanged: ClientOptions["listChanged"]
+  ): ClientOptions["listChanged"] {
+    if (!listChanged) return {};
+    const wrapped = { ...listChanged };
+    for (const kind of ["tools", "prompts", "resources"] as const) {
+      const entry = listChanged[kind];
+      if (!entry?.onChanged) continue;
+      const onChanged = entry.onChanged as (
+        error: Error | null,
+        items: unknown[] | null
+      ) => void;
+      wrapped[kind] = {
+        ...entry,
+        onChanged: (error: Error | null, items: unknown[] | null) => {
+          if (!error) this.markLiveListChange(kind);
+          onChanged(error, items);
+        },
+      } as never;
+    }
+    return wrapped;
   }
 
   /**
@@ -590,7 +647,8 @@ export abstract class BaseConnector {
         if (reason === "local") return;
         let step = Date.now() - openedAt >= STABLE_LISTEN_MS ? 0 : attempt;
         for (; live(); step++) {
-          const delay = Math.min(1000 * 2 ** step, 30_000);
+          // Same curve as the SDK transport reconnection options in http.ts.
+          const delay = Math.min(1000 * 1.5 ** step, 30_000);
           await new Promise<void>((resolve) => {
             const timer = setTimeout(
               resolve,
@@ -684,11 +742,11 @@ export abstract class BaseConnector {
       // Disconnected, or a live list_changed refreshed this list meanwhile
       // (its data is newer than ours).
       if (!live() || this.listVersions[kind] !== version) continue;
-      const seen = JSON.stringify(items);
+      const seen = stableJson(items);
       const previous =
         this.lastListJson[kind] ??
         (kind === "tools" && this.toolsCache !== null
-          ? JSON.stringify(this.toolsCache)
+          ? stableJson(this.toolsCache)
           : undefined);
       if (seen === previous) {
         this.lastListJson[kind] = seen;
@@ -1079,9 +1137,13 @@ export abstract class BaseConnector {
     }
 
     logger.debug("Listing resources", cursor ? `with cursor: ${cursor}` : "");
-    return await this.executeRequest(() =>
+    const result = await this.executeRequest(() =>
       this.client!.listResources({ cursor }, options)
     );
+    if (!cursor && !result.nextCursor) {
+      this.noteListSeen("resources", result.resources);
+    }
+    return result;
   }
 
   /**
@@ -1121,6 +1183,7 @@ export abstract class BaseConnector {
           cursor = result.nextCursor;
         } while (cursor);
 
+        this.noteListSeen("resources", allResources);
         return { resources: allResources };
       });
     } catch (err: unknown) {
@@ -1246,7 +1309,11 @@ export abstract class BaseConnector {
 
     try {
       logger.debug("Listing prompts");
-      return await this.executeRequest(() => this.client!.listPrompts());
+      const result = await this.executeRequest(() =>
+        this.client!.listPrompts()
+      );
+      this.noteListSeen("prompts", result.prompts);
+      return result;
     } catch (err: unknown) {
       const error = err as Error & { code?: number };
       // Gracefully handle if server advertises but doesn't actually support it

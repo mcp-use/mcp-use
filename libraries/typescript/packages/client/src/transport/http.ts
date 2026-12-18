@@ -451,7 +451,7 @@ export class HttpConnector extends BaseConnector {
               error
             ),
         },
-        ...(this.opts.clientOptions?.listChanged ?? {}),
+        ...this.withListChangeBookkeeping(this.opts.clientOptions?.listChanged),
       },
       capabilities: {
         ...(this.opts.clientOptions?.capabilities || {}),
