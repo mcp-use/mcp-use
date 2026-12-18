@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import { normalizeOrigin } from "./browser-origin-guard.js";
 import { renderInspectorFaviconLinks } from "./favicon-links.js";
 import { registerInspectorStaticAssets } from "./static-assets.js";
 import { getInspectorVersion } from "./version.js";
@@ -18,6 +19,52 @@ function alternateLoopbackOrigin(requestUrl: URL): string | undefined {
   const origin = new URL(requestUrl.origin);
   origin.hostname = alternateHost;
   return origin.origin;
+}
+
+function sandboxParentOrigins(url: URL, sandboxOrigin?: string | null) {
+  const parents = new Set<string>();
+  const alternate = alternateLoopbackOrigin(url);
+  if (alternate) parents.add(alternate);
+
+  // Derive cloud hosts only from an explicitly configured relay origin.
+  // The same service can also receive requests on the Inspector host.
+  if (sandboxOrigin) {
+    const relay = new URL(sandboxOrigin);
+    const prefix = "sandbox-inspector.";
+    if (relay.host !== url.host) return [...parents];
+    if (relay.hostname.startsWith(prefix)) {
+      const domain = relay.hostname.slice(prefix.length);
+      for (const hostname of [`inspector.${domain}`, domain]) {
+        const parent = new URL(relay.origin);
+        parent.hostname = hostname;
+        parents.add(parent.origin);
+      }
+    }
+  }
+
+  for (const origin of process.env.MCP_INSPECTOR_SANDBOX_PARENTS?.split(
+    /\s+/
+  ) ?? []) {
+    if (origin) parents.add(normalizeOrigin(origin));
+  }
+  return [...parents];
+}
+
+// CSP checks every ancestor. Outer embedders may frame the Inspector without
+// becoming trusted senders of sandbox messages.
+function sandboxFrameAncestors(parents: string[]) {
+  const ancestors = new Set(["'self'", ...parents]);
+  for (const source of process.env.MCP_INSPECTOR_FRAME_ANCESTORS?.split(
+    /\s+/
+  ) ?? []) {
+    if (
+      source === "*" ||
+      /^https?:\/\/(?:\*\.)?[\w.-]+(?::(?:\d+|\*))?$/i.test(source)
+    ) {
+      ancestors.add(source);
+    }
+  }
+  return `frame-ancestors ${[...ancestors].join(" ")}`;
 }
 
 type InspectorShellConfig = {
@@ -223,9 +270,12 @@ export function registerInspectorShell(
   app.get(p("/inspector/oauth-popup-closed.html"), (c) =>
     c.html(OAUTH_POPUP_CLOSED_HTML)
   );
-  app.get(p("/inspector/sandbox"), (c) =>
-    c.html(buildSandboxProxyBlobHtml(new URL(c.req.url).search))
-  );
+  app.get(p("/inspector/sandbox"), (c) => {
+    const url = new URL(c.req.url);
+    const parents = sandboxParentOrigins(url, effectiveConfig.sandboxOrigin);
+    c.header("Content-Security-Policy", sandboxFrameAncestors(parents));
+    return c.html(buildSandboxProxyBlobHtml(url.search, parents));
+  });
   app.get(p("/inspector"), serveShell);
   app.get(`${p("/inspector")}/`, serveShell);
 
