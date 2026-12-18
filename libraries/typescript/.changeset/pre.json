@@ -13,6 +13,7 @@
   "changesets": [
     "cli-remove-unused-cloud-api",
     "client-sdk-extensions",
+    "inspector-api-same-origin",
     "mcp-app-views-extension",
     "native-server-extensions",
     "sdk-events-dispatch",
