@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import { browserOriginGuard } from "./browser-origin-guard.js";
 import { ResourceChallenges } from "./proxy/resource-challenges.js";
 import { mountEventsInbox } from "./events-inbox.js";
 import { mountMcpProxy, mountOAuthProxy } from "./proxy/index.js";
@@ -9,11 +10,16 @@ import {
   INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
 } from "./rate-limit.js";
 
-export type InspectorProxyRoutesConfig = {
+export interface InspectorOriginOptions {
+  /** Additional browser origins allowed to use the Inspector API. */
+  allowedOrigins?: readonly string[];
+  /** @deprecated Use `allowedOrigins` instead. */
+  oauthProxyAllowedOrigins?: readonly string[];
+}
+
+export type InspectorProxyRoutesConfig = InspectorOriginOptions & {
   /** URL passed to the client via config.json for auto-connect. */
   autoConnectUrl?: string | null;
-  /** Explicit cross-origin callers of the OAuth BFF. Same-origin is implicit. */
-  oauthProxyAllowedOrigins?: readonly string[];
   /** Allow the OAuth BFF to reach loopback servers in local development. */
   oauthProxyAllowLoopback?: boolean;
   /** Mount OAuth BFF routes (default true). */
@@ -32,6 +38,8 @@ export function registerInspectorProxyRoutes(
 ) {
   const p = (suffix: string) => `${basePath}${suffix}`;
   const allowLoopback = config?.oauthProxyAllowLoopback ?? false;
+  const allowedOrigins =
+    config?.allowedOrigins ?? config?.oauthProxyAllowedOrigins;
   const mountOAuth = config?.oauth !== false;
   const apiRateLimiter = new RateLimiterMemory({
     points: INSPECTOR_API_RATE_LIMIT,
@@ -47,6 +55,11 @@ export function registerInspectorProxyRoutes(
     });
   });
 
+  // Guard inbox management only. Webhook POSTs use signature verification.
+  app.use(
+    p("/inspector/api/events/inboxes/*"),
+    browserOriginGuard(allowedOrigins)
+  );
   mountEventsInbox(app, basePath, inspectorApiRateLimit(apiRateLimiter));
 
   const challenges = mountOAuth ? new ResourceChallenges() : undefined;
@@ -54,6 +67,7 @@ export function registerInspectorProxyRoutes(
     challenges,
     path: p("/inspector/api/proxy"),
     allowLoopback,
+    allowedOrigins,
     rateLimiter: apiRateLimiter,
     logPrefix: config?.logPrefix,
   });
@@ -65,7 +79,7 @@ export function registerInspectorProxyRoutes(
       callbackPath: p("/inspector/oauth/callback"),
       enableLogging: true,
       logPrefix: config?.logPrefix,
-      allowedOrigins: config?.oauthProxyAllowedOrigins ?? [],
+      allowedOrigins,
       allowLoopback,
       rateLimiter: apiRateLimiter,
     });

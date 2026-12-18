@@ -110,13 +110,14 @@ mountInspector(app, {
 });
 ```
 
-| Option                    | Type             | Default                             | Description                                             |
-| ------------------------- | ---------------- | ----------------------------------- | ------------------------------------------------------- |
-| `basePath`                | `string`         | `'/mcp'`                            | MCP prefix; Inspector mounts at `${basePath}/inspector` |
-| `autoConnectUrl`          | `string \| null` | Current request origin + `basePath` | MCP server URL to auto-connect on load; `null` disables |
-| `devMode`                 | `boolean`        | `true`                              | Enables same-origin sandbox for MCP Apps widgets        |
-| `sandboxOrigin`           | `string \| null` | `undefined`                         | Override the sandbox origin for MCP Apps widgets        |
-| `oauthProxyAllowLoopback` | `boolean`        | `true`                              | Permit local proxy/OAuth access to loopback targets     |
+| Option                    | Type             | Default                             | Description                                                                                                        |
+| ------------------------- | ---------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `basePath`                | `string`         | `'/mcp'`                            | MCP prefix; Inspector mounts at `${basePath}/inspector`                                                            |
+| `autoConnectUrl`          | `string \| null` | Current request origin + `basePath` | MCP server URL to auto-connect on load; `null` disables                                                            |
+| `devMode`                 | `boolean`        | `true`                              | Enables same-origin sandbox for MCP Apps widgets                                                                   |
+| `sandboxOrigin`           | `string \| null` | `undefined`                         | Override the sandbox origin for MCP Apps widgets                                                                   |
+| `oauthProxyAllowLoopback` | `boolean`        | `false`                             | Permit local proxy/OAuth access to loopback targets                                                                |
+| `allowedOrigins`          | `string[]`       | `[]`                                | Extra browser origins (`https://app.example.com`) allowed to call the Inspector API; same-origin is always allowed |
 
 ## Protect mounted Inspector routes
 

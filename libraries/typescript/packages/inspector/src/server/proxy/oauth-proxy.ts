@@ -14,6 +14,10 @@ import { Buffer } from "node:buffer";
 import { isIP } from "node:net";
 import type { Context, Hono } from "hono";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import {
+  browserOriginGuard,
+  normalizeOrigin,
+} from "../browser-origin-guard.js";
 import type { ResourceChallenges } from "./resource-challenges.js";
 import {
   INSPECTOR_API_RATE_LIMIT,
@@ -143,22 +147,11 @@ export function mountOAuthProxy(
       duration: INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
     }),
   } = options;
-  const origins = new Set(allowedOrigins.map(normalizeOrigin));
   const bindings = new Map<string, Binding>();
   const confidentialClients = new Map<string, ConfidentialClient>();
   const rateLimit = inspectorApiRateLimit(configuredRateLimiter);
 
-  app.use(`${basePath}/*`, async (c, next) => {
-    const origin = c.req.header("Origin");
-    if (origin && !isAllowedOrigin(origin, c, origins)) {
-      return c.json({ error: "Origin not allowed" }, 403);
-    }
-    if (c.req.method === "OPTIONS") {
-      return corsResponse(origin);
-    }
-    await next();
-    if (origin) setCorsHeaders(c.res.headers, origin);
-  });
+  app.use(`${basePath}/*`, browserOriginGuard(allowedOrigins));
   app.use(`${basePath}/*`, rateLimit);
 
   app.get(`${basePath}/metadata`, async (c) => {
@@ -1073,60 +1066,6 @@ function enforceRegistrationRedirectUri(
   }
 }
 
-function normalizeOrigin(origin: string): string {
-  const url = new URL(origin);
-  if (url.pathname !== "/" || url.search || url.hash) {
-    throw new Error(`OAuth proxy allowed origin must be an origin: ${origin}`);
-  }
-  return url.origin;
-}
-
-function isAllowedOrigin(
-  origin: string,
-  c: Context,
-  allowed: Set<string>
-): boolean {
-  try {
-    const normalized = normalizeOrigin(origin);
-    if (normalized === new URL(c.req.url).origin || allowed.has(normalized)) {
-      return true;
-    }
-
-    const originUrl = new URL(normalized);
-    const forwardedHost = c.req
-      .header("x-forwarded-host")
-      ?.split(",")[0]
-      ?.trim();
-    const requestHost = forwardedHost || c.req.header("host");
-    if (!requestHost || originUrl.host !== requestHost) return false;
-
-    const forwardedProto = c.req
-      .header("x-forwarded-proto")
-      ?.split(",")[0]
-      ?.trim();
-    return !forwardedProto || `${forwardedProto}:` === originUrl.protocol;
-  } catch {
-    return false;
-  }
-}
-
-function corsResponse(origin: string | undefined): Response {
-  const headers = new Headers();
-  if (origin) setCorsHeaders(headers, origin);
-  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  headers.set(
-    "Access-Control-Allow-Headers",
-    "Accept, Authorization, Content-Type"
-  );
-  headers.set("Access-Control-Max-Age", "600");
-  return new Response(null, { status: 204, headers });
-}
-
-function setCorsHeaders(headers: Headers, origin: string): void {
-  headers.set("Access-Control-Allow-Origin", origin);
-  headers.append("Vary", "Origin");
-}
-
 async function isAuthenticated(
   c: Context,
   authenticate: OAuthProxyOptions["authenticate"]
@@ -1144,7 +1083,9 @@ function isLoopbackHostname(hostname: string): boolean {
     normalized === "localhost" ||
     normalized.endsWith(".localhost") ||
     normalized === "::1" ||
-    normalized.startsWith("127.")
+    // Only a literal 127/8 address: a DNS name such as 127.example.com is not
+    // loopback and must go through the resolver and public-address checks.
+    (isIP(normalized) === 4 && normalized.startsWith("127."))
   );
 }
 

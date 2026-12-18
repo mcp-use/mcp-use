@@ -1,6 +1,8 @@
 import { serve } from "@hono/node-server";
+import { Hono } from "hono";
 import open from "open";
 import { createDevApiApp } from "./create-dev-api-app.js";
+import { loopbackHostGuard } from "./standalone-app.js";
 import {
   formatErrorDiagnostic,
   hasNoOpenFlag,
@@ -23,7 +25,7 @@ async function startServer() {
     const port =
       cliPort ??
       (Number(process.env.INSPECTOR_API_PORT) || (isDev ? 3001 : 3000));
-    const available = await isPortAvailable(port);
+    const available = await isPortAvailable(port, "127.0.0.1");
 
     if (!available) {
       console.error(
@@ -32,11 +34,14 @@ async function startServer() {
       process.exit(1);
     }
 
-    const app = createDevApiApp();
+    const app = new Hono();
+    app.use("*", loopbackHostGuard());
+    app.route("/", createDevApiApp());
 
     serve({
       fetch: app.fetch,
       port,
+      hostname: "127.0.0.1",
     });
 
     if (isDev) {

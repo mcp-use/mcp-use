@@ -203,4 +203,154 @@ describe("createDevApiHandler", () => {
     );
     expect(await after.json()).toMatchObject({ fromCli: true });
   });
+
+  describe("cross-origin requests", () => {
+    it("refuses to start a tunnel for another origin", async () => {
+      const tunnel = fakeTunnel();
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        async () => new Response("fallback")
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/dev/start-tunnel`, {
+          method: "POST",
+          headers: { Origin: "https://evil.example" },
+        })
+      );
+      expect(res.status).toBe(403);
+      await expect(res.json()).resolves.toEqual({
+        error: "Cross-origin request not allowed",
+      });
+      expect(tunnel.start).not.toHaveBeenCalled();
+    });
+
+    it("refuses to stop a tunnel for another origin", async () => {
+      const tunnel = fakeTunnel("https://happy-cat.local.mcp-use.run");
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        async () => new Response("fallback")
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/dev/stop-tunnel`, {
+          method: "POST",
+          headers: { Origin: "http://localhost:5173" },
+        })
+      );
+      expect(res.status).toBe(403);
+      expect(tunnel.stop).not.toHaveBeenCalled();
+    });
+
+    it("refuses a cross-site request that sends no Origin", async () => {
+      const tunnel = fakeTunnel();
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        async () => new Response("fallback")
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/dev/info`, {
+          headers: { "Sec-Fetch-Site": "cross-site" },
+        })
+      );
+      expect(res.status).toBe(403);
+    });
+
+    it("blocks other Inspector API routes before an older Inspector sees them", async () => {
+      const tunnel = fakeTunnel();
+      const fallback = vi.fn(async () => new Response("proxied"));
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        fallback
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/proxy/mcp`, {
+          method: "POST",
+          headers: {
+            Origin: "https://evil.example",
+            "X-Target-URL": "http://127.0.0.1:9911/secret",
+          },
+        })
+      );
+      expect(res.status).toBe(403);
+      expect(fallback).not.toHaveBeenCalled();
+    });
+
+    it("starts a tunnel for the dev server's own origin", async () => {
+      const tunnel = fakeTunnel();
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        async () => new Response("fallback")
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/dev/start-tunnel`, {
+          method: "POST",
+          headers: { Origin: origin, "Sec-Fetch-Site": "same-origin" },
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(tunnel.start).toHaveBeenCalledWith(port);
+    });
+
+    it("accepts the public origin a port forwarder reports", async () => {
+      const tunnel = fakeTunnel();
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        async () => new Response("fallback")
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/dev/info`, {
+          headers: {
+            Origin: "https://dev-box.example.com",
+            "X-Forwarded-Host": "dev-box.example.com",
+            "X-Forwarded-Proto": "https",
+          },
+        })
+      );
+      expect(res.status).toBe(200);
+    });
+
+    it("passes webhook deliveries from any origin to the events inbox", async () => {
+      const tunnel = fakeTunnel();
+      const fallback = vi.fn(async () => new Response("delivered"));
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        fallback
+      );
+
+      const res = await handler(
+        new Request(`${origin}${basePath}/inspector/api/events/hooks/inbox-1`, {
+          method: "POST",
+          headers: { Origin: "https://remote-server.example" },
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("delivered");
+    });
+
+    it("does not treat a nested path under the webhook inbox as a delivery", async () => {
+      const tunnel = fakeTunnel();
+      const fallback = vi.fn(async () => new Response("delivered"));
+      const handler = createDevApiHandler(
+        { getBasePath: () => basePath, port, tunnel: tunnel.manager },
+        fallback
+      );
+
+      const res = await handler(
+        new Request(
+          `${origin}${basePath}/inspector/api/events/hooks/inbox-1/manage`,
+          {
+            method: "POST",
+            headers: { Origin: "https://evil.example" },
+          }
+        )
+      );
+      expect(res.status).toBe(403);
+      expect(fallback).not.toHaveBeenCalled();
+    });
+  });
 });
