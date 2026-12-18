@@ -9,6 +9,7 @@ import {
   parseAllowedOrigins,
   resolveStandaloneAllowLoopback,
   resolveStandaloneHost,
+  stripBrackets,
 } from "./standalone-app.js";
 import {
   findAvailablePort,
@@ -90,21 +91,14 @@ Examples:
   }
 }
 
-const host = resolveStandaloneHost(hostFlag, process.env);
-const app = createStandaloneInspectorApp({
-  host,
-  autoConnectUrl: mcpUrl,
-  allowLoopback: resolveStandaloneAllowLoopback(host, process.env),
-  allowedOrigins: parseAllowedOrigins(process.env.INSPECTOR_ALLOWED_ORIGINS),
-  manufactChatUrl: process.env.MANUFACT_CHAT_URL,
-});
+const host = stripBrackets(resolveStandaloneHost(hostFlag, process.env));
 
 // The browser URL for the listener: loopback and wildcard binds are reachable
 // as localhost; any other address only by itself.
 const displayHost =
   isLoopbackBindHost(host) || isWildcardBindHost(host)
     ? "localhost"
-    : host.includes(":") && !host.startsWith("[")
+    : host.includes(":")
       ? `[${host}]`
       : host;
 
@@ -114,6 +108,15 @@ const listenHost = host === "::" ? undefined : host;
 
 async function startServer() {
   try {
+    const app = createStandaloneInspectorApp({
+      host,
+      autoConnectUrl: mcpUrl,
+      allowLoopback: resolveStandaloneAllowLoopback(host, process.env),
+      allowedOrigins: parseAllowedOrigins(
+        process.env.INSPECTOR_ALLOWED_ORIGINS
+      ),
+      manufactChatUrl: process.env.MANUFACT_CHAT_URL,
+    });
     const port = await findAvailablePort(startPort, listenHost);
     serve({
       fetch: app.fetch,

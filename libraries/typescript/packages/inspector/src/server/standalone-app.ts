@@ -2,22 +2,44 @@ import {
   localhostAllowedHostnames,
   validateHostHeader,
 } from "@modelcontextprotocol/server";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
+import { isIP } from "node:net";
 import { registerInspectorShell } from "./inspector-shell.js";
 import { registerInspectorProxyRoutes } from "./proxy-routes.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1"]);
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "::1"]);
 const WILDCARD_HOSTS = new Set(["0.0.0.0", "::"]);
 
-function stripBrackets(host: string): string {
+/** A listen address as Node expects it: lowercase, without URL-style brackets. */
+export function stripBrackets(host: string): string {
   return host.toLowerCase().replace(/^\[|\]$/g, "");
 }
 
 /** Whether a listen address only accepts connections from this machine. */
 export function isLoopbackBindHost(host: string): boolean {
-  return LOOPBACK_HOSTNAMES.has(stripBrackets(host));
+  const address = stripBrackets(host);
+  return (
+    LOOPBACK_HOSTNAMES.has(address) ||
+    (isIP(address) === 4 && address.startsWith("127."))
+  );
+}
+
+/**
+ * DNS-rebinding protection for a loopback listener: a page on an attacker's
+ * domain that resolves to 127.0.0.1 is same-origin with itself, so Origin
+ * checks cannot catch it; the Host header still names the attacker's domain.
+ */
+export function loopbackHostGuard(): MiddlewareHandler {
+  const allowedHostnames = localhostAllowedHostnames();
+  return async (c, next) => {
+    const result = validateHostHeader(c.req.header("Host"), allowedHostnames);
+    if (!result.ok) {
+      return c.json({ error: "Host not allowed" }, 403);
+    }
+    await next();
+  };
 }
 
 /** Whether a listen address accepts connections on every interface. */
@@ -79,18 +101,8 @@ export function createStandaloneInspectorApp(
 ): Hono {
   const app = new Hono();
 
-  // DNS-rebinding protection: a page on an attacker's domain that resolves to
-  // 127.0.0.1 is same-origin with itself, so Origin checks cannot catch it;
-  // the Host header still names the attacker's domain.
   if (isLoopbackBindHost(options.host)) {
-    const allowedHostnames = localhostAllowedHostnames();
-    app.use("*", async (c, next) => {
-      const result = validateHostHeader(c.req.header("Host"), allowedHostnames);
-      if (!result.ok) {
-        return c.json({ error: "Host not allowed" }, 403);
-      }
-      await next();
-    });
+    app.use("*", loopbackHostGuard());
   }
 
   registerInspectorProxyRoutes(app, {

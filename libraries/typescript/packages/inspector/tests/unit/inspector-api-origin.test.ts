@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountInspector } from "../../src/server/middleware";
 import {
   createStandaloneInspectorApp,
+  isLoopbackBindHost,
   resolveStandaloneAllowLoopback,
   resolveStandaloneHost,
+  stripBrackets,
 } from "../../src/server/standalone-app";
 
 const PUBLIC_TARGET = "https://93.184.216.34/mcp";
@@ -226,6 +228,24 @@ describe("standalone Inspector", () => {
     expect((await app.fetch(health("localhost:8080"))).status).toBe(200);
     expect((await app.fetch(health("127.0.0.1:8080"))).status).toBe(200);
     expect((await app.fetch(health("[::1]:8080"))).status).toBe(200);
+  });
+
+  it("validates Host on any 127/8 or bracketed IPv6 loopback bind", async () => {
+    for (const host of ["127.0.0.2", "[::1]"]) {
+      const app = createStandaloneInspectorApp({ host, allowLoopback: true });
+      expect((await app.fetch(health("attacker.example:8080"))).status).toBe(
+        403
+      );
+    }
+  });
+
+  it("classifies listen addresses and strips URL-style brackets", () => {
+    expect(isLoopbackBindHost("127.0.0.2")).toBe(true);
+    expect(isLoopbackBindHost("[::1]")).toBe(true);
+    expect(isLoopbackBindHost("127.example.com")).toBe(false);
+    expect(isLoopbackBindHost("192.168.1.20")).toBe(false);
+    expect(stripBrackets("[::1]")).toBe("::1");
+    expect(stripBrackets("0.0.0.0")).toBe("0.0.0.0");
   });
 
   it("does not validate Host on a wildcard bind", async () => {

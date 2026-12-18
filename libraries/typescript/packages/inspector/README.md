@@ -359,11 +359,12 @@ services:
 
 All configuration is optional. The inspector works out of the box with sensible defaults.
 
-| Variable   | Default    | Description                  |
-| ---------- | ---------- | ---------------------------- |
-| `NODE_ENV` | production | Node.js environment          |
-| `PORT`     | 8080       | Port to run the inspector on |
-| `HOST`     | 0.0.0.0    | Host to bind to              |
+| Variable                    | Default    | Description                                                          |
+| --------------------------- | ---------- | -------------------------------------------------------------------- |
+| `NODE_ENV`                  | production | Node.js environment                                                  |
+| `PORT`                      | 8080       | Port to run the inspector on                                         |
+| `INSPECTOR_HOST`            | `::`       | Address to listen on (`::` accepts IPv4 and IPv6 on every interface) |
+| `INSPECTOR_ALLOWED_ORIGINS` | (none)     | Comma-separated extra browser origins allowed to call the API        |
 
 ---
 
