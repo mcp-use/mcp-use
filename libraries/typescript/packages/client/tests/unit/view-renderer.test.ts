@@ -12,6 +12,47 @@ import {
 } from "../../src/react/view/view-detection.js";
 
 describe("buildViewSandboxBlobUrl", () => {
+  it("accepts the host's resource and only its supported sandbox flags", async () => {
+    const url = buildViewSandboxBlobUrl({ cspMode: "permissive" });
+    const html = await (await fetch(url)).text();
+    URL.revokeObjectURL(url.href);
+    const dom = new JSDOM(html, {
+      runScripts: "dangerously",
+      url: "https://host.example",
+    });
+    try {
+      const { window } = dom;
+      const frame = window.document.querySelector("iframe")!;
+      const send = (origin: string, source: MessageEventSource | null) =>
+        window.dispatchEvent(
+          new window.MessageEvent("message", {
+            source,
+            origin,
+            data: {
+              method: "ui/notifications/sandbox-resource-ready",
+              params: {
+                html: "<p>Widget</p>",
+                sandbox: "allow-scripts allow-popups allow-top-navigation",
+              },
+            },
+          })
+        );
+
+      send("https://other.example", window.parent);
+      send("null", window.parent);
+      send("https://host.example", null);
+      expect(frame.srcdoc).toBe("");
+      expect(frame.getAttribute("sandbox")).toBe(
+        "allow-scripts allow-same-origin allow-forms"
+      );
+      send("https://host.example", window.parent);
+      expect(frame.srcdoc).toContain("<p>Widget</p>");
+      expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it("builds restrictive widget-declared CSP with only declared domains", () => {
     const dom = new JSDOM(
       buildSandboxProxyBlobHtml("?csp_mode=widget-declared"),
@@ -23,6 +64,7 @@ describe("buildViewSandboxBlobUrl", () => {
       window.dispatchEvent(
         new window.MessageEvent("message", {
           source: window.parent,
+          origin: "https://sandbox.example",
           data: {
             method: "ui/notifications/sandbox-resource-ready",
             params: {

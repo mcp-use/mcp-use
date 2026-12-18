@@ -93,34 +93,25 @@ INSPECTOR_ALLOWED_ORIGINS=https://app.example.com npx @mcp-use/inspector
 
 ### `MCP_INSPECTOR_FRAME_ANCESTORS`
 
-Configure which origins can embed the inspector widget in iframes. This is useful when embedding the inspector into your own application or when testing widgets from different domains.
+If another site embeds the Inspector, list its origin here so MCP Apps can render inside the nested frames. The browser checks every ancestor of the sandbox relay. By default, the relay allows its own origin and its configured Inspector hosts. Local sessions also allow the matching `localhost` or `127.0.0.1` origin on the same port.
 
-**Default behavior:**
-- **Development mode**: `*` (allows all origins for easier development)
-- **Production mode**: `'self'` (same-origin only for security)
-
-**Format:** Space-separated list of origins or `*` for all origins
-
-**Examples:**
+Use a space-separated list of HTTP or HTTPS origins. Subdomain and port wildcards are supported. Use specific origins when possible. An explicit `*` permits all framing ancestors.
 
 ```bash
-# Allow embedding from specific domains
-MCP_INSPECTOR_FRAME_ANCESTORS="https://app.example.com https://dev.example.com" npx @mcp-use/inspector
-
-# Allow embedding from any domain (useful for development)
-MCP_INSPECTOR_FRAME_ANCESTORS="*" npx @mcp-use/inspector
-
-# Multiple origins with wildcards
-MCP_INSPECTOR_FRAME_ANCESTORS="https://*.example.com http://localhost:*" npx @mcp-use/inspector
+MCP_INSPECTOR_FRAME_ANCESTORS="https://app.example.com https://*.team.example.com" npx @mcp-use/inspector
 ```
 
-<Note>
-In production deployments, it's recommended to explicitly list allowed origins rather than using `*` to prevent unauthorized embedding.
-</Note>
+This setting only controls framing. It grants no permission to send widget messages or call the Inspector API.
 
-<Tip>
-When running in development mode (`npm run dev`), the inspector automatically allows all origins by default, so you don't need to set this variable unless you want to test production CSP policies.
-</Tip>
+### `MCP_INSPECTOR_SANDBOX_PARENTS`
+
+If you serve the sandbox relay on a separate host, set this variable on the relay server to the exact origins of the Inspector pages that directly load it. Use a space-separated list of HTTP or HTTPS origins, including non-default ports. Only list hosts you trust to supply widget HTML.
+
+```bash
+MCP_INSPECTOR_SANDBOX_PARENTS="https://inspector.example.com" npx @mcp-use/inspector
+```
+
+These origins are included in the relay's framing policy automatically.
 
 ### `MCP_URL`
 

@@ -119,6 +119,12 @@ mountInspector(app, {
 | `oauthProxyAllowLoopback` | `boolean`        | `false`                             | Permit local proxy/OAuth access to loopback targets                                                                |
 | `allowedOrigins`          | `string[]`       | `[]`                                | Extra browser origins (`https://app.example.com`) allowed to call the Inspector API; same-origin is always allowed |
 
+### Hosting the sandbox on a separate origin
+
+Serve the same Inspector sandbox path on the host named by `sandboxOrigin`. For the example above, that path is `https://sandbox.example.com/mcp/inspector/sandbox`. On the relay server, set [`MCP_INSPECTOR_SANDBOX_PARENTS`](/inspector/cli#mcp_inspector_sandbox_parents) to the origin of the page running the Inspector.
+
+When the relay server has `sandboxOrigin` set to `https://sandbox-inspector.example.com`, it automatically accepts `https://inspector.example.com` and `https://example.com`. If another site embeds the Inspector in an iframe, include that site's origin in [`MCP_INSPECTOR_FRAME_ANCESTORS`](/inspector/cli#mcp_inspector_frame_ancestors).
+
 ## Protect mounted Inspector routes
 
 The Inspector can call tools, read resources, and inspect prompts on any connected server. Keep it in local development. If a custom integration exposes it on a network, disable loopback proxying and put it behind the same access controls as other internal tools.
