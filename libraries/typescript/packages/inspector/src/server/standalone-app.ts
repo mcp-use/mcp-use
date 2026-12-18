@@ -31,8 +31,13 @@ export function isLoopbackBindHost(host: string): boolean {
  * domain that resolves to 127.0.0.1 is same-origin with itself, so Origin
  * checks cannot catch it; the Host header still names the attacker's domain.
  */
-export function loopbackHostGuard(): MiddlewareHandler {
+export function loopbackHostGuard(bindHost?: string): MiddlewareHandler {
   const allowedHostnames = localhostAllowedHostnames();
+  // A bind such as 127.0.0.2 is only reachable by its own address.
+  if (bindHost !== undefined) {
+    const address = stripBrackets(bindHost);
+    allowedHostnames.push(address.includes(":") ? `[${address}]` : address);
+  }
   return async (c, next) => {
     const result = validateHostHeader(c.req.header("Host"), allowedHostnames);
     if (!result.ok) {
@@ -102,7 +107,7 @@ export function createStandaloneInspectorApp(
   const app = new Hono();
 
   if (isLoopbackBindHost(options.host)) {
-    app.use("*", loopbackHostGuard());
+    app.use("*", loopbackHostGuard(options.host));
   }
 
   registerInspectorProxyRoutes(app, {

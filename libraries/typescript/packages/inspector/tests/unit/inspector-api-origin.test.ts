@@ -239,6 +239,15 @@ describe("standalone Inspector", () => {
     }
   });
 
+  it("accepts the bind address itself as the Host", async () => {
+    const app = createStandaloneInspectorApp({
+      host: "127.0.0.2",
+      allowLoopback: true,
+    });
+    expect((await app.fetch(health("127.0.0.2:8080"))).status).toBe(200);
+    expect((await app.fetch(health("localhost:8080"))).status).toBe(200);
+  });
+
   it("classifies listen addresses and strips URL-style brackets", () => {
     expect(isLoopbackBindHost("127.0.0.2")).toBe(true);
     expect(isLoopbackBindHost("[::1]")).toBe(true);

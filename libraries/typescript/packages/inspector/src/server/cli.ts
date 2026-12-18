@@ -93,10 +93,10 @@ Examples:
 
 const host = stripBrackets(resolveStandaloneHost(hostFlag, process.env));
 
-// The browser URL for the listener: loopback and wildcard binds are reachable
-// as localhost; any other address only by itself.
+// The browser URL for the listener: the default loopback and wildcard binds
+// are reachable as localhost; any other address only by itself.
 const displayHost =
-  isLoopbackBindHost(host) || isWildcardBindHost(host)
+  ["localhost", "127.0.0.1", "::1"].includes(host) || isWildcardBindHost(host)
     ? "localhost"
     : host.includes(":")
       ? `[${host}]`
