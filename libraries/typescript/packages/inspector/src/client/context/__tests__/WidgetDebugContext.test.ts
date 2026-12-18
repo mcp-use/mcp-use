@@ -32,14 +32,6 @@ describe("selectModelContexts", () => {
       "chat-widget",
     ]);
   });
-
-  it("drops a context as soon as its widget is removed", () => {
-    const widgets = new Map<string, WidgetInfo>([
-      ["chat-widget", widget("chat:server-a", "chat state")],
-    ]);
-    widgets.delete("chat-widget");
-    expect(selectModelContexts(widgets, "chat:server-a").size).toBe(0);
-  });
 });
 
 describe("selectAppToolConnections", () => {

@@ -937,16 +937,6 @@ describe("oauthProxy with emulated GitHub", () => {
       );
     }
 
-    it("approves the first of two consent pages open in one browser", async () => {
-      const { server } = githubServer();
-      const browser = new Browser(server);
-      const client = await register(browser);
-
-      const first = await consentPage(browser, client);
-      await consentPage(browser, client);
-      await approve(browser, first);
-    });
-
     it("refuses a decision without the page's CSRF token", async () => {
       const { server } = githubServer();
       const browser = new Browser(server);

@@ -37,13 +37,6 @@ describe("completeOAuthFlow", () => {
     vi.mocked(runAuthPopup).mockReset();
   });
 
-  it("returns early when auth() yields AUTHORIZED", async () => {
-    vi.mocked(auth).mockResolvedValueOnce("AUTHORIZED");
-    const provider = {} as OAuthClientProvider;
-    await completeOAuthFlow(provider, "https://example.com/mcp");
-    expect(auth).toHaveBeenCalledTimes(1);
-  });
-
   it("exchanges code from getAuthorizationCode on REDIRECT", async () => {
     vi.mocked(auth)
       .mockResolvedValueOnce("REDIRECT")

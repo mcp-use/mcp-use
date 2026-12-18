@@ -86,6 +86,41 @@ connections are available only in Node.js.
 Migrating existing client code? Follow the
 [client migration guide](/typescript/client/migration).
 
+## Install client extensions
+
+Pass `ClientExtension` objects to `clientOptions.extensions` on an HTTP or
+stdio connection. Define them in TypeScript or JavaScript so the client can
+run each extension's `setup` function when it connects.
+
+```typescript
+import { MCPClient, type ClientExtension } from "@mcp-use/client";
+
+const previews: ClientExtension = {
+  id: "example.com/previews",
+  setup(ctx) {
+    ctx.capability({ formats: ["image/png"] });
+  },
+};
+
+const client = new MCPClient({
+  mcpServers: {
+    demo: {
+      url: "https://api.example.com/mcp",
+      clientOptions: { extensions: [previews] },
+    },
+  },
+});
+```
+
+The client automatically advertises each installed extension. Set its options
+with `ctx.capability()`. Each ID must be unique across `clientOptions.extensions`
+and `clientOptions.capabilities.extensions`.
+
+The extension API is experimental and may change in a minor release.
+
+For [Skills](/typescript/client/resources#verify-skill-files), use
+`connection.skills` directly. No setup is required.
+
 ## Next steps
 
 <CardGroup cols={2}>

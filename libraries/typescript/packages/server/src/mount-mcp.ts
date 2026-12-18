@@ -8,10 +8,6 @@ import {
 
 import { trackBufferedResponse } from "./buffered-response.js";
 import { getRequestBag, matchesPath, type FetchHandler } from "./fetch-app.js";
-import {
-  extractClientCapabilitiesFromBody,
-  stashClientCapabilities,
-} from "./views/capabilities.js";
 
 /** Options for {@link createMcpMount}. */
 export interface MountMcpOptions {
@@ -33,7 +29,8 @@ export interface MountMcpOptions {
   authInfo?: (request: Request) => AuthInfo | undefined;
   /**
    * Answer a request before the SDK handler sees it: return a `Response`, or
-   * `undefined` to continue. MCP Events answers `events/*` here.
+   * `undefined` to continue. Events uses this for legacy JSON replies,
+   * HTTP header errors and list-change streams.
    */
   preflight?: (
     request: Request,
@@ -105,11 +102,6 @@ export function createMcpMount(
       } catch {
         // Non-JSON or empty body — the SDK handler will surface the error.
       }
-    }
-
-    const capabilities = extractClientCapabilitiesFromBody(parsedBody);
-    if (capabilities !== undefined) {
-      stashClientCapabilities(request, capabilities);
     }
 
     const authInfo = getAuthInfo?.(request) ?? bag.authInfo;

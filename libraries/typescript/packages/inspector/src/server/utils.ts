@@ -8,27 +8,42 @@ export function isValidUrl(urlString: string): boolean {
   }
 }
 
-// Find available port starting from 8080
+/**
+ * Addresses a browser can reach a local server through: both loopbacks (what
+ * `localhost` resolves to) and both wildcards. A listener on any of them shares
+ * the port with the Inspector, because operating systems let a bind to one of
+ * these addresses succeed while another process holds a different one.
+ */
+const SHARED_PORT_HOSTS = ["127.0.0.1", "::1", "0.0.0.0", "::"];
+
+/** Bind and release `port` on `host`; resolves to the error code on failure. */
+async function probePort(
+  port: number,
+  host: string | undefined
+): Promise<string | undefined> {
+  const net = await import("node:net");
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once("error", (error: NodeJS.ErrnoException) =>
+      resolve(error.code ?? "UNKNOWN")
+    );
+    server.listen(port, host, () => {
+      server.close(() => resolve(undefined));
+    });
+  });
+}
+
+/**
+ * Find the first port at or after `startPort` that {@link isPortAvailable}
+ * accepts for `host`.
+ */
 export async function findAvailablePort(
   startPort = 8080,
+  host?: string,
   maxAttempts = 100
 ): Promise<number> {
-  const net = await import("node:net");
-
   for (let port = startPort; port < startPort + maxAttempts; port++) {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const server = net.createServer();
-        server.listen(port, () => {
-          server.close(() => resolve());
-        });
-        server.on("error", (err) => reject(err));
-      });
-      return port;
-    } catch {
-      // Port is in use, try next one
-      continue;
-    }
+    if (await isPortAvailable(port, host)) return port;
   }
   throw new Error(
     `No available port found after trying ${maxAttempts} ports starting from ${startPort}`
@@ -36,21 +51,27 @@ export async function findAvailablePort(
 }
 
 /**
- * Determines whether the given TCP port is available for binding on the local machine.
+ * Determines whether a TCP port is free for the Inspector to listen on.
+ *
+ * The port must bind on `host`, and no other process may be listening on it on
+ * any loopback or wildcard address: otherwise `localhost:<port>` could reach
+ * that process instead of the Inspector.
  *
  * @param port - The port number to check (1–65535)
- * @returns `true` if the port can be bound (is available), `false` otherwise
+ * @param host - The address the Inspector will listen on (Node's default when omitted)
+ * @returns `true` if the port is free, `false` otherwise
  */
-export async function isPortAvailable(port: number): Promise<boolean> {
-  const net = await import("node:net");
-
-  return new Promise((resolve) => {
-    const server = net.createServer();
-    server.listen(port, () => {
-      server.close(() => resolve(true));
-    });
-    server.on("error", () => resolve(false));
-  });
+export async function isPortAvailable(
+  port: number,
+  host?: string
+): Promise<boolean> {
+  if ((await probePort(port, host)) !== undefined) return false;
+  for (const sharedHost of SHARED_PORT_HOSTS) {
+    // Any other failure means this machine lacks the address family, so
+    // nothing can be listening there.
+    if ((await probePort(port, sharedHost)) === "EADDRINUSE") return false;
+  }
+  return true;
 }
 
 /**

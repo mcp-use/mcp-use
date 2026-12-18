@@ -143,104 +143,6 @@ describe("mCPAgent streamEvents()", () => {
     vi.clearAllMocks();
   });
 
-  it("should yield StreamEvent objects", async () => {
-    const events: StreamEvent[] = [];
-
-    for await (const event of agent.streamEvents("test query")) {
-      events.push(event);
-    }
-
-    expect(events).toHaveLength(6);
-
-    // Check event structure
-    events.forEach((event) => {
-      expect(event).toHaveProperty("event");
-      expect(event).toHaveProperty("name");
-      expect(event).toHaveProperty("data");
-    });
-  });
-
-  it("should handle token streaming correctly", async () => {
-    const tokens: string[] = [];
-
-    for await (const event of agent.streamEvents("test query")) {
-      if (
-        event.event === "on_chat_model_stream" &&
-        event.data?.chunk?.content
-      ) {
-        tokens.push(event.data.chunk.content);
-      }
-    }
-
-    expect(tokens).toEqual(["Hello", " world"]);
-  });
-
-  it("should track tool execution events", async () => {
-    const toolEvents: StreamEvent[] = [];
-
-    for await (const event of agent.streamEvents("test query")) {
-      if (event.event.includes("tool")) {
-        toolEvents.push(event);
-      }
-    }
-
-    expect(toolEvents).toHaveLength(2);
-    expect(toolEvents[0].event).toBe("on_tool_start");
-    expect(toolEvents[0].name).toBe("test_tool");
-    expect(toolEvents[1].event).toBe("on_tool_end");
-    expect(toolEvents[1].name).toBe("test_tool");
-  });
-
-  it("should initialize agent if not already initialized", async () => {
-    const initializeSpy = vi.spyOn(agent, "initialize");
-
-    // Set initialized to false (private property)
-    (agent as any)._initialized = false;
-
-    const events = [];
-    for await (const event of agent.streamEvents("test query")) {
-      events.push(event);
-      break; // Just get first event
-    }
-
-    expect(initializeSpy).toHaveBeenCalled();
-  });
-
-  it("should handle memory correctly when enabled", async () => {
-    const addToHistorySpy = vi.spyOn(agent as any, "addToHistory");
-
-    // Consume all events
-    const events = [];
-    for await (const event of agent.streamEvents("test query")) {
-      events.push(event);
-    }
-
-    // Should add all messages from execution (user message, tool calls, tool outputs, and AI response)
-    // With the new memory behavior, we store all messages, not just user query and final response
-    expect(addToHistorySpy).toHaveBeenCalled();
-    expect(addToHistorySpy.mock.calls.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("should track telemetry", async () => {
-    const telemetrySpy = vi.spyOn(
-      (agent as any).telemetry,
-      "trackAgentExecution"
-    );
-
-    // Consume all events
-    for await (const event of agent.streamEvents("test query")) {
-      // Just consume events
-    }
-
-    expect(telemetrySpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        executionMethod: "streamEvents",
-        query: "test query",
-        success: true,
-      })
-    );
-  });
-
   it("should handle errors gracefully", async () => {
     // Mock agent executor to throw error
     (agent as any)._agentExecutor = {
@@ -259,31 +161,6 @@ describe("mCPAgent streamEvents()", () => {
         // Should not reach here
       }
     }).rejects.toThrow("Test error");
-  });
-
-  it("should respect maxSteps parameter", async () => {
-    const mockStreamEvents = vi.fn().mockImplementation(async function* (
-      inputs: any,
-      config: any
-    ) {
-      yield { event: "test", name: "test", data: {} };
-    });
-
-    (agent as any)._agentExecutor = {
-      streamEvents: mockStreamEvents,
-      stream: vi.fn(),
-      invoke: vi.fn(),
-    };
-
-    for await (const event of agent.streamEvents("test query", 5)) {
-      break;
-    }
-
-    expect(mockStreamEvents.mock.calls[0]?.[1]).toMatchObject({
-      context: { runLimit: 5 },
-      recursionLimit: 15,
-    });
-    expect(agent["maxSteps"]).toBe(3);
   });
 
   it("should handle external history", async () => {

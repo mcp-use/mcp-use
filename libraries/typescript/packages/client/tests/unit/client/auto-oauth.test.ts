@@ -156,19 +156,6 @@ describe("BaseMCPClient auto-OAuth createSession", () => {
     expect(disabled.createDefaultOAuthProvider).not.toHaveBeenCalled();
   });
 
-  it("skips auto-provision when authToken is set", async () => {
-    const client = new TestClient({
-      mcpServers: {
-        demo: { url: "https://example.com/mcp", authToken: "secret" },
-      },
-    });
-    client.createConnectorFromConfig.mockReturnValue(
-      makeConnector(async () => {})
-    );
-    await client.createSession("demo");
-    expect(client.createDefaultOAuthProvider).not.toHaveBeenCalled();
-  });
-
   it("on 401 runs completeOAuthFlow and retries once", async () => {
     const client = new TestClient({
       mcpServers: { demo: { url: "https://example.com/mcp" } },

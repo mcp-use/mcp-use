@@ -253,15 +253,18 @@ describe("useMcp callback freshness", () => {
     expect(elicitV2).toHaveBeenCalledTimes(1);
   });
 
-  it("refreshes skills on resource changes for clients that support the extension", async () => {
+  const skillModes = ["negotiated", "development probe", "unsupported"];
+  it.each(skillModes)("refreshes skills with %s", async (source) => {
     let latest: ReturnType<typeof useMcp> | undefined;
-    const skillsClientInfo = {
-      name: "skills-host",
-      version: "1.0.0",
-      capabilities: {
-        extensions: { "io.modelcontextprotocol/skills": {} },
-      },
-    };
+    const id = "io.modelcontextprotocol/skills";
+    if (source === "negotiated") {
+      sharedClient.connect.mockImplementationOnce(async () => {
+        activeConnection = makeConnection();
+        activeConnection.info.extensions = { [id]: {} };
+        return activeConnection;
+      });
+    }
+    const clientOptions = { extensions: [{ id, setup() {} }] };
 
     function TestComponent() {
       latest = useMcp({
@@ -272,7 +275,8 @@ describe("useMcp callback freshness", () => {
         autoRetry: false,
         autoReconnect: false,
         logLevel: "silent",
-        clientInfo: skillsClientInfo,
+        clientOptions,
+        probeSkillsOnResourceChange: source === "development probe",
       });
       return null;
     }
@@ -283,7 +287,9 @@ describe("useMcp callback freshness", () => {
     await flushMicrotasks();
 
     expect(latest?.skills).toEqual([]);
-    expect(activeConnection?.listAllSkills).not.toHaveBeenCalled();
+    expect(activeConnection?.listAllSkills).toHaveBeenCalledTimes(
+      source === "negotiated" ? 1 : 0
+    );
 
     const notificationHandler = sharedClient.addServer.mock.calls[0][1]
       .onNotification as (notification: { method: string }) => void;
@@ -298,6 +304,11 @@ describe("useMcp callback freshness", () => {
     });
     notificationHandler({ method: "notifications/resources/list_changed" });
     await flushMicrotasks(5);
+    if (source === "unsupported") {
+      expect(activeConnection?.listAllResources).toHaveBeenCalledTimes(2);
+      expect(activeConnection?.listAllSkills).not.toHaveBeenCalled();
+      return;
+    }
     expect(latest?.skills[0]?.frontmatter.description).toBe("Track shipments");
 
     activeConnection?.listAllSkills.mockResolvedValue({

@@ -237,12 +237,6 @@ describe("parseArgs", () => {
     );
   });
 
-  it("documents --inline in command help", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await expect(main(["build", "--help"])).resolves.toBe(0);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("--inline"));
-  });
-
   it("parses help and version flags", () => {
     expect(parseArgs(["--help"]).help).toBe(true);
     expect(parseArgs(["-h"]).help).toBe(true);

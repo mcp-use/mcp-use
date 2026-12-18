@@ -16,7 +16,7 @@ export interface SkillsSnapshot {
   skills: Array<{
     uri: string;
     frontmatter: Record<string, unknown>;
-    resources: Array<{ uri: string; digest: string }>;
+    resources: Array<{ uri: string; digest: string; size?: number }>;
   }>;
   resources: SkillResourceSnapshot[];
   directories: Array<{ uri: string; name: string }>;

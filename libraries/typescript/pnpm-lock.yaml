@@ -543,6 +543,9 @@ importers:
       '@mcp-use/client':
         specifier: workspace:*
         version: link:../client
+      '@modelcontextprotocol/server':
+        specifier: 2.5.0
+        version: 2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1

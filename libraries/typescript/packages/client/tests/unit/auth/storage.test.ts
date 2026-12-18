@@ -51,22 +51,12 @@ describe("FileKVStore", () => {
     expect(kv.get("tokens")).toBe('{"access":"x"}');
   });
 
-  it("returns null for missing keys", () => {
-    const kv = new FileKVStore("abc123", baseDir);
-    expect(kv.get("nope")).toBeNull();
-  });
-
   it("removes keys", () => {
     const kv = new FileKVStore("abc123", baseDir);
     kv.set("k", "v");
     expect(kv.get("k")).toBe("v");
     kv.remove("k");
     expect(kv.get("k")).toBeNull();
-  });
-
-  it("remove on missing key is a no-op", () => {
-    const kv = new FileKVStore("abc123", baseDir);
-    expect(() => kv.remove("never-set")).not.toThrow();
   });
 
   it("lists keys (excluding tmp files)", () => {

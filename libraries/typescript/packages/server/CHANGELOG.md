@@ -1,5 +1,36 @@
 # mcp-use
 
+## 2.14.0-canary.1
+
+### Patch Changes
+
+- Updated dependencies [85312d2]
+  - @mcp-use/inspector@20.5.0-canary.1
+  - @mcp-use/cli@5.7.0-canary.1
+
+## 2.14.0-canary.0
+
+### Minor Changes
+
+- 67c55be: Servers with MCP App views now advertise `io.modelcontextprotocol/ui` with empty settings. Application extensions can require Views and wrap reads of both current and cached view URIs. Existing `view` declarations keep working without configuration changes.
+
+  On mixed-auth servers, resources and templates that handle cached view URIs retain their normal sign-in and scope requirements.
+
+- 425294f: Add custom methods, advertise capabilities and wrap incoming requests with the experimental `extensions` option on `MCPServer`. Import `ServerExtension` and `ServerExtensionContext` directly from `mcp-use`.
+- 780c443: Skill manifests include byte sizes and SHA-256 digests so clients can verify files. On `2026-07-28`, catalog responses also include cache hints.
+
+  The CLI validates skills during development and builds. Quote numbers and booleans in `metadata` so all values are strings. Each skill defaults to a limit of 512 files and 16 MiB. Discovery skips hidden entries and symbolic links.
+
+### Patch Changes
+
+- dfba5f1: Use extension middleware to wrap Events methods on `2026-07-28`. ChatGPT clients that use `initialize` still receive webhook catalogs and JSON replies. Setting `legacy: "reject"` now rejects legacy Events requests too.
+- 4ad523d: Filter tool, prompt and resource lists without losing pagination or response metadata. List filters and cached view lookups now use public request middleware.
+- Updated dependencies [0fc1d49]
+- Updated dependencies [9e5940b]
+- Updated dependencies [780c443]
+  - @mcp-use/cli@5.7.0-canary.0
+  - @mcp-use/inspector@20.4.5-canary.0
+
 ## 2.13.4
 
 ### Patch Changes

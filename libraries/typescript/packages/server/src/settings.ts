@@ -1,4 +1,7 @@
-import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
+import type {
+  ServerExtension,
+  StandardSchemaWithJSON,
+} from "@modelcontextprotocol/server";
 import type { Env } from "hono";
 import type { OAuthMode, RequestContext } from "./context.js";
 import type { ToolDefinition } from "./tools.js";
@@ -311,8 +314,20 @@ export function prepareSettings<Fields extends SettingsFields>(
       values: await validateValues(object(value, "settings result")["values"]),
     })
   );
+  const capability = { readTool, updateTool };
+  const extension: ServerExtension = {
+    id: "openai/settings",
+    setup(ctx) {
+      ctx.capability(capability);
+      // Older hosts still discover settings under experimental.
+      ctx.mcp.server.registerCapabilities({
+        experimental: { "openai/settings": capability },
+      });
+    },
+  };
   return {
-    capability: { readTool, updateTool },
+    capability,
+    extension,
     schema,
     layout,
     readDefinition: {

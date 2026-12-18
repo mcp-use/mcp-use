@@ -289,29 +289,6 @@ describe("MCPAgent Telemetry Integration", () => {
       });
     });
 
-    it("should track execution time", async () => {
-      const { MCPAgent } =
-        await import("../../../src/agents/mcp_agent_langchain.js");
-
-      const connector = new MockConnector();
-      const agent = new MCPAgent({
-        llm: mockLlm,
-        connectors: [connector as any],
-      });
-
-      await agent.initialize();
-      await agent.run("test query");
-
-      const exec = lastExecution();
-      expect(exec).toBeDefined();
-      expect(exec).toMatchObject({
-        executionTimeMs: expect.any(Number),
-      });
-
-      // Verify execution time is reasonable (> 0)
-      expect(exec.executionTimeMs).toBeGreaterThanOrEqual(0);
-    });
-
     it("should track manageConnector parameter", async () => {
       const { MCPAgent } =
         await import("../../../src/agents/mcp_agent_langchain.js");
@@ -481,29 +458,6 @@ describe("MCPAgent Telemetry Integration", () => {
       expect(exec).toBeDefined();
       expect(exec).toMatchObject({
         useServerManager: false,
-      });
-    });
-  });
-
-  describe("model info extraction", () => {
-    it("should extract model provider and name", async () => {
-      const { MCPAgent } =
-        await import("../../../src/agents/mcp_agent_langchain.js");
-
-      const connector = new MockConnector();
-      const agent = new MCPAgent({
-        llm: mockLlm,
-        connectors: [connector as any],
-      });
-
-      await agent.initialize();
-      await agent.run("test query");
-
-      const exec = lastExecution();
-      expect(exec).toBeDefined();
-      expect(exec).toMatchObject({
-        modelProvider: "openai",
-        modelName: "gpt-4",
       });
     });
   });

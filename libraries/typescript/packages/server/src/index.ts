@@ -105,6 +105,17 @@ export type {
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 
+/**
+ * Server extensions accepted by {@link ServerConfig.extensions} and the
+ * context passed to their setup functions.
+ *
+ * @experimental The extension API may change in a minor release.
+ */
+export type {
+  ServerExtension,
+  ServerExtensionContext,
+} from "@modelcontextprotocol/server";
+
 export type { ServerConfig, CorsOptions } from "./config.js";
 export { registerSkills, SKILLS_EXTENSION_ID } from "./skills/types.js";
 export type {

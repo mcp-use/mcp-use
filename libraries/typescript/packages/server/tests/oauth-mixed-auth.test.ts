@@ -343,7 +343,13 @@ describe("mixed auth: signed-out discovery", () => {
 
   it("lists MCP Events signed out but requires sign-in to subscribe or poll", async () => {
     const server = oauthServer();
-    server.event({ name: "note.created" });
+    const subscribers: (string | null)[] = [];
+    server.event({
+      name: "note.created",
+      onSubscribe(ctx) {
+        subscribers.push(ctx.userId);
+      },
+    });
     const list = await server.fetch(post(rpc("events/list")));
     expect(list.status).toBe(200);
     const body = (await list.json()) as {
@@ -359,6 +365,12 @@ describe("mixed auth: signed-out discovery", () => {
       );
       expect(response.status, method).toBe(401);
     }
+    const poll = await server.fetch(
+      post(rpc("events/poll", { name: "note.created" }), bearer("user:alice"))
+    );
+    expect(await poll.json()).toMatchObject({ result: { events: [] } });
+    expect(subscribers).toEqual(["alice"]);
+    await server.close();
   });
 
   it("serves a mixedAuth server that has no noauth tools without warning", async () => {
@@ -755,6 +767,42 @@ describe("mixed auth: resources, prompts, and views", () => {
       }
       // The tool behind the view still requires sign-in.
       expect((await server.fetch(call("private_card"))).status).toBe(401);
+    }
+  );
+
+  it.each(["resource", "template"])(
+    "requires baseline scopes when a %s owns a cached view URI",
+    async (owner) => {
+      const server = shopServer();
+      const uri = "ui://views/catalog-card.html?v=archive";
+      const archive = async () => ({
+        contents: [{ uri, text: "archive" }],
+      });
+      if (owner === "resource") {
+        server.resource({ name: "archive", uri }, archive);
+      } else {
+        server.resourceTemplate(
+          {
+            name: "archive",
+            uriTemplate: "ui://views/catalog-card.html?v={id}",
+          },
+          archive
+        );
+      }
+
+      expect((await server.fetch(read(uri))).status).toBe(401);
+      expect(
+        (await server.fetch(read(uri, bearer("scopes:profile")))).status
+      ).toBe(403);
+      expect(
+        await resourceText(await server.fetch(read(uri, bearer("ok"))))
+      ).toBe("archive");
+
+      // The exact current view wins even when a template would also match.
+      const current = await server.fetch(
+        read("ui://views/catalog-card.html?v=a1b2c3")
+      );
+      expect(await resourceText(current)).toContain("<!doctype html>");
     }
   );
 

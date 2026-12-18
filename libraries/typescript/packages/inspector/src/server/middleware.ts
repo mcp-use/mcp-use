@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { registerInspectorShell } from "./inspector-shell.js";
 import {
   registerInspectorProxyRoutes,
+  type InspectorOriginOptions,
   type InspectorProxyRoutesConfig,
 } from "./proxy-routes.js";
 
@@ -13,7 +14,7 @@ export type InspectorFetchHandler = (
 ) => Promise<globalThis.Response>;
 
 /** Configuration shared by framework-neutral and framework-mounted inspectors. */
-export interface MountInspectorOptions {
+export interface MountInspectorOptions extends InspectorOriginOptions {
   /**
    * MCP URL passed to the client for automatic connection. For the returned
    * Fetch handler, omission derives `${request.origin}${basePath}` so localhost
@@ -26,8 +27,6 @@ export interface MountInspectorOptions {
   devMode?: boolean;
   /** Override the sandbox origin for MCP Apps widgets. */
   sandboxOrigin?: string | null;
-  /** Explicit cross-origin callers of the OAuth BFF. Same-origin is implicit. */
-  oauthProxyAllowedOrigins?: readonly string[];
   /** Allow OAuth and MCP proxy requests to loopback targets (default `true`). */
   oauthProxyAllowLoopback?: boolean;
   /** Optional source label for logs when Inspector shares a dev server process. */
@@ -127,7 +126,8 @@ function registerInspectorRoutes(
   basePath: string
 ): void {
   const routesConfig: InspectorProxyRoutesConfig = {
-    oauthProxyAllowedOrigins: options?.oauthProxyAllowedOrigins ?? [],
+    allowedOrigins:
+      options?.allowedOrigins ?? options?.oauthProxyAllowedOrigins,
     // A mounted inspector can end up publicly reachable (hosted deployments),
     // where loopback proxying is SSRF into the host's own services. Default to
     // blocking loopback; local dev tooling opts in explicitly.

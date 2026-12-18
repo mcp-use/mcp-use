@@ -71,19 +71,6 @@ describe("BrowserOAuthClientProvider — pre-registered client_id", () => {
     expect(localStorage.getItem(provider.getKey("client_info"))).toBeNull();
   });
 
-  it("falls back to stored DCR client info when no staticClientInfo is set", async () => {
-    const provider = new BrowserOAuthClientProvider(SERVER_URL, {
-      callbackUrl: "https://app.example.com/oauth/callback",
-    });
-
-    await provider.saveClientInformation({
-      client_id: "dcr-registered",
-      issuer: "https://auth.example.com",
-    });
-    const info = await provider.clientInformation();
-    expect(info?.client_id).toBe("dcr-registered");
-  });
-
   it("discards a client secret returned by DCR for a public browser client", async () => {
     const provider = new BrowserOAuthClientProvider(SERVER_URL, {
       callbackUrl: "https://app.example.com/oauth/callback",

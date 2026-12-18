@@ -67,7 +67,7 @@ export async function listOrganizations(
 }
 
 /** The organization the user chose as their default in the dashboard. */
-export async function defaultOrganizationId(api: Api): Promise<string | null> {
+async function defaultOrganizationId(api: Api): Promise<string | null> {
   const preferences = await api.call(
     api.client.GET("/api/v1/user-preferences")
   );

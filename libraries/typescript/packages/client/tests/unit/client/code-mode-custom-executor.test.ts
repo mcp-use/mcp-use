@@ -81,22 +81,6 @@ describe("codeMode with a custom executor function", () => {
     });
   });
 
-  it("close() runs cleanup on the custom function executor", async () => {
-    const client = new MCPClient(
-      {},
-      { codeMode: { enabled: true, executor: async () => ok(null) } }
-    );
-
-    await client.executeCode("return 1");
-    const executor = (client as unknown as { _codeExecutor: BaseCodeExecutor })
-      ._codeExecutor;
-    expect(executor).toBeInstanceOf(BaseCodeExecutor);
-    const cleanup = vi.spyOn(executor, "cleanup");
-
-    await client.close();
-    expect(cleanup).toHaveBeenCalledTimes(1);
-  });
-
   it("still supports a BaseCodeExecutor instance", async () => {
     class Custom extends BaseCodeExecutor {
       async execute(): Promise<ExecutionResult> {

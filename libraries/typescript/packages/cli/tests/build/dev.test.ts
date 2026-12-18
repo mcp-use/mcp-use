@@ -1085,8 +1085,65 @@ throw new Error("startup failure after MCPServer construction");
     );
     expect(await rawStatus(infoUrl, {}, "GET")).toBe(200);
 
-    expect(await rawStatus(infoUrl, { origin: "null" }, "GET")).toBe(200);
+    // Sandboxed view frames (Origin: null) may call the MCP endpoint, but not
+    // the Inspector API.
+    expect(await rawStatus(infoUrl, { origin: "null" }, "GET")).toBe(403);
     expect(await rawStatus(dev.url, { origin: "null" })).not.toBe(403);
+  });
+
+  // Inspector API routes (MCP/OAuth proxy, tunnel control) answer only the
+  // Inspector page on this listener's own origin, whatever Inspector version
+  // the project has installed.
+  it("rejects cross-origin browser requests to Inspector API routes", async () => {
+    const cwd = copyFixture("dev-inspector-installed");
+    cleanups.push(() => removeDir(cwd));
+    installFakeInspector(cwd);
+
+    const port = await getFreePort();
+    const dev = await startDev(cwd, port);
+    cleanups.push(dev.stop);
+
+    const origin = dev.url.replace(/\/mcp$/, "");
+    const proxyUrl = `${origin}/mcp/inspector/api/proxy`;
+    const startTunnelUrl = `${origin}/mcp/inspector/api/dev/start-tunnel`;
+    const hookUrl = `${origin}/mcp/inspector/api/events/hooks/inbox-1`;
+
+    expect(
+      await rawStatus(proxyUrl, { origin: "https://attacker.example" })
+    ).toBe(403);
+    expect(
+      await rawStatus(proxyUrl, { origin: `http://localhost:${port + 1}` })
+    ).toBe(403);
+    expect(
+      await rawStatus(proxyUrl, { origin: `https://localhost:${port}` })
+    ).toBe(403);
+    expect(await rawStatus(proxyUrl, { "sec-fetch-site": "cross-site" })).toBe(
+      403
+    );
+    expect(
+      await rawStatus(startTunnelUrl, { origin: "https://attacker.example" })
+    ).toBe(403);
+
+    // The same requests from the Inspector's own page reach the handlers.
+    expect(
+      await rawStatus(proxyUrl, { origin: `http://localhost:${port}` })
+    ).toBe(200);
+    expect(await rawStatus(proxyUrl, { "sec-fetch-site": "same-origin" })).toBe(
+      200
+    );
+    // Behind a port forwarder (e.g. Codespaces) the page origin is the
+    // forwarded host, while Host stays localhost.
+    expect(
+      await rawStatus(proxyUrl, {
+        origin: "https://box-3000.forward.example",
+        "x-forwarded-host": "box-3000.forward.example",
+        "x-forwarded-proto": "https",
+      })
+    ).toBe(200);
+    // Webhook deliveries come from servers, not browsers.
+    expect(
+      await rawStatus(hookUrl, { origin: "https://attacker.example" })
+    ).toBe(200);
   });
 
   it("keeps the loopback-capable Inspector off the public tunnel host", async () => {

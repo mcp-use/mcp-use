@@ -104,6 +104,12 @@ export type UseMcpOptions = {
   url?: string;
   /** Enable/disable the connection (similar to TanStack Query). When false, no connection will be attempted (default: true) */
   enabled?: boolean;
+  /**
+   * Probe for Skills on resource list changes even when the server did not
+   * advertise Skills at connection time. Enable for development servers where
+   * hot reload can add the first skill. Defaults to false.
+   */
+  probeSkillsOnResourceChange?: boolean;
   /** Proxy configuration for routing through a proxy server */
   proxyConfig?: ProxyConfig;
   /**

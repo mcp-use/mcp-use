@@ -1,5 +1,23 @@
 # @mcp-use/inspector
 
+## 20.5.0-canary.1
+
+### Minor Changes
+
+- 85312d2: The standalone inspector now listens on `127.0.0.1` by default. Under `NODE_ENV=production` it still listens on every interface (`::`, IPv4 and IPv6). Set a different address with `--host` or `INSPECTOR_HOST`; the Docker image sets `INSPECTOR_HOST=::`. When choosing a port it now skips one that another local server already holds on any loopback or wildcard address. On a loopback address it accepts only `localhost`, `127.0.0.1` and `[::1]` as the request host.
+
+  The inspector API (`/inspector/api/*`: MCP proxy, OAuth proxy, events inbox) now accepts browser requests only from the inspector's own origin. It no longer sends `Access-Control-Allow-Origin: *`. To allow another origin, pass it in `allowedOrigins` to `mountInspector` (the existing `oauthProxyAllowedOrigins` option still works), or set `INSPECTOR_ALLOWED_ORIGINS` for the standalone CLI. Webhook deliveries continue to use signature verification. A host name that only looks like a loopback address, such as `127.example.com`, no longer counts as loopback: only `localhost`, `*.localhost`, `::1` and literal `127.x.x.x` addresses do.
+
+  `mcp-use dev` applies the same origin rule to inspector API routes, including tunnel controls, whichever inspector version the project has installed.
+
+## 20.4.5-canary.0
+
+### Patch Changes
+
+- 9e5940b: Install client extensions through `clientOptions.extensions` and import `ClientExtension` and `ClientExtensionContext` from `@mcp-use/client`. Events and UI extensions can supply their own capability settings. Use `connection.skills` to load a full catalog and verify file contents. The existing Skills helpers still support older servers and custom connectors.
+
+  React clients refresh Skills on resource changes when the server advertises support. The Inspector enables `probeSkillsOnResourceChange` under `mcp-use dev` so hot reload can discover the first skill without reconnecting.
+
 ## 20.4.4
 
 ### Patch Changes

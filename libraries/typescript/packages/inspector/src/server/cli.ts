@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
-import { cors } from "hono/cors";
 import open from "open";
-import { registerInspectorShell } from "./inspector-shell.js";
-import { registerInspectorProxyRoutes } from "./proxy-routes.js";
+import {
+  createStandaloneInspectorApp,
+  isLoopbackBindHost,
+  isWildcardBindHost,
+  parseAllowedOrigins,
+  resolveStandaloneAllowLoopback,
+  resolveStandaloneHost,
+  stripBrackets,
+} from "./standalone-app.js";
 import {
   findAvailablePort,
   formatErrorDiagnostic,
@@ -16,6 +21,7 @@ import { getInspectorVersion } from "./version.js";
 const args = process.argv.slice(2);
 let mcpUrl: string | undefined;
 let startPort = 8080;
+let hostFlag: string | undefined;
 let noOpen = false;
 
 for (let i = 0; i < args.length; i++) {
@@ -44,6 +50,13 @@ for (let i = 0; i < args.length; i++) {
     }
     startPort = parsedPort;
     i++;
+  } else if (args[i] === "--host") {
+    if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+      console.error("Error: --host requires a value");
+      process.exit(1);
+    }
+    hostFlag = args[i + 1];
+    i++;
   } else if (args[i] === "--no-open") {
     noOpen = true;
   } else if (args[i] === "--version" || args[i] === "-v") {
@@ -59,6 +72,8 @@ Usage:
 Options:
   --url <url>    MCP server URL to auto-connect to (e.g., http://localhost:3000/mcp)
   --port <port>  Starting port to try (default: 8080, will find next available)
+  --host <host>  Address to listen on (default: 127.0.0.1; every interface
+                 when NODE_ENV=production). Also read from INSPECTOR_HOST.
   --no-open      Do not auto-open inspector in browser
   --version, -v  Show the inspector version
   --help, -h     Show this help message
@@ -76,48 +91,51 @@ Examples:
   }
 }
 
-const app = new Hono();
+const host = stripBrackets(resolveStandaloneHost(hostFlag, process.env));
 
-app.use(
-  "*",
-  cors({
-    origin: "*",
-    exposeHeaders: ["*"],
-  })
-);
-// The CLI is primarily local dev tooling, where proxying to localhost MCP
-// servers is the main use case — but the published Docker image runs this same
-// CLI with NODE_ENV=production on a public port, where loopback proxying is
-// SSRF into the container's own services. Allow loopback outside production;
-// INSPECTOR_ALLOW_LOOPBACK overrides either way.
-const allowLoopback = process.env.INSPECTOR_ALLOW_LOOPBACK
-  ? process.env.INSPECTOR_ALLOW_LOOPBACK === "true"
-  : process.env.NODE_ENV !== "production";
+// The browser URL for the listener: the default loopback and wildcard binds
+// are reachable as localhost; any other address only by itself.
+const displayHost =
+  ["localhost", "127.0.0.1", "::1"].includes(host) || isWildcardBindHost(host)
+    ? "localhost"
+    : host.includes(":")
+      ? `[${host}]`
+      : host;
 
-registerInspectorProxyRoutes(app, {
-  autoConnectUrl: mcpUrl,
-  oauthProxyAllowedOrigins: [],
-  oauthProxyAllowLoopback: allowLoopback,
-});
-
-registerInspectorShell(app, {
-  inspectorMode: "standalone",
-  manufactChatUrl: process.env.MANUFACT_CHAT_URL,
-});
+// `::` is Node's own default listen address. Passing no hostname for it keeps
+// Node's fallback to `0.0.0.0` on machines without IPv6.
+const listenHost = host === "::" ? undefined : host;
 
 async function startServer() {
   try {
-    const port = await findAvailablePort(startPort);
+    const app = createStandaloneInspectorApp({
+      host,
+      autoConnectUrl: mcpUrl,
+      allowLoopback: resolveStandaloneAllowLoopback(host, process.env),
+      allowedOrigins: parseAllowedOrigins(
+        process.env.INSPECTOR_ALLOWED_ORIGINS
+      ),
+      manufactChatUrl: process.env.MANUFACT_CHAT_URL,
+    });
+    const port = await findAvailablePort(startPort, listenHost);
     serve({
       fetch: app.fetch,
       port,
+      hostname: listenHost,
     });
-    console.log(`MCP Inspector started at http://localhost:${port}/inspector`);
+    console.log(
+      `MCP Inspector started at http://${displayHost}:${port}/inspector`
+    );
+    if (!isLoopbackBindHost(host)) {
+      console.warn(
+        `The Inspector proxy is reachable from the network (listening on ${host}).`
+      );
+    }
     if (mcpUrl) {
       console.log("Auto-connect configured.");
     }
     if (!noOpen) {
-      const openUrl = new URL(`http://localhost:${port}/inspector`);
+      const openUrl = new URL(`http://${displayHost}:${port}/inspector`);
       if (mcpUrl) {
         openUrl.searchParams.set("autoConnect", mcpUrl);
       }

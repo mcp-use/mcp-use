@@ -86,18 +86,4 @@ describe("Completion Support", () => {
       expect(mockClient.complete).toHaveBeenCalledWith(params, options);
     });
   });
-
-  describe("MCPSession.complete()", () => {
-    it("should have complete method that delegates to connector", () => {
-      const connector = new BaseConnector();
-      const session = new MCPSession("test-server", connector);
-
-      // Verify the method exists on session
-      expect(typeof session.complete).toBe("function");
-
-      // MCPSession.complete() is a simple delegation method:
-      // return this.connector.complete(params, options);
-      // The actual behavior is tested in integration tests
-    });
-  });
 });

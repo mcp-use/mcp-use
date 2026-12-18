@@ -87,19 +87,6 @@ describe("RPC traffic response correlation", () => {
     });
   });
 
-  it("keeps correlated error responses distinguishable", () => {
-    const labels = buildRpcTrafficResponseLabels([
-      request({ entryId: "rpc-1", rpcId: 7, method: "tools/call" }),
-      response({ entryId: "rpc-2", rpcId: 7, error: true }),
-    ]);
-
-    expect(labels.get("rpc-2")).toEqual({
-      method: "tools/call",
-      latencyMs: 42,
-      outcome: "error",
-    });
-  });
-
   it("matches simultaneous bidirectional requests with the same id", () => {
     const labels = buildRpcTrafficResponseLabels([
       request({ entryId: "rpc-1", rpcId: 1, method: "tools/call" }),

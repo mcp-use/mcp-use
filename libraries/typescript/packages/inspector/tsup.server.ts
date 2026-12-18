@@ -5,6 +5,7 @@ const bundledServerDependencies = [
   "hono",
   "@hono/node-server",
   "@mcp-use/client",
+  "@modelcontextprotocol/server",
   "open",
   "rate-limiter-flexible",
 ];

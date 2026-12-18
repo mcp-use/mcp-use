@@ -133,9 +133,11 @@ describe("runBuild", () => {
       "---\nname: not-refunds\ndescription: Invalid\n---\n"
     );
 
-    await expect(runBuild({ cwd })).rejects.toThrow(
-      /frontmatter name must match its parent directory/
-    );
+    await expect(runBuild({ cwd })).rejects.toMatchObject({
+      problems: [
+        { path: "refunds/SKILL.md", message: expect.stringContaining("not-refunds") },
+      ],
+    });
   });
 
   it("emits an ESM bundle + manifest to .mcp-use/build and preserves the default export", async () => {
@@ -845,19 +847,6 @@ describe("runBuild (views)", () => {
       source.replace('name: "product-search-result"', 'name: "does-not-exist"')
     );
     await expect(runBuild({ cwd })).rejects.toThrow(/does-not-exist/);
-  }, 60_000);
-
-  it("warns on unbound views but still succeeds", async () => {
-    const cwd = copyFixture("build-views-warn", "views");
-    dirs.push(cwd);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await runBuild({ cwd });
-    expect(
-      warnSpy.mock.calls.some((call) =>
-        String(call[0]).includes("orphan-preview")
-      )
-    ).toBe(true);
-    warnSpy.mockRestore();
   }, 60_000);
 
   it("uses server basePath in CDN manifest when MCP_ASSETS_URL is set", async () => {

@@ -56,6 +56,8 @@ export {
 // Protocol types re-exported so consumers need only @mcp-use/client/react.
 export type {
   CallToolResult,
+  ClientExtension,
+  ClientExtensionContext,
   ContentBlock,
   ElicitRequestFormParams,
   ElicitRequestURLParams,

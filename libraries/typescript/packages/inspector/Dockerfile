@@ -15,6 +15,9 @@ RUN INSPECTOR_VERSION="${VERSION:-$(node -p 'require("./package.json").version')
 
 # Set production environment
 ENV NODE_ENV=production
+# The CLI binds 127.0.0.1 by default; a container must listen on every
+# interface (IPv4 and IPv6) to be reachable through the published port.
+ENV INSPECTOR_HOST=::
 
 # Expose 8080 (standard alternative HTTP port for production).
 # The listen port honors the PORT environment variable (PaaS platforms like

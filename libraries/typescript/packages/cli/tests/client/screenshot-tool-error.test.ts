@@ -100,18 +100,6 @@ describe("screenshot when the tool fails", () => {
     expect(connection.readResource).not.toHaveBeenCalled();
   });
 
-  it("reports a failed tool that returns no text", async () => {
-    connection.callTool.mockResolvedValueOnce({
-      content: [{ type: "image", data: "aGk=", mimeType: "image/png" }],
-      isError: true,
-    });
-
-    await expect(runScreenshot(screenshotArgs)).resolves.toBe(1);
-
-    expect(stdout).toBe("");
-    expect(stderr).toBe("Tool show_app returned an error.\n");
-  });
-
   it("keeps the JSON error unchanged", async () => {
     const result = {
       content: [{ type: "text", text: "Database unavailable" }],

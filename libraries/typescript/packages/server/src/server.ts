@@ -1,24 +1,26 @@
-import { normalizeViewConfig } from "./react/runtime/view-config.js";
 import {
   localhostAllowedHostnames,
   localhostAllowedOrigins,
   McpServer as SdkMcpServer,
+  INVALID_PARAMS,
+  ProtocolError,
   ResourceTemplate,
+  UriTemplate,
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
   isJSONRPCRequest,
   isInputRequiredResult,
-  isLegacyRequest,
-  ResourceNotFoundError,
   type ClientCapabilities,
   type McpHttpHandler,
   type McpRequestContext,
   type PromptCallback as SdkPromptCallback,
   type ServerEventBus,
+  type ServerExtension,
   type ServerContext,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
+import { PaginatedRequestParamsSchema } from "@modelcontextprotocol/core";
 import { createServer as createNodeHttpServer } from "#mcp-use-node-http";
 import type { Server as NodeHttpServer } from "node:http";
 import { Hono, type Context, type Env, type MiddlewareHandler } from "hono";
@@ -35,7 +37,6 @@ import { resolveListenHost, resolveListenPort } from "./listen-address.js";
 import type { LandingPageRegistration } from "./landing-handler.js";
 import { toNodeHandler } from "./node-bridge.js";
 import {
-  requestClientInfo,
   toAuthenticatedRequestContext,
   toRequestContext,
   type DefinitionSecuritySchemes,
@@ -58,7 +59,6 @@ import {
   createMcpMiddlewareEntry,
   matchesPattern,
   runMcpOperation,
-  withMcpMiddlewareParams,
   type McpEventListenerFnFor,
   type McpEventPattern,
   type McpEventListenerEntry,
@@ -77,13 +77,7 @@ import type {
   EventHandle,
 } from "./events/define.js";
 import type { EventsRuntime } from "./events/runtime.js";
-import {
-  EVENTS_EXTENSION_ID,
-  asEventsListenRequest,
-  asEventsRequest,
-  rpcResponse,
-  stampModernResult,
-} from "./events/sdk-adapter.js";
+import { eventsExtension, eventsPreflight } from "./events/sdk-adapter.js";
 import {
   prepareSettings,
   type SettingsFields,
@@ -146,44 +140,24 @@ import type {
   ToolDefinition,
   ToolRef,
   ToolSecurityScheme,
-  ToolViewConfig,
 } from "./tools.js";
 import { resolveToolInputSchema } from "./tools.js";
-import {
-  buildEntrypointMeta,
-  validateEntrypointInput,
-} from "./views/entrypoints.js";
 import { isLikelyBot, isUsageDisabled, recordUsage } from "./usage.js";
-import { registerSkillsRuntime } from "./skills/runtime.js";
+import { loadSkillsCatalog } from "./skills/runtime.js";
 import {
   registerSkills,
-  SKILLS_EXTENSION_ID,
   type SkillsOptions,
   type SkillsSnapshot,
 } from "./skills/types.js";
 import { supportsViews } from "./views/capabilities.js";
-import { resolveMcpEndpoint } from "./views/origin.js";
-import type {
-  EmbeddedViewAssets,
-  ViewRegistrationOptions,
-  ViewResourceFacts,
-} from "./views/types.js";
+import { viewsExtension } from "./views/extension.js";
+import { ViewRegistry } from "./views/registry.js";
+import type { ViewRegistrationOptions } from "./views/types.js";
 import {
   createLandingAssetsHandler,
   createViewPublicHandler,
   createViewAssetsHandler,
   registerViews,
-  resolveAssetsBase,
-  synthesizeViewDocument,
-  viewResourceConfig,
-  viewResourceUri,
-  resolveViewResourceUri,
-  applyClaudeResourceDomain,
-  buildResourceUiMeta,
-  buildToolResultUiMeta,
-  buildToolUiMeta,
-  type BuildResourceUiMetaOptions,
-  type ViewManifestEntry,
   type ViewsManifest,
 } from "./views/index.js";
 
@@ -193,12 +167,6 @@ import {
  * Safe because the SDK validates params against the definition's schema
  * before any callback runs.
  */
-/** Reads one view resource for a requested URI, through MCP middleware. */
-type ViewResourceReader = (
-  uri: URL,
-  ctx: ServerContext
-) => Promise<McpMiddlewareResult<"resources/read">>;
-
 type HasOAuth<TUser> = [TUser] extends [never] ? false : true;
 
 /**
@@ -239,23 +207,6 @@ function productId(value: unknown, fallback: string): string {
     })
     ? normalized
     : fallback;
-}
-
-function eventsClientName(params: unknown): string | null {
-  const meta = record(record(params)?.["_meta"]);
-  const name = record(meta?.[CLIENT_INFO_META_KEY])?.["name"];
-  if (typeof name !== "string") return null;
-  // Keep long names such as "openai-mcp (Codex)/<version>" (cut, not dropped);
-  // strip control characters so the name is safe to display.
-  const clean = [...name]
-    .filter((character) => {
-      const code = character.charCodeAt(0);
-      return code >= 32 && code !== 127;
-    })
-    .join("")
-    .trim()
-    .slice(0, 128);
-  return clean.length > 0 ? clean : null;
 }
 
 function clientUsageFromBody(body: unknown): ClientUsage | undefined {
@@ -424,36 +375,15 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     ResourceTemplateEntry<TUser, TEnv>
   >();
   readonly #prompts = new Map<string, PromptEntry<TUser, TEnv>>();
-  readonly #views = new Map<string, ViewManifestEntry>();
+  readonly #views = new ViewRegistry();
   #settings: ReturnType<typeof prepareSettings> | undefined;
   #landingPage: LandingPageRegistration | undefined;
   readonly #landingHtmlCache = new Map<string, Promise<string>>();
   #inspectorPath: string | undefined;
   #skills: SkillsSnapshot | undefined;
+  #skillsCatalog?: ReturnType<typeof loadSkillsCatalog>;
   #skillsPrimed = false;
   #skillsDiscovery: Promise<void> | undefined;
-  /**
-   * One-to-one tool→view bindings. Each view name maps to the single tool
-   * that bound it; that tool's `view:` config is the sole source of
-   * resource facts for the primed view resource.
-   */
-  readonly #viewBindings = new Map<
-    string,
-    {
-      toolName: string;
-      config: ToolViewConfig;
-    }
-  >();
-  #viewsPrimed = false;
-  #embeddedViewAssets: EmbeddedViewAssets | undefined;
-  /** When true, resource CSP emission includes the HMR websocket origin. */
-  #viewsDevMode = false;
-
-  /** Immutable build identity used by every view URI on this instance. */
-  #viewBuildId: string | undefined;
-  /** Project root for filesystem-backed view bundle and public routes. */
-  #viewsProjectRoot = process.cwd();
-
   #fetchHandler: FetchHandler | undefined;
   #httpApp: Hono<TEnv> | undefined;
   #handler: McpHttpHandler | undefined;
@@ -689,8 +619,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       throw new Error(`Tool "${definition.name}" is reserved for settings`);
     }
     const schemes = this.#resolveSecuritySchemes(definition);
-    validateEntrypointInput(definition);
-    this.#validateToolViewBinding(definition);
+    this.#views.bind(definition);
     this.#openApiTools.delete(definition.name);
     this.#proxiedTools.delete(definition.name);
     this.#tools.set(definition.name, {
@@ -791,7 +720,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   }
 
   /**
-   * Prime the views registry from build/dev registry data.
+   * Prime the views registry from build/dev registry data. A nonempty manifest
+   * installs the built-in `io.modelcontextprotocol/ui` extension.
    *
    * @param views - Registry map keyed by view directory name.
    * @param options - Priming options. When `dev` is true, resource CSP
@@ -810,34 +740,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     views: ViewsManifest,
     options?: ViewRegistrationOptions
   ): void {
-    if (this.#viewsPrimed) {
-      throw new Error(
-        "Cannot prime views: the views registry is already primed on this server instance."
-      );
-    }
     this.#assertNotStarted("views", "manifest");
-    // Validate the complete candidate before committing registry or options so
-    // a failed attempt can be retried without retaining part of its manifest.
-    for (const [name, entry] of Object.entries(views)) {
-      try {
-        normalizeViewConfig(entry.viewConfig);
-      } catch (error) {
-        throw new Error(
-          `View "${name}" has an invalid viewConfig: ${error instanceof Error ? error.message : String(error)}`,
-          { cause: error }
-        );
-      }
-    }
-    this.#viewsDevMode = options?.dev === true;
-    this.#viewBuildId = this.#viewsDevMode ? undefined : options?.buildId;
-    this.#embeddedViewAssets = options?.assets;
-    if (options?.projectRoot !== undefined) {
-      this.#viewsProjectRoot = options.projectRoot;
-    }
-    for (const [name, entry] of Object.entries(views)) {
-      this.#views.set(name, entry);
-    }
-    this.#viewsPrimed = true;
+    this.#views.prime(views, options);
   }
 
   /**
@@ -910,7 +814,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     conventionalDirectory: string
   ): Promise<SkillsSnapshot | undefined> {
     const { discoverConfiguredSkills } = await import("#mcp-use-skills-loader");
-    const snapshot = discoverConfiguredSkills(
+    const snapshot = await discoverConfiguredSkills(
       this.#config.skills,
       projectRoot,
       conventionalDirectory
@@ -1495,7 +1399,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         resources: this.#resources.size,
         resource_templates: this.#resourceTemplates.size,
         prompts: this.#prompts.size,
-        views: this.#views.size,
+        views: this.#views.entries.size,
         proxy_servers_configured: this.#proxyServersConfigured,
         proxy_servers_connected: this.#proxyServersConnected,
         proxy_tools_discovered: this.#proxyToolsDiscovered,
@@ -1519,7 +1423,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       },
       {
         onceKey: `${this.#usageScopeId()}:server`,
-        serverRoot: this.#viewsProjectRoot,
+        serverRoot: this.#views.projectRoot,
       }
     );
   }
@@ -1533,7 +1437,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       { ...client },
       {
         onceKey: `${this.#usageScopeId()}:client:${JSON.stringify(client)}`,
-        serverRoot: this.#viewsProjectRoot,
+        serverRoot: this.#views.projectRoot,
       }
     );
   }
@@ -1548,12 +1452,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         page: this.#landingPage === undefined ? "built_in" : "custom",
         dev:
           this.#landingPage === undefined
-            ? this.#viewsDevMode
+            ? this.#views.dev
             : this.#landingPage.dev === true,
         public_landing: this.#config.publicLandingPage === true,
         likely_bot: isLikelyBot(request.headers.get("user-agent")),
       },
-      { sampleRate: 0.1, serverRoot: this.#viewsProjectRoot }
+      { sampleRate: 0.1, serverRoot: this.#views.projectRoot }
     );
   }
 
@@ -1914,46 +1818,23 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
             );
         }
       }
-      this.#validateViewBindingsAtMount();
+      this.#views.validate();
+
+      const extensions = [...(this.#config.extensions ?? [])];
+      if (this.#settings) extensions.push(this.#settings.extension);
+      const getEvents = () => this.#eventsRuntimeInstance();
+      if (this.#events.size > 0) extensions.push(eventsExtension(getEvents));
 
       const { handler, fetch: mcpFetch } = createMcpMount(
-        (ctx) => this.#buildSdkServer(ctx),
+        (ctx) => this.#buildSdkServer(ctx, extensions),
         {
           path: basePath,
           ...(this.#events.size > 0 && {
-            preflight: async (request, body, authInfo) => {
-              const listen = asEventsListenRequest(body);
-              if (listen !== undefined) {
-                if (await isLegacyRequest(request, body)) return undefined;
-                return (await this.#eventsRuntimeInstance()).listen(
-                  listen,
-                  request.signal,
-                  this.#eventBus
-                );
-              }
-              const rpc = asEventsRequest(body);
-              if (rpc === undefined) return undefined;
-              const runtime = await this.#eventsRuntimeInstance();
-              const legacy = await isLegacyRequest(request, body);
-              const { outcome, status } = await runtime.handle(
-                rpc.method,
-                rpc.params,
-                authInfo,
-                { request, legacy, clientName: eventsClientName(rpc.params) }
-              );
-              return rpcResponse(
-                rpc.id,
-                "result" in outcome && !legacy
-                  ? {
-                      result: stampModernResult(
-                        outcome.result,
-                        this.#implementationInfo(request)
-                      ),
-                    }
-                  : outcome,
-                status
-              );
-            },
+            preflight: eventsPreflight(
+              getEvents,
+              this.#eventBus,
+              this.#config.legacy
+            ),
           }),
           ...((this.#config.legacy !== undefined ||
             this.#eventBus !== undefined) && {
@@ -1974,19 +1855,24 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         const provider = this.#config.oauth!;
         const providerOptions = getOAuthProviderOptions(provider);
         const mixedAuth = this.#config.mixedAuth === true;
+        const resourceUris = new Set(
+          Array.from(
+            this.#resources.values(),
+            ({ definition }) => definition.uri
+          )
+        );
+        const templates = Array.from(
+          this.#resourceTemplates.values(),
+          ({ definition }) => new UriTemplate(definition.uriTemplate)
+        );
         const gateOptions: OAuthGateOptions = {
           verifier: wrapOAuthTokenVerifier(provider, resource),
           resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource),
           baselineScopes: providerOptions.requiredScopes ?? [],
           mixedAuth,
           toolSchemes: (name) => this.#tools.get(name)?.schemes,
-          // Only views a tool binds; an unbound manifest entry stays gated.
-          // Any URI a client may hold for such a view counts, including one
-          // advertised by an earlier deployment.
-          isOpenResourceUri: (uri) => {
-            const name = resolveViewResourceUri(uri, this.#views.keys());
-            return name !== undefined && this.#viewBindings.has(name);
-          },
+          isOpenResourceUri: (uri) =>
+            this.#views.isOpenUri(uri, resourceUris, templates),
         };
         // The gate and its challenge builder load on the first MCP request,
         // keeping them out of the static graph of servers without OAuth.
@@ -2058,12 +1944,12 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       const brandingDevMode =
         this.#landingPage !== undefined
           ? this.#landingPage.dev === true
-          : this.#viewsPrimed
-            ? this.#viewsDevMode
+          : this.#views.primed
+            ? this.#views.dev
             : process.env["NODE_ENV"] !== "production";
       const faviconHandler = createFaviconHandler(this.#branding, {
         dev: brandingDevMode,
-        projectRoot: this.#landingPage?.projectRoot ?? this.#viewsProjectRoot,
+        projectRoot: this.#landingPage?.projectRoot ?? this.#views.projectRoot,
         deferCors: deferViewCors,
       });
       if (faviconHandler !== undefined) {
@@ -2072,22 +1958,27 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         );
       }
 
-      const viewHandler = createViewPublicHandler(basePath, this.#views, {
-        dev: brandingDevMode,
-        projectRoot: this.#landingPage?.projectRoot ?? this.#viewsProjectRoot,
-        enabled:
-          hasLocalBrandingAsset(this.#branding) ||
-          this.#landingPage !== undefined ||
-          [...this.#tools.values()].some(
-            (entry) =>
-              entry.definition.icons !== undefined &&
-              hasLocalBrandingAsset({ icons: entry.definition.icons })
-          ),
-        deferCors: deferViewCors,
-        ...(this.#embeddedViewAssets !== undefined && {
-          assets: this.#embeddedViewAssets,
-        }),
-      });
+      const viewHandler = createViewPublicHandler(
+        basePath,
+        this.#views.entries,
+        {
+          dev: brandingDevMode,
+          projectRoot:
+            this.#landingPage?.projectRoot ?? this.#views.projectRoot,
+          enabled:
+            hasLocalBrandingAsset(this.#branding) ||
+            this.#landingPage !== undefined ||
+            [...this.#tools.values()].some(
+              (entry) =>
+                entry.definition.icons !== undefined &&
+                hasLocalBrandingAsset({ icons: entry.definition.icons })
+            ),
+          deferCors: deferViewCors,
+          ...(this.#views.assets !== undefined && {
+            assets: this.#views.assets,
+          }),
+        }
+      );
       if (viewHandler !== undefined) {
         this.app.on(
           ["GET", "HEAD"],
@@ -2096,15 +1987,15 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         );
       }
 
-      if (!this.#viewsDevMode) {
+      if (!this.#views.dev) {
         const viewAssetsHandler = createViewAssetsHandler(
           basePath,
-          this.#views,
+          this.#views.entries,
           {
-            projectRoot: this.#viewsProjectRoot,
+            projectRoot: this.#views.projectRoot,
             deferCors: deferViewCors,
-            ...(this.#embeddedViewAssets !== undefined && {
-              assets: this.#embeddedViewAssets,
+            ...(this.#views.assets !== undefined && {
+              assets: this.#views.assets,
             }),
           }
         );
@@ -2119,7 +2010,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
 
       if (this.#landingPage !== undefined && this.#landingPage.dev !== true) {
         const landingAssetsHandler = createLandingAssetsHandler(basePath, {
-          projectRoot: this.#landingPage.projectRoot ?? this.#viewsProjectRoot,
+          projectRoot: this.#landingPage.projectRoot ?? this.#views.projectRoot,
           deferCors: deferViewCors,
         });
         this.app.on(
@@ -2159,67 +2050,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     return { fetch: this.#fetchHandler!, handler: this.#handler! };
   }
 
-  #validateToolViewBinding(definition: ToolDefinition): void {
-    const view = definition.view;
-    if (view === undefined) {
-      return;
-    }
-    if (definition.outputSchema === undefined) {
-      throw new Error(
-        `Tool "${definition.name}" declares view "${view.name}" but has no outputSchema. ` +
-          `View-bound tools require an outputSchema — the view reads structuredContent typed from it. ` +
-          `Use outputSchema: z.object({}) for a view that takes no structured output.`
-      );
-    }
-
-    const existing = this.#viewBindings.get(view.name);
-    if (existing !== undefined) {
-      throw new Error(
-        `View "${view.name}" is already bound to tool "${existing.toolName}"; ` +
-          `tool "${definition.name}" cannot bind the same view. ` +
-          `Each view may be bound to one tool.`
-      );
-    }
-
-    this.#viewBindings.set(view.name, {
-      toolName: definition.name,
-      config: view,
-    });
-  }
-
-  #validateViewBindingsAtMount(): void {
-    if (this.#viewBindings.size > 0 && !this.#viewsPrimed) {
-      const first = [...this.#tools.values()].find(
-        (entry) => entry.definition.view !== undefined
-      );
-      const viewName = first?.definition.view?.name ?? "unknown";
-      throw new Error(
-        `Tool "${first?.definition.name ?? "unknown"}" is bound to view "${viewName}" ` +
-          `but no views were primed. Run \`mcp-use build\` and deploy the built entry, ` +
-          `or in dev let the CLI prime views automatically.`
-      );
-    }
-
-    for (const entry of this.#tools.values()) {
-      const viewName = entry.definition.view?.name;
-      if (viewName !== undefined && !this.#views.has(viewName)) {
-        throw new Error(
-          `Tool "${entry.definition.name}" is bound to view "${viewName}" ` +
-            `which is not in the primed views registry. Run \`mcp-use build\` ` +
-            `and deploy the built entry, or in dev let the CLI prime views automatically.`
-        );
-      }
-    }
-
-    for (const viewName of this.#views.keys()) {
-      if (!this.#viewBindings.has(viewName)) {
-        console.warn(
-          `[mcp-use] View "${viewName}" is registered but no tool binds it.`
-        );
-      }
-    }
-  }
-
   /** The server's `Implementation` identity (`serverInfo`) for a request. */
   #implementationInfo(request: Request | undefined) {
     const { name, version, title, description } = this.#config;
@@ -2242,35 +2072,31 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   }
 
   /** Build a fully registered SDK server from the immutable registry. */
-  #buildSdkServer(ctx: McpRequestContext): SdkMcpServer {
+  async #buildSdkServer(
+    ctx: McpRequestContext,
+    extensions: readonly ServerExtension[]
+  ): Promise<SdkMcpServer> {
     const instructions =
       this.#instructionsOverride ?? this.#config.instructions;
-    const authInfo = ctx.authInfo;
-    const server = new SdkMcpServer(this.#implementationInfo(ctx.requestInfo), {
+    const { authInfo, requestInfo: request } = ctx;
+    if (this.#views.entries.size > 0) {
+      extensions = [
+        ...extensions,
+        viewsExtension(
+          this.#views,
+          this.#basePath(),
+          request,
+          this.#hookResourceRead.bind(this)
+        ),
+      ];
+    }
+    const server = new SdkMcpServer(this.#implementationInfo(request), {
+      extensions,
       capabilities: {
         logging: {},
         tools: { listChanged: true },
         prompts: { listChanged: true },
         resources: { listChanged: true, subscribe: true },
-        ...(this.#events.size > 0 && { events: {} }),
-        ...((this.#skills !== undefined ||
-          this.#settings !== undefined ||
-          this.#events.size > 0) && {
-          extensions: {
-            ...(this.#events.size > 0 && {
-              [EVENTS_EXTENSION_ID]: { listChanged: true },
-            }),
-            ...(this.#skills !== undefined && {
-              [SKILLS_EXTENSION_ID]: { directoryRead: true },
-            }),
-            ...(this.#settings !== undefined && {
-              "openai/settings": this.#settings.capability,
-            }),
-          },
-        }),
-        ...(this.#settings !== undefined && {
-          experimental: { "openai/settings": this.#settings.capability },
-        }),
       },
       ...(instructions !== undefined && { instructions }),
       ...(authInfo !== undefined && { authInfo }),
@@ -2278,13 +2104,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         requestState: this.#config.requestState,
       }),
     });
-
-    const request = ctx.requestInfo;
-    const viewMetaOptions =
-      request !== undefined
-        ? { request, hmrWs: this.#viewsDevMode }
-        : { hmrWs: this.#viewsDevMode };
-    const basePath = this.#basePath();
 
     for (const entry of this.#tools.values()) {
       this.#registerTool(server, entry, request);
@@ -2298,24 +2117,11 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     for (const entry of this.#prompts.values()) {
       this.#registerPrompt(server, entry);
     }
-    const viewReaders = new Map<string, ViewResourceReader>();
-    for (const [viewName, viewEntry] of this.#views.entries()) {
-      viewReaders.set(
-        viewName,
-        this.#registerViewResource(
-          server,
-          viewName,
-          viewEntry,
-          viewMetaOptions,
-          basePath
-        )
-      );
-    }
-    this.#wrapViewResourceRead(server, viewReaders);
     if (this.#skills !== undefined) {
-      registerSkillsRuntime(server, this.#skills);
+      this.#skillsCatalog ??= loadSkillsCatalog(this.#skills);
+      (await this.#skillsCatalog).attach(server);
     }
-    this.#wrapListHandlers(server);
+    this.#installListMiddleware(server);
     return server;
   }
 
@@ -2422,7 +2228,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         },
         {
           sampleRate: outcome === "success" ? 0.1 : 1,
-          serverRoot: this.#viewsProjectRoot,
+          serverRoot: this.#views.projectRoot,
         }
       );
     };
@@ -2470,27 +2276,8 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     return "mixed";
   }
 
-  /**
-   * Wrap native SDK list handlers with the MCP middleware chain.
-   *
-   * ponytail: uses SDK-private `_requestHandlers`; pin compile-time test.
-   *
-   * @internal
-   */
-  #wrapListHandlers(server: SdkMcpServer): void {
-    type RequestHandler = (
-      request: unknown,
-      extra: unknown
-    ) => Promise<unknown>;
-    const handlers = (
-      server.server as unknown as {
-        _requestHandlers?: Map<string, RequestHandler>;
-      }
-    )._requestHandlers;
-    if (handlers === undefined) {
-      return;
-    }
-
+  /** Expose item arrays to list filters while preserving pagination and metadata. */
+  #installListMiddleware(server: SdkMcpServer): void {
     type ListMethod = "tools/list" | "resources/list" | "prompts/list";
     type ListResultKey<M extends ListMethod> = M extends "tools/list"
       ? "tools"
@@ -2505,59 +2292,32 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         items: McpMiddlewareResult<NoInfer<M>>
       ) => McpMiddlewareResult<NoInfer<M>>
     ) => {
-      const original = handlers.get(method);
-      if (original === undefined) {
-        return;
-      }
-      if ((original as { __mcpListWrapped?: boolean }).__mcpListWrapped) {
-        return;
-      }
-
-      const wrapped = async (request: unknown, extra: unknown) => {
-        const serverContext = extra as ServerContext;
-        const params =
-          (request as { params?: MiddlewareContext<M, TEnv>["params"] })
-            .params ?? ({} as MiddlewareContext<M, TEnv>["params"]);
-        const mwCtx = this.#createMiddlewareContext(
-          method,
-          params,
-          serverContext
+      server.server.use(method, async (request, ctx, next) => {
+        // SDK middleware wraps the validator. A list filter can answer without
+        // calling next(), so validate before exposing params to typed hooks.
+        const parsed = PaginatedRequestParamsSchema.safeParse(
+          request.params === undefined ? {} : request.params
         );
-        let originalEnvelope: Record<string, unknown> | undefined;
-        const innerFn = async (): Promise<McpMiddlewareResult<M>> => {
-          const downstreamRequest = withMcpMiddlewareParams<M>(
-            request,
-            mwCtx.params
+        if (!parsed.success) {
+          throw new ProtocolError(
+            INVALID_PARAMS,
+            `Invalid params for ${method}`
           );
-          const result = await original(downstreamRequest, extra);
-          if (typeof result !== "object" || result === null) {
-            throw new TypeError(
-              `[mcp-use] ${method} handler returned a non-object result`
-            );
-          }
-          originalEnvelope = result as Record<string, unknown>;
-          const items = originalEnvelope[resultKey];
+        }
+        const mwCtx = this.#createMiddlewareContext(method, parsed.data, ctx);
+        let envelope: Record<string, unknown> | undefined;
+        const filtered = await this.#runMcpHook(method, mwCtx, async () => {
+          envelope = await next({ ...request, params: mwCtx.params }, ctx);
+          const items = envelope[resultKey];
           if (!Array.isArray(items)) {
             throw new TypeError(
               `[mcp-use] ${method} handler result is missing a ${resultKey} array`
             );
           }
           return items as McpMiddlewareResult<M>;
-        };
-        const filtered = await this.#runMcpHook(method, mwCtx, innerFn);
-        if (!Array.isArray(filtered)) {
-          throw new TypeError(
-            `[mcp-use] ${method} middleware must return a ${resultKey} array`
-          );
-        }
-        const emitted = transform?.(filtered) ?? filtered;
-        return {
-          ...originalEnvelope,
-          [resultKey]: emitted,
-        };
-      };
-      (wrapped as { __mcpListWrapped?: boolean }).__mcpListWrapped = true;
-      handlers.set(method, wrapped);
+        });
+        return { ...envelope, [resultKey]: transform?.(filtered) ?? filtered };
+      });
     };
 
     // JSON Schema's root `$schema` declaration selects the dialect used for
@@ -2586,14 +2346,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     request: Request | undefined
   ): void {
     const { definition, callback, schemes } = entry;
-    const view = definition.view;
-
-    const serializedUiMeta = buildToolUiMeta(
-      view?.name,
-      definition.visibility,
-      buildEntrypointMeta(definition),
-      this.#viewBuildId
-    );
+    const serializedUiMeta = this.#views.toolMeta(definition);
     const uiMeta = entry.mentions
       ? finalizeMentionsMeta(definition, serializedUiMeta)
       : serializedUiMeta;
@@ -2625,11 +2378,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       }),
       ...(toolMeta !== undefined && { _meta: toolMeta }),
     };
-    const wireResultMeta =
-      view !== undefined
-        ? buildToolResultUiMeta(view.name, this.#viewBuildId)
-        : undefined;
-
     const inputSchema = resolveToolInputSchema(definition);
 
     const invokeTool = async (
@@ -2654,17 +2402,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
           effectiveArgs,
           this.#toToolRequestContext(ctx, schemes)
         );
-        if (
-          isInputRequiredResult(result) ||
-          wireResultMeta === undefined ||
-          result.isError === true
-        ) {
-          return result;
-        }
-        return {
-          ...result,
-          _meta: { ...result._meta, ...wireResultMeta },
-        };
+        return this.#views.toolResult(definition, result);
       };
       return (await this.#runMcpHook("tools/call", mwCtx, innerFn)) as Awaited<
         ReturnType<typeof callback>
@@ -2682,132 +2420,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         invokeTool({}, ctx)
       );
     }
-  }
-
-  #registerViewResource(
-    server: SdkMcpServer,
-    viewName: string,
-    entry: ViewManifestEntry,
-    metaOptions: { request?: Request; hmrWs?: boolean },
-    basePath: string
-  ): ViewResourceReader {
-    const uri = viewResourceUri(viewName, this.#viewBuildId);
-    const frontendConfig = normalizeViewConfig(entry.viewConfig);
-    const authorFacts = {
-      ...this.#viewResourceFacts(this.#viewBindings.get(viewName)?.config),
-      displayModes: frontendConfig.displayModes,
-      ...(frontendConfig.preferredDisplayMode !== undefined && {
-        preferredDisplayMode: frontendConfig.preferredDisplayMode,
-      }),
-    };
-    const resourceConfig = viewResourceConfig(
-      viewName,
-      entry,
-      authorFacts,
-      metaOptions
-    );
-    const read: ViewResourceReader = async (readUri, ctx) => {
-      const innerFn = async () => {
-        const req = ctx.http?.req;
-        const readOptions: BuildResourceUiMetaOptions =
-          req !== undefined
-            ? {
-                request: req,
-                ...(metaOptions.hmrWs === true ? { hmrWs: true } : {}),
-              }
-            : metaOptions.hmrWs === true
-              ? { hmrWs: true }
-              : {};
-        const assetsBase =
-          req !== undefined
-            ? resolveAssetsBase(req)
-            : metaOptions.request !== undefined
-              ? resolveAssetsBase(metaOptions.request)
-              : "";
-        const html = synthesizeViewDocument(
-          entry,
-          assetsBase,
-          basePath,
-          viewName
-        );
-        // UI origin and MCP endpoint identity are separate. Claude hashes the
-        // full public endpoint, never the website or asset origin.
-        const meta = await applyClaudeResourceDomain(
-          buildResourceUiMeta(authorFacts, readOptions),
-          requestClientInfo(ctx),
-          (req ?? metaOptions.request)?.headers.get("user-agent"),
-          resolveMcpEndpoint(req ?? metaOptions.request, basePath) ??
-            authorFacts?.domain
-        );
-        return {
-          contents: [
-            {
-              uri: readUri.href,
-              mimeType: resourceConfig.mimeType,
-              text: html,
-              _meta: meta,
-            },
-          ],
-        };
-      };
-      // Only tool-bound views are views to middleware; on a `mixedAuth`
-      // server these are the ones the OAuth gate serves signed out.
-      return await this.#hookResourceRead(
-        readUri,
-        ctx,
-        innerFn,
-        this.#viewBindings.has(viewName) ? { name: viewName } : undefined
-      );
-    };
-    server.registerResource(viewName, uri, resourceConfig, read);
-    return read;
-  }
-
-  /**
-   * Serve the current view for any URI a client holds for it.
-   *
-   * Hosts keep the view URIs from the tool catalog they last fetched, and a
-   * published ChatGPT app keeps the catalog of its approved submission. When
-   * a read misses every registered resource, a URI naming a current view (see
-   * {@link resolveViewResourceUri}) is answered with that view's current
-   * document under the requested URI. A host that cached the old URI keeps
-   * its copy; one that did not gets the current view instead of an error.
-   */
-  #wrapViewResourceRead(
-    server: SdkMcpServer,
-    readers: ReadonlyMap<string, ViewResourceReader>
-  ): void {
-    if (readers.size === 0) {
-      return;
-    }
-    type RequestHandler = (
-      request: unknown,
-      extra: unknown
-    ) => Promise<unknown>;
-    const handlers = (
-      server.server as unknown as {
-        _requestHandlers?: Map<string, RequestHandler>;
-      }
-    )._requestHandlers;
-    const original = handlers?.get("resources/read");
-    if (handlers === undefined || original === undefined) {
-      return;
-    }
-    handlers.set("resources/read", async (request, extra) => {
-      try {
-        return await original(request, extra);
-      } catch (error) {
-        if (!(error instanceof ResourceNotFoundError)) {
-          throw error;
-        }
-        const name = resolveViewResourceUri(error.uri, readers.keys());
-        const read = name === undefined ? undefined : readers.get(name);
-        if (read === undefined) {
-          throw error;
-        }
-        return await read(new URL(error.uri), extra as ServerContext);
-      }
-    });
   }
 
   #registerResource(
@@ -2882,27 +2494,6 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         return await this.#hookResourceRead(uri, ctx, innerFn);
       }
     );
-  }
-
-  #viewResourceFacts(
-    viewConfig: ToolViewConfig | undefined
-  ): ViewResourceFacts | undefined {
-    if (viewConfig === undefined) {
-      return undefined;
-    }
-    return {
-      ...(viewConfig.description !== undefined && {
-        description: viewConfig.description,
-      }),
-      ...(viewConfig.csp !== undefined && { csp: viewConfig.csp }),
-      ...(viewConfig.permissions !== undefined && {
-        permissions: viewConfig.permissions,
-      }),
-      ...(viewConfig.domain !== undefined && { domain: viewConfig.domain }),
-      ...(viewConfig.prefersBorder !== undefined && {
-        prefersBorder: viewConfig.prefersBorder,
-      }),
-    };
   }
 
   #registerPrompt(

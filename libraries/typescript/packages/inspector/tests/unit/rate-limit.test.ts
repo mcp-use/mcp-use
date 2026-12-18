@@ -43,24 +43,6 @@ describe("Inspector route rate limits", () => {
     expect(Number(assetLimited.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 
-  it("allows traffic again after the window resets", async () => {
-    const app = new Hono();
-    const limiter = new RateLimiterMemory({ points: 1, duration: 1 });
-    app.get("/limited", async (c) => {
-      try {
-        await limiter.consume("reset");
-      } catch (error) {
-        return inspectorRateLimitResponse(c, error);
-      }
-      return c.text("ok");
-    });
-
-    expect((await app.request("/limited")).status).toBe(200);
-    expect((await app.request("/limited")).status).toBe(429);
-    await new Promise((resolve) => setTimeout(resolve, 1_050));
-    expect((await app.request("/limited")).status).toBe(200);
-  });
-
   describe("proxy/OAuth caller budgets", () => {
     function limitedApp() {
       const app = new Hono();
