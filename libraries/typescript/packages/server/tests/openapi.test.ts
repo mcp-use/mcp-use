@@ -577,6 +577,140 @@ describe("MCPServer.fromOpenAPI", () => {
     }
   });
 
+  it("resolves $refs whose pointer segments are percent-encoded", async () => {
+    const spec: OpenAPIDocument = {
+      openapi: "3.1.0",
+      info: { title: "Percent-encoded refs API" },
+      servers: [{ url: upstreamBaseUrl }],
+      paths: {
+        "/pets/{petId}": {
+          get: {
+            operationId: "getPet",
+            parameters: [
+              {
+                name: "petId",
+                in: "path",
+                required: true,
+                schema: { type: "string" },
+              },
+              { $ref: "#/components/parameters/Page%20Size" },
+            ],
+            responses: { "200": { description: "ok" } },
+          },
+        },
+        // The path key contains braces, so a URI-style ref spells them %7B and %7D.
+        "/animals/{petId}": { $ref: "#/paths/~1pets~1%7BpetId%7D" },
+      },
+      components: {
+        parameters: {
+          "Page Size": {
+            name: "pageSize",
+            in: "query",
+            schema: { type: "integer" },
+          },
+        },
+      },
+    };
+    const connection = await connect(MCPServer.fromOpenAPI({ spec }));
+    try {
+      const { tools } = await connection.client.listTools();
+      // One tool per path: the /animals/{petId} alias resolves through %7B/%7D.
+      expect(tools).toHaveLength(2);
+      for (const tool of tools) {
+        expect(tool.inputSchema.properties).toHaveProperty("petId");
+        // The parameter ref resolves through the %20 in "Page Size".
+        expect(tool.inputSchema.properties).toHaveProperty("pageSize");
+      }
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("validates a request body whose schema $ref is percent-encoded", async () => {
+    captured.length = 0;
+    const spec: OpenAPIDocument = {
+      openapi: "3.1.0",
+      info: { title: "Percent-encoded schema refs API" },
+      servers: [{ url: upstreamBaseUrl }],
+      paths: {
+        "/notes": {
+          post: {
+            operationId: "createNote",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/New%20Note" },
+                },
+              },
+            },
+            responses: { "200": { description: "ok" } },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          "New Note": {
+            type: "object",
+            properties: { title: { type: "string" } },
+            required: ["title"],
+          },
+        },
+      },
+    };
+    const connection = await connect(MCPServer.fromOpenAPI({ spec }));
+    try {
+      const rejected = await connection.client.callTool({
+        name: "createNote",
+        arguments: { body: { title: 42 } },
+      });
+      expect(rejected.isError).toBe(true);
+      expect(captured).toHaveLength(0);
+
+      const accepted = await connection.client.callTool({
+        name: "createNote",
+        arguments: { body: { title: "Groceries" } },
+      });
+      expect(accepted.isError).toBeFalsy();
+      expect(captured[0]).toMatchObject({
+        method: "POST",
+        url: "/v1/notes",
+        body: JSON.stringify({ title: "Groceries" }),
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("keeps a $ref segment that is not valid percent-encoding", async () => {
+    const spec: OpenAPIDocument = {
+      openapi: "3.1.0",
+      info: { title: "Literal percent refs API" },
+      servers: [{ url: upstreamBaseUrl }],
+      paths: {
+        "/discounts": {
+          get: {
+            operationId: "listDiscounts",
+            parameters: [{ $ref: "#/components/parameters/100%" }],
+            responses: { "200": { description: "ok" } },
+          },
+        },
+      },
+      components: {
+        parameters: {
+          "100%": { name: "percent", in: "query", schema: { type: "string" } },
+        },
+      },
+    };
+    const connection = await connect(MCPServer.fromOpenAPI({ spec }));
+    try {
+      const { tools } = await connection.client.listTools();
+      expect(tools[0]?.inputSchema.properties).toHaveProperty("percent");
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("requires an upstream base URL when operations are present", () => {
     expect(() =>
       MCPServer.fromOpenAPI({

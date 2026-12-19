@@ -573,10 +573,7 @@ function resolveRef<T>(
   if (!isReferenceObject(value)) return value;
   if (!value.$ref.startsWith("#/")) return undefined;
 
-  const segments = value.$ref
-    .slice(2)
-    .split("/")
-    .map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const segments = value.$ref.slice(2).split("/").map(decodePointerSegment);
   let current: unknown = spec;
   for (const segment of segments) {
     const object = readRecord(current);
@@ -584,6 +581,22 @@ function resolveRef<T>(
     current = object[segment];
   }
   return current as T;
+}
+
+/**
+ * Decodes one segment of a `$ref` JSON Pointer. A `$ref` is a URI reference, so
+ * its fragment is percent-encoded (RFC 6901 section 6): percent-decode first,
+ * then undo the pointer's own `~1` and `~0` escapes. A stray `%` that is not a
+ * valid escape is kept as written.
+ */
+function decodePointerSegment(segment: string): string {
+  let decoded = segment;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    // Not valid percent-encoding, so the segment is already the literal key.
+  }
+  return decoded.replace(/~1/g, "/").replace(/~0/g, "~");
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {
