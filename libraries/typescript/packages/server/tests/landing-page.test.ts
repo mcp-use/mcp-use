@@ -12,7 +12,10 @@ import {
   type LandingDataKey,
 } from "../src/landing.js";
 import { oauthCustomProvider, type OAuthMetadata } from "../src/oauth/index.js";
-import { createLandingAssetsHandler } from "../src/views/routes.js";
+import {
+  createLandingAssetsHandler,
+  createViewPublicHandler,
+} from "../src/views/routes.js";
 
 const servers: MCPServer<unknown>[] = [];
 const directories: string[] = [];
@@ -802,6 +805,52 @@ describe("MCPServer landing page routing", () => {
     );
     expect(publicAsset.status).toBe(200);
     expect(await publicAsset.text()).toBe("<svg></svg>");
+  });
+
+  it("serves module scripts and WebAssembly with browser-required MIME types", async () => {
+    // Browsers refuse module scripts and module workers served as
+    // application/octet-stream, and WebAssembly.instantiateStreaming requires
+    // application/wasm.
+    const projectRoot = await mkdtemp(join(tmpdir(), "mcp-landing-"));
+    directories.push(projectRoot);
+    const bundleDir = join(projectRoot, ".mcp-use/build/landing/assets");
+    const publicDir = join(projectRoot, ".mcp-use/build/views/public");
+    await mkdir(bundleDir, { recursive: true });
+    await mkdir(publicDir, { recursive: true });
+    await writeFile(join(bundleDir, "worker.mjs"), "export {};");
+    await writeFile(join(publicDir, "pdf.worker.min.mjs"), "export {};");
+    await writeFile(
+      join(publicDir, "decoder.wasm"),
+      new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+    );
+    const landingAssets = createLandingAssetsHandler("/mcp", { projectRoot });
+    const publicAssets = createViewPublicHandler("/mcp", new Map(), {
+      enabled: true,
+      projectRoot,
+    })!;
+    const contentType = async (
+      handler: (request: Request) => Promise<Response>,
+      path: string
+    ) => {
+      const response = await handler(
+        new Request(`https://server.example.test${path}`)
+      );
+      expect(response.status).toBe(200);
+      return response.headers.get("content-type");
+    };
+
+    expect(
+      await contentType(
+        landingAssets,
+        "/mcp/_mcp-use/landing/assets/worker.mjs"
+      )
+    ).toBe("application/javascript");
+    expect(
+      await contentType(publicAssets, "/mcp/_mcp-use/public/pdf.worker.min.mjs")
+    ).toBe("application/javascript");
+    expect(
+      await contentType(publicAssets, "/mcp/_mcp-use/public/decoder.wasm")
+    ).toBe("application/wasm");
   });
 
   it("rejects encoded traversal out of the landing bundle directory", async () => {
