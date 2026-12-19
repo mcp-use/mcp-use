@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { registerInspectorProxyRoutes } from "./proxy-routes.js";
+import { registerInspectorOAuthMetadata } from "./oauth-metadata.js";
 
 /**
  * Hono app for inspector dev API routes (MCP proxy + OAuth BFF). The Vite
@@ -11,6 +12,7 @@ export function createDevApiApp(): Hono {
   registerInspectorProxyRoutes(app, {
     oauthProxyAllowLoopback: true,
   });
+  registerInspectorOAuthMetadata(app);
 
   return app;
 }
