@@ -26,6 +26,7 @@ Run the complete matrix:
 ```
 
 ## Feature examples
+- `node/battle-training.ts` — read the battle.training arena ladder over its hosted MCP server, and (opt-in) create and field your own tank bot.
 
 - `node/basic-http.ts` — tools + automatic v1/v2 negotiation.
 - `node/ai-sdk-openai/` — a runnable AI SDK `generateText` tool loop against a
