@@ -275,11 +275,15 @@ const client = new MCPClient({
 });
 ```
 
+If a server sets both `authToken` and an `Authorization` header, `authToken`
+wins: the client sends only `Authorization: Bearer <authToken>`, whatever the
+case of the header name in `headers`.
+
 ## `MCPClient` server fields
 
 | Field | Description |
 | ----- | ----------- |
-| `authToken` | Bearer token |
+| `authToken` | Bearer token; replaces any `Authorization` header in `headers` |
 | `headers` | Custom HTTP headers |
 | `oauth` | Automatic OAuth options, or `false` to disable automatic OAuth |
 | `authProvider` | Custom SDK-compatible provider |
