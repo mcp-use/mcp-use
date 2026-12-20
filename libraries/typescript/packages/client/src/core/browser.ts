@@ -98,6 +98,7 @@ export class BrowserMCPClient extends BaseMCPClient {
       gatewayUrl,
       serverId,
       reconnectionOptions,
+      relisten,
       roots,
       defaultRequestOptions,
     } = serverConfig;
@@ -138,6 +139,7 @@ export class BrowserMCPClient extends BaseMCPClient {
       gatewayUrl,
       serverId,
       reconnectionOptions,
+      ...(relisten !== undefined && { relisten }),
     };
 
     logger.debug(

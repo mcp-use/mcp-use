@@ -5,6 +5,7 @@ import {
 } from "node:http";
 import { Client, type ClientOptions } from "@modelcontextprotocol/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { createConnectorFromConfig } from "../../../src/core/config.js";
 import { HttpConnector } from "../../../src/transport/http.js";
 
 const meta = {
@@ -27,6 +28,10 @@ interface FixtureOptions {
   prompts?: boolean;
   /** Hold the first tools/list after a re-listen (the catch-up) this long. */
   delayCatchUpToolsListMs?: number;
+  /** Extra HttpConnector options. */
+  connectorOptions?: Record<string, unknown>;
+  /** Build the connector from an HTTP server config instead, with these fields. */
+  serverConfig?: Record<string, unknown>;
 }
 
 /**
@@ -160,10 +165,14 @@ async function fixture(options: FixtureOptions = {}) {
   });
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No port");
-  const connector = new HttpConnector(`http://127.0.0.1:${address.port}/mcp`, {
-    timeout: 5000,
-    ...(options.clientOptions && { clientOptions: options.clientOptions }),
-  });
+  const url = `http://127.0.0.1:${address.port}/mcp`;
+  const connector = options.serverConfig
+    ? createConnectorFromConfig({ url, timeout: 5000, ...options.serverConfig })
+    : new HttpConnector(url, {
+        timeout: 5000,
+        ...(options.clientOptions && { clientOptions: options.clientOptions }),
+        ...options.connectorOptions,
+      });
   const notifications: string[] = [];
   connector.onNotification((notification) => {
     notifications.push(notification.method);
@@ -395,6 +404,34 @@ describe("HTTP connector change notifications after a dropped listen stream", ()
     await sleep(1200);
     expect(seen.at(-1)).toEqual(["first", "gap", "live"]);
   }, 15_000);
+
+  it.each([
+    ["relisten: false", { relisten: false }],
+    [
+      "reconnectionOptions.maxRetries: 0",
+      { reconnectionOptions: { maxRetries: 0 } },
+    ],
+  ])(
+    "does not re-listen with %s",
+    async (_label, connectorOptions) => {
+      const f = await fixture({ connectorOptions });
+      await f.start();
+
+      f.listens[0]!.response.destroy();
+      await sleep(2500);
+      expect(f.listens).toHaveLength(1);
+    },
+    10_000
+  );
+
+  it("honors relisten: false from an MCPClient HTTP server config", async () => {
+    const f = await fixture({ serverConfig: { relisten: false } });
+    await f.start();
+
+    f.listens[0]!.response.destroy();
+    await sleep(2500);
+    expect(f.listens).toHaveLength(1);
+  }, 10_000);
 
   it("stops trying to re-listen after disconnect()", async () => {
     const f = await fixture();

@@ -232,6 +232,14 @@ export interface HttpServerConfig extends BaseServerConfig {
    * v1 and v2 MCP servers. See {@link HttpConnector}.
    */
   protocolNegotiation?: VersionNegotiationMode;
+  /**
+   * Re-open the change-notification stream (`subscriptions/listen`) when it
+   * drops on a 2026-07-28 connection, so list_changed notifications keep
+   * arriving after a server restart or network drop. Set `false` to leave
+   * re-listening to the caller, as the MCP SDK does.
+   * @defaultValue true
+   */
+  relisten?: boolean;
 }
 
 /**
@@ -381,6 +389,9 @@ export function createConnectorFromConfig(
       clientOptions: resolveClientOptions(serverConfig.clientOptions),
       defaultRequestOptions: serverConfig.defaultRequestOptions,
       clientInfo,
+      ...(serverConfig.relisten !== undefined && {
+        relisten: serverConfig.relisten,
+      }),
       ...connectorOptions,
     });
   }

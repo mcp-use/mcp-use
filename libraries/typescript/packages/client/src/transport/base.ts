@@ -186,6 +186,13 @@ export interface ConnectorInitOptions {
     /** Maximum number of reconnection attempts. */
     maxRetries?: number;
   };
+  /**
+   * Re-open the change-notification stream (`subscriptions/listen`) when it
+   * drops on a 2026-07-28 connection. Off when `false`, or when
+   * `reconnectionOptions.maxRetries` is `0` (reconnection turned off).
+   * @defaultValue true
+   */
+  relisten?: boolean;
 }
 
 /**
@@ -619,6 +626,12 @@ export abstract class BaseConnector {
   ): void {
     // Only 2026-07-28 connections use a listen stream; a 2025-era one
     // receives list_changed unsolicited.
+    if (
+      this.opts.relisten === false ||
+      this.opts.reconnectionOptions?.maxRetries === 0
+    ) {
+      return;
+    }
     if (subscription === undefined && client.getProtocolEra?.() !== "modern") {
       return;
     }
@@ -647,8 +660,13 @@ export abstract class BaseConnector {
         if (reason === "local") return;
         let step = Date.now() - openedAt >= STABLE_LISTEN_MS ? 0 : attempt;
         for (; live(); step++) {
-          // Same curve as the SDK transport reconnection options in http.ts.
-          const delay = Math.min(1000 * 1.5 ** step, 30_000);
+          // The connector's reconnection curve (SDK transport defaults in http.ts).
+          const curve = this.opts.reconnectionOptions;
+          const delay = Math.min(
+            (curve?.initialReconnectionDelay ?? 1000) *
+              (curve?.reconnectionDelayGrowFactor ?? 1.5) ** step,
+            curve?.maxReconnectionDelay ?? 30_000
+          );
           await new Promise<void>((resolve) => {
             const timer = setTimeout(
               resolve,
