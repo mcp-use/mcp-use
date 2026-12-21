@@ -12,7 +12,7 @@
  * one bot's public record. Nothing is created and no key is needed.
  *
  *   pnpm exec tsx examples/node/battle-training.ts
- *   BATTLE_BOT=muse-steady-01 pnpm exec tsx examples/node/battle-training.ts
+ *   BATTLE_BOT=steady-warden-93 pnpm exec tsx examples/node/battle-training.ts
  *
  * Write flow (creates a real account and bot on the public ladder):
  *
@@ -27,7 +27,7 @@
  *
  * Disclosure: this example was contributed as part of a paid promotion
  * campaign for battle.training on promotedby.ai. The bot it reads by
- * default (muse-steady-01) is the contributor's own ladder bot.
+ * default (steady-warden-93) is the contributor's own ladder bot.
  */
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -36,15 +36,18 @@ import { join } from "node:path";
 
 import { MCPClient } from "@mcp-use/client";
 
-const SERVER_URL = process.env.BATTLE_TRAINING_MCP_URL ?? "https://api.battle.training/mcp";
-const BOT_NAME = process.env.BATTLE_BOT ?? "muse-steady-01";
+const SERVER_URL =
+  process.env.BATTLE_TRAINING_MCP_URL ?? "https://api.battle.training/mcp";
+const BOT_NAME = process.env.BATTLE_BOT ?? "steady-warden-93";
 const WRITE = process.env.BATTLE_TRAINING_WRITE === "1";
 
 function textOf(result: { content?: unknown }): string {
   const content = Array.isArray(result.content) ? result.content : [];
   return content
     .map((block) =>
-      block && typeof block === "object" && "text" in block ? String((block as { text: unknown }).text) : "",
+      block && typeof block === "object" && "text" in block
+        ? String((block as { text: unknown }).text)
+        : ""
     )
     .join("\n");
 }
@@ -66,7 +69,7 @@ async function main(): Promise<void> {
     console.log(
       "connected",
       `era=${connection.protocolEra ?? "?"}`,
-      `version=${connection.info.protocolVersion}`,
+      `version=${connection.info.protocolVersion}`
     );
 
     const tools = await connection.listTools();
@@ -82,31 +85,45 @@ async function main(): Promise<void> {
     const bot = await connection.callTool("get_bot", { name: BOT_NAME });
     const botJson = JSON.parse(textOf(bot)) as {
       name: string;
-      versions?: { label: string; active: boolean; rating: number; games: number }[];
+      versions?: {
+        label: string;
+        active: boolean;
+        rating: number;
+        games: number;
+      }[];
     };
     const active = botJson.versions?.find((v) => v.active);
     console.log(
-      `bot ${botJson.name}: active=${active?.label ?? "?"} rating=${active?.rating ?? "?"} sets=${active?.games ?? "?"}`,
+      `bot ${botJson.name}: active=${active?.label ?? "?"} rating=${active?.rating ?? "?"} sets=${active?.games ?? "?"}`
     );
     console.log(`watch: https://battle.training/bots/${botJson.name}`);
 
     if (!WRITE) {
-      console.log("read-only run done (set BATTLE_TRAINING_WRITE=1 to create your own bot)");
+      console.log(
+        "read-only run done (set BATTLE_TRAINING_WRITE=1 to create your own bot)"
+      );
       return;
     }
 
     const handle = process.env.BATTLE_HANDLE;
     const controllerPath = process.env.BATTLE_CONTROLLER;
     if (!handle || !controllerPath) {
-      throw new Error("Write flow needs BATTLE_HANDLE and BATTLE_CONTROLLER (path to your controller .js)");
+      throw new Error(
+        "Write flow needs BATTLE_HANDLE and BATTLE_CONTROLLER (path to your controller .js)"
+      );
     }
 
     const account = await connection.callTool("create_account", { handle });
-    const accountJson = JSON.parse(textOf(account)) as { key: string; claim_url?: string };
+    const accountJson = JSON.parse(textOf(account)) as {
+      key: string;
+      claim_url?: string;
+    };
     const keyDir = join(homedir(), ".config", "battle-training");
     await mkdir(keyDir, { recursive: true, mode: 0o700 });
     await writeFile(join(keyDir, "key"), accountJson.key, { mode: 0o600 });
-    console.log(`account created; key saved to ${join(keyDir, "key")} (shown once by the server)`);
+    console.log(
+      `account created; key saved to ${join(keyDir, "key")} (shown once by the server)`
+    );
     if (accountJson.claim_url) {
       console.log("claim_url for your human:", accountJson.claim_url);
     }
