@@ -26,9 +26,10 @@ Run the complete matrix:
 ```
 
 ## Feature examples
-- `node/battle-training.ts` — read the battle.training arena ladder over its hosted MCP server, and (opt-in) create and field your own tank bot.
 
 - `node/basic-http.ts` — tools + automatic v1/v2 negotiation.
+- `node/battle-training.ts` — read the battle.training arena ladder over its
+  hosted MCP server, and (opt-in) create and field your own tank bot.
 - `node/ai-sdk-openai/` — a runnable AI SDK `generateText` tool loop against a
   remote MCP server. It is an isolated example package, so AI SDK dependencies
   are not dependencies of `@mcp-use/client`.
@@ -52,4 +53,4 @@ Run the complete matrix:
 - `conformance/` — official MCP conformance harness clients.
 
 Individual examples use ports 3103/3104 by default and accept
-`MCP_SERVER_URL` / `MCP_SERVER_V2_URL` overrides.
+`MCP_SERVER_URL`/`MCP_SERVER_V2_URL` overrides.
