@@ -1,0 +1,16 @@
+{
+  "mode": "pre",
+  "tag": "canary",
+  "initialVersions": {
+    "@mcp-use/agent": "2.0.31",
+    "@mcp-use/cli": "5.7.0",
+    "@mcp-use/client": "2.6.0",
+    "create-mcp-use-app": "2.2.0",
+    "@mcp-use/inspector": "20.5.0",
+    "mcp-use": "2.14.0",
+    "@mcp-use/tunnel": "0.2.2"
+  },
+  "changesets": [
+    "mcp-sdk-resource-reads"
+  ]
+}

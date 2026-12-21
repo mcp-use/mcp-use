@@ -1,5 +1,14 @@
 # mcp-use
 
+## 2.14.1-canary.0
+
+### Patch Changes
+
+- 834667a: Update the MCP SDK to 2.6.0. Servers can now read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+- Updated dependencies [834667a]
+  - @mcp-use/cli@5.7.1-canary.0
+  - @mcp-use/inspector@20.5.1-canary.0
+
 ## 2.14.0
 
 ### Minor Changes
