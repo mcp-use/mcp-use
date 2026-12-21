@@ -53,4 +53,4 @@ Run the complete matrix:
 - `conformance/` — official MCP conformance harness clients.
 
 Individual examples use ports 3103/3104 by default and accept
-`MCP_SERVER_URL`/`MCP_SERVER_V2_URL` overrides.
+`MCP_SERVER_URL` / `MCP_SERVER_V2_URL` overrides.
