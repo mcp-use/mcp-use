@@ -799,6 +799,10 @@ describe("oauth proxy storage adapters", () => {
       redisStorage({
         call: async (command: string, ...args: string[]) =>
           ioredis([command, ...args]),
+        // Real ioredis clients have this too, but it takes a Command object.
+        sendCommand: async (command: unknown) => {
+          throw new TypeError(`not a Command: ${String(command)}`);
+        },
       })
     );
     expect(() => redisStorage({} as never)).toThrow("node-redis or ioredis");
