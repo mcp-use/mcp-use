@@ -103,11 +103,86 @@ export function cancel(): ElicitResult {
   return { action: "cancel" };
 }
 
+/** Length bounds for one string property. */
+type StringLengthBounds = { minLength?: number; maxLength?: number };
+
+/**
+ * Remove minLength/maxLength from top-level string properties so Zod does not
+ * apply them, and return those bounds for checkStringLengths().
+ *
+ * JSON Schema measures these keywords in characters (Unicode code points).
+ * Some Zod 4 releases (for example 4.4.3) count UTF-16 code units instead, so
+ * a single emoji fails maxLength: 1 and passes minLength: 2. Zod is a peer
+ * dependency, so the version an app installs would otherwise decide the result.
+ * MCP form elicitation only allows flat primitive properties, so checking
+ * top-level properties covers every case.
+ */
+function splitStringLengthBounds<T extends object>(
+  requestedSchema: T
+): {
+  schema: T;
+  bounds: Map<string, StringLengthBounds>;
+} {
+  const bounds = new Map<string, StringLengthBounds>();
+  const properties = (requestedSchema as Record<string, unknown>).properties;
+  if (properties == null || typeof properties !== "object") {
+    return { schema: requestedSchema, bounds };
+  }
+
+  const remaining: Record<string, unknown> = {};
+  for (const [name, property] of Object.entries(properties)) {
+    if (property == null || typeof property !== "object") {
+      remaining[name] = property;
+      continue;
+    }
+    const { minLength, maxLength, ...rest } = property as Record<
+      string,
+      unknown
+    >;
+    if (typeof minLength !== "number" && typeof maxLength !== "number") {
+      remaining[name] = property;
+      continue;
+    }
+    bounds.set(name, {
+      minLength: typeof minLength === "number" ? minLength : undefined,
+      maxLength: typeof maxLength === "number" ? maxLength : undefined,
+    });
+    remaining[name] = rest;
+  }
+  return { schema: { ...requestedSchema, properties: remaining }, bounds };
+}
+
+/** Check string values against length bounds, counting code points. */
+function checkStringLengths(
+  bounds: Map<string, StringLengthBounds>,
+  content: ElicitContent
+): string[] {
+  const errors: string[] = [];
+  for (const [name, { minLength, maxLength }] of bounds) {
+    const value = content[name];
+    // Type mismatches are reported by Zod, so only strings are measured here.
+    if (typeof value !== "string") continue;
+    const length = Array.from(value).length;
+    if (minLength !== undefined && length < minLength) {
+      errors.push(
+        `${name}: Too small: expected string to have >=${minLength} characters`
+      );
+    }
+    if (maxLength !== undefined && length > maxLength) {
+      errors.push(
+        `${name}: Too big: expected string to have <=${maxLength} characters`
+      );
+    }
+  }
+  return errors;
+}
+
 /**
  * Validate content against the request's requestedSchema using Zod.
  * Converts requestedSchema (JSON Schema) via `z.fromJSONSchema`, then
- * safeParse(content). If conversion fails, returns
- * `{ valid: false, errors: ["Unsupported or invalid schema"] }`.
+ * safeParse(content). String length bounds on top-level properties are checked
+ * separately so they count code points on every Zod version. If conversion
+ * fails, returns `{ valid: false, errors: ["Unsupported or invalid schema"] }`.
  */
 export function validate(
   params: ElicitParams,
@@ -117,15 +192,16 @@ export function validate(
     return { valid: true };
   }
   try {
-    const zodSchema = z.fromJSONSchema(params.requestedSchema);
+    const { schema, bounds } = splitStringLengthBounds(params.requestedSchema);
+    const zodSchema = z.fromJSONSchema(schema);
     const result = zodSchema.safeParse(content);
-    if (result.success) {
-      return { valid: true };
-    }
-    const messages = result.error.issues.map((i) =>
-      i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message
-    );
-    return { valid: false, errors: messages };
+    const errors: string[] = result.success
+      ? []
+      : result.error.issues.map((i) =>
+          i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message
+        );
+    errors.push(...checkStringLengths(bounds, content));
+    return errors.length === 0 ? { valid: true } : { valid: false, errors };
   } catch {
     return { valid: false, errors: ["Unsupported or invalid schema"] };
   }
