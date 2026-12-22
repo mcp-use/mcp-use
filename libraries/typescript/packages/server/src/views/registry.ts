@@ -145,6 +145,7 @@ export class ViewRegistry {
     if (
       !definition.view ||
       isInputRequiredResult(result) ||
+      result.resultType === "task" ||
       result.isError === true
     ) {
       return result;

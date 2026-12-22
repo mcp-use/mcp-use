@@ -11,6 +11,7 @@ import {
   PROTOCOL_VERSION_META_KEY,
   isJSONRPCRequest,
   isInputRequiredResult,
+  type CallToolResult,
   type ClientCapabilities,
   type McpHttpHandler,
   type McpRequestContext,
@@ -77,6 +78,8 @@ import type {
   EventHandle,
 } from "./events/define.js";
 import type { EventsRuntime } from "./events/runtime.js";
+import type { ServerTasks, TaskContext } from "./tasks/define.js";
+import type { TasksRuntime } from "./tasks/runtime.js";
 import { eventsExtension, eventsPreflight } from "./events/sdk-adapter.js";
 import {
   prepareSettings,
@@ -390,6 +393,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   #eventBus: ServerEventBus | undefined;
   readonly #events = new Map<string, AnyEventDefinition>();
   #eventsRuntime: Promise<EventsRuntime> | undefined;
+  #tasksRuntime: Promise<TasksRuntime> | undefined;
   #httpServer: NodeHttpListener | undefined;
   #oauthResource: URL | undefined;
   #oauthResourceResolved = false;
@@ -927,6 +931,56 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
     };
   }
 
+  /**
+   * Opens MCP Tasks outside a tool callback, for example in a queue consumer.
+   *
+   * Experimental: MCP Tasks may change in a minor release.
+   *
+   * @experimental
+   *
+   * @example
+   * ```ts
+   * const task = await server.tasks.handle(job.taskId);
+   * await task.complete({ content: [{ type: "text", text: "Done" }] });
+   * ```
+   */
+  get tasks(): ServerTasks {
+    return {
+      handle: async (taskId) =>
+        (await this.#tasksRuntimeInstance()).handle(taskId),
+    };
+  }
+
+  async #tasksRuntimeInstance(): Promise<TasksRuntime> {
+    const options = this.#config.tasks;
+    if (options === undefined)
+      throw new Error(
+        "MCP Tasks are off. Set `tasks: {}` in the MCPServer options."
+      );
+    this.#tasksRuntime ??= import("./tasks/runtime.js").then(
+      ({ TasksRuntime }) =>
+        new TasksRuntime(
+          options.storage ?? this.#config.storage,
+          options,
+          (tool, result) => {
+            const definition = this.#tools.get(tool)?.definition;
+            return definition === undefined
+              ? result
+              : (this.#views.toolResult(definition, result) as CallToolResult);
+          }
+        )
+    );
+    return this.#tasksRuntime;
+  }
+
+  /** `ctx.tasks` for one tool call. */
+  #taskContext(tool: string, ctx: ServerContext): TaskContext {
+    return {
+      create: async (options = {}) =>
+        (await this.#tasksRuntimeInstance()).create(ctx, tool, options),
+    };
+  }
+
   #eventsRuntimeInstance(): Promise<EventsRuntime> {
     this.#eventsRuntime ??= import("./events/runtime.js").then(
       ({ EventsRuntime }) =>
@@ -1285,6 +1339,10 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       (runtime) => runtime.close(),
       () => undefined
     );
+    void this.#tasksRuntime?.then(
+      (runtime) => runtime.close(),
+      () => undefined
+    );
     await Promise.allSettled([...this.#proxyOperations]);
 
     const errors: unknown[] = [];
@@ -1503,6 +1561,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       mixedAuth: this.#config.mixedAuth === true,
       mode,
       listenHost: mode === "listen" ? listenHost : undefined,
+      storage: this.#config.storage,
       route: (method, path, handler) => {
         assertActive("route");
         if (method !== "GET" && method !== "POST" && method !== "OPTIONS") {
@@ -1824,6 +1883,13 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       if (this.#settings) extensions.push(this.#settings.extension);
       const getEvents = () => this.#eventsRuntimeInstance();
       if (this.#events.size > 0) extensions.push(eventsExtension(getEvents));
+      if (this.#config.tasks !== undefined) {
+        extensions.push({
+          id: "io.modelcontextprotocol/tasks",
+          setup: async (ctx) =>
+            (await this.#tasksRuntimeInstance()).extension.setup(ctx),
+        });
+      }
 
       const { handler, fetch: mcpFetch } = createMcpMount(
         (ctx) => this.#buildSdkServer(ctx, extensions),
@@ -1871,6 +1937,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
           baselineScopes: providerOptions.requiredScopes ?? [],
           mixedAuth,
           toolSchemes: (name) => this.#tools.get(name)?.schemes,
+          servesTasks: this.#config.tasks !== undefined,
           isOpenResourceUri: (uri) =>
             this.#views.isOpenUri(uri, resourceUris, templates),
         };
@@ -2400,7 +2467,9 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
         >;
         const result = await callback(
           effectiveArgs,
-          this.#toToolRequestContext(ctx, schemes)
+          Object.assign(this.#toToolRequestContext(ctx, schemes), {
+            tasks: this.#taskContext(definition.name, ctx),
+          })
         );
         return this.#views.toolResult(definition, result);
       };

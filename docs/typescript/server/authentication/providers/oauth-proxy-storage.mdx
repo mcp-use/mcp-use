@@ -6,6 +6,8 @@ icon: "database"
 
 `oauthProxy` needs one store that every instance of your MCP server shares. Pass it as the `storage` option. Adapters for common databases are in `mcp-use/oauth/storage`; each one takes a client or binding that your application already has, so mcp-use adds no database dependency.
 
+You can also set `storage` on `MCPServer`. `oauthProxy` uses it when it has no `storage` of its own, and so do [MCP Tasks](/typescript/server/tasks).
+
 | Adapter             | Backend                                        | Runtimes                                  |
 | ------------------- | ---------------------------------------------- | ----------------------------------------- |
 | `upstashStorage`    | Upstash Redis over its REST API                | Any runtime with `fetch`: Node.js, Vercel, Cloudflare Workers |

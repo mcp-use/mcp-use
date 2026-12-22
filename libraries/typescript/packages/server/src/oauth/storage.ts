@@ -142,13 +142,15 @@ type RedisCommand = (args: (string | number)[]) => Promise<unknown>;
 
 function redisCommand(client: RedisLikeClient): RedisCommand {
   if (client !== null && typeof client === "object") {
-    if (typeof (client as NodeRedisLikeClient).sendCommand === "function") {
-      const redis = client as NodeRedisLikeClient;
-      return (args) => redis.sendCommand(args.map(String));
-    }
+    // ioredis also has a `sendCommand`, which takes a Command object instead
+    // of an array, so look for `call` first.
     if (typeof (client as IORedisLikeClient).call === "function") {
       const redis = client as IORedisLikeClient;
       return ([name, ...args]) => redis.call(String(name), ...args.map(String));
+    }
+    if (typeof (client as NodeRedisLikeClient).sendCommand === "function") {
+      const redis = client as NodeRedisLikeClient;
+      return (args) => redis.sendCommand(args.map(String));
     }
   }
   throw new TypeError("redisStorage requires a node-redis or ioredis client");

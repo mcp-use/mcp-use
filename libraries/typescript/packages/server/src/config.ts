@@ -7,6 +7,9 @@ import type {
 
 import type { LoggingOptions } from "./logging.js";
 import type { OAuthMetadataSource, OAuthProvider } from "./oauth/index.js";
+import { assertStorage } from "./oauth/guards.js";
+import type { OAuthProxyStorage } from "./oauth/proxy/storage.js";
+import { assertDuration, type TasksOptions } from "./tasks/define.js";
 import type { SkillsOptions } from "./skills/types.js";
 
 /**
@@ -253,6 +256,40 @@ interface BaseServerConfig {
    * @experimental
    */
   events?: EventsOptions;
+  /**
+   * Shared store for features that keep state between requests: `tasks`, and
+   * `oauthProxy` when it is the server's OAuth provider. Each can set its own
+   * `storage` instead. MCP Events does not use it: set `events.store`.
+   *
+   * Adapters for Upstash, Redis, Postgres, Firestore, and Cloudflare are in
+   * `mcp-use/oauth/storage`.
+   *
+   * @defaultValue `undefined`
+   *
+   * @example
+   * ```ts
+   * import { redisStorage } from "mcp-use/oauth/storage";
+   *
+   * new MCPServer({
+   *   name: "reports",
+   *   version: "1.0.0",
+   *   storage: redisStorage(redis),
+   *   tasks: {},
+   * });
+   * ```
+   */
+  storage?: OAuthProxyStorage;
+  /**
+   * Turns on MCP Tasks, which let a tool answer at once and finish its work
+   * later. Pass `{}` for the defaults, then call `ctx.tasks.create()` in a
+   * tool.
+   *
+   * Experimental: MCP Tasks may change in a minor release.
+   *
+   * @defaultValue `undefined` (off)
+   * @experimental
+   */
+  tasks?: TasksOptions;
 }
 
 /**
@@ -295,8 +332,9 @@ function isOAuthProviderLike(value: unknown): boolean {
  * @throws TypeError When `basePath` is present but not an absolute URL
  * pathname without empty segments, trailing slash, query, fragment, or
  * whitespace, when `skills` is not a boolean or valid configuration object,
- * or when `mixedAuth` is not a boolean or is `true` without an OAuth provider
- * (a missing, `null`, or malformed `oauth` value).
+ * when `mixedAuth` is not a boolean or is `true` without an OAuth provider
+ * (a missing, `null`, or malformed `oauth` value), or when `storage` or a
+ * `tasks` option is invalid.
  */
 export function assertServerConfig(config: {
   basePath?: unknown;
@@ -304,7 +342,24 @@ export function assertServerConfig(config: {
   skills?: unknown;
   oauth?: unknown;
   mixedAuth?: unknown;
+  storage?: unknown;
+  tasks?: unknown;
 }): void {
+  if (config.storage !== undefined) assertStorage(config.storage, "storage");
+  if (config.tasks !== undefined) {
+    if (typeof config.tasks !== "object" || config.tasks === null) {
+      throw new TypeError("tasks must be an object");
+    }
+    const tasks = config.tasks as Record<string, unknown>;
+    if (tasks["storage"] !== undefined) {
+      assertStorage(tasks["storage"], "tasks.storage");
+    }
+    assertDuration(tasks["defaultTtlMs"], "tasks.defaultTtlMs");
+    assertDuration(
+      tasks["defaultPollIntervalMs"],
+      "tasks.defaultPollIntervalMs"
+    );
+  }
   if (config.mixedAuth !== undefined && typeof config.mixedAuth !== "boolean") {
     throw new TypeError("mixedAuth must be a boolean");
   }

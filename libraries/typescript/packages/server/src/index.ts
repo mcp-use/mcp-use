@@ -22,6 +22,15 @@ export type {
   InferEventSchema,
 } from "./events/define.js";
 export type { EventsStore } from "./events/store.js";
+export type {
+  CreateTaskOptions,
+  ServerTasks,
+  StartedTask,
+  TaskContext,
+  TaskResult,
+  TasksOptions,
+} from "./tasks/define.js";
+export type { TaskHandle } from "@modelcontextprotocol/server/ext/tasks";
 export { isBuilding } from "./build-phase.js";
 export type { MountMcpOptions, McpMount } from "./mount-mcp.js";
 export {
