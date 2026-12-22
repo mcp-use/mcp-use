@@ -144,7 +144,10 @@ export async function runScreenshot(argv: readonly string[]): Promise<number> {
       );
     const resourceUri = resourceUriFrom(tool);
     const input = parseMcpArguments(positionals);
-    const result = await connection.callTool(values.tool, input, { timeout });
+    const result = await connection.callTool(values.tool, input, {
+      timeout,
+      maxTotalTimeout: timeout,
+    });
     if (result.isError === true) {
       throw new CommandError(
         "tool_failed",

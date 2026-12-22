@@ -17,6 +17,7 @@ import type {
   Tool,
   VersionNegotiationMode,
 } from "@modelcontextprotocol/client";
+import type { DetailedTask } from "@modelcontextprotocol/client/ext/tasks";
 import type { BaseMCPClient } from "../core/base.js";
 import type { MCPAuthorizationInfo } from "../core/session.js";
 import type {
@@ -645,8 +646,14 @@ export type UseMcpResult = {
       maxTotalTimeout?: number;
       /** Reset the timeout when progress notifications are received (default: false) */
       resetTimeoutOnProgress?: boolean;
-      /** AbortSignal to cancel the request */
+      /** AbortSignal to cancel the request, and the task if there is one */
       signal?: AbortSignal;
+      /**
+       * Called with every update when the tool answers with an MCP Task.
+       *
+       * @experimental
+       */
+      onTask?: (task: DetailedTask) => void;
     }
   ) => Promise<any>;
   /**

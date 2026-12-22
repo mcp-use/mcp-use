@@ -14,6 +14,7 @@ import type {
   Skill as SdkSkill,
 } from "@modelcontextprotocol/client/ext/skills";
 import type { BaseConnector, NotificationHandler } from "../transport/base.js";
+import type { CallToolOptions } from "../transport/tasks.js";
 import type { Skill, SkillGetResult, SkillsListResult } from "./skills.js";
 
 // The original connection and React APIs use an absent manifest to signal
@@ -452,6 +453,9 @@ export class MCPConnection {
   /**
    * Call a tool on the server.
    *
+   * If the tool answers with an MCP Task, this waits for the task and returns
+   * its final result. Pass `onTask` to follow its progress.
+   *
    * @param name - Name of the tool to call
    * @param args - Arguments to pass to the tool (defaults to empty object)
    * @param options - Optional request options (timeout, progress handlers, etc.)
@@ -466,7 +470,7 @@ export class MCPConnection {
   async callTool(
     name: string,
     args: Record<string, any> = {},
-    options?: RequestOptions
+    options?: CallToolOptions
   ): Promise<CallToolResult> {
     return this.connector.callTool(name, args, options);
   }
