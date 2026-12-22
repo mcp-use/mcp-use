@@ -129,7 +129,9 @@ function splitStringLengthBounds<T extends object>(
     return { schema: requestedSchema, bounds };
   }
 
-  const remaining: Record<string, unknown> = {};
+  // Null prototype so any property name, including "__proto__", becomes an
+  // own key instead of setting the prototype of a plain object.
+  const remaining = Object.create(null) as Record<string, unknown>;
   for (const [name, property] of Object.entries(properties)) {
     if (property == null || typeof property !== "object") {
       remaining[name] = property;
@@ -152,6 +154,15 @@ function splitStringLengthBounds<T extends object>(
   return { schema: { ...requestedSchema, properties: remaining }, bounds };
 }
 
+/** Number of Unicode code points in a string, without building an array. */
+function codePointLength(value: string): number {
+  let length = 0;
+  for (const _char of value) {
+    length += 1;
+  }
+  return length;
+}
+
 /** Check string values against length bounds, counting code points. */
 function checkStringLengths(
   bounds: Map<string, StringLengthBounds>,
@@ -162,7 +173,7 @@ function checkStringLengths(
     const value = content[name];
     // Type mismatches are reported by Zod, so only strings are measured here.
     if (typeof value !== "string") continue;
-    const length = Array.from(value).length;
+    const length = codePointLength(value);
     if (minLength !== undefined && length < minLength) {
       errors.push(
         `${name}: Too small: expected string to have >=${minLength} characters`

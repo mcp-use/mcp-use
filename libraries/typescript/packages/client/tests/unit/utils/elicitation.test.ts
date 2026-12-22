@@ -54,6 +54,7 @@ describe("validate() string length bounds", () => {
   it("still reports type errors for non-string values", () => {
     const result = validate(labelParams({ maxLength: 1 }), { label: 42 });
     expect(result.valid).toBe(false);
+    expect(result.errors?.[0]).toContain("label");
   });
 
   it("validates schemas without length rules as before", () => {
