@@ -94,3 +94,26 @@ export function server(fields: Pick<Server, "id"> & Partial<Server>): Server {
     ...fields,
   };
 }
+
+/** A profile as `GET /api/v1/organizations/{id}/profiles` lists it. */
+type Profile =
+  operations["getApiV1OrganizationsByIdProfiles"]["responses"][200]["content"]["application/json"]["items"][number];
+
+/** A profile; without `fields.kind` it is empty, waiting for its sign-in. */
+export function profile(
+  fields: Pick<Profile, "id"> & Partial<Profile>
+): Profile {
+  return {
+    label: null,
+    account: null,
+    kind: "none",
+    status: "active",
+    reason: null,
+    sharing: "org",
+    owner: { id: "user_1", name: "Ada" },
+    canUse: true,
+    connectedAt: TIMESTAMP,
+    bindings: [],
+    ...fields,
+  };
+}
