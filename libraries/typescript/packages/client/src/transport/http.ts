@@ -417,6 +417,7 @@ export class HttpConnector extends BaseConnector {
   private buildClientOptions(): ClientOptions {
     return {
       ...(this.opts.clientOptions || {}),
+      extensions: this.createExtensions(),
       jsonSchemaValidator:
         this.opts.clientOptions?.jsonSchemaValidator ??
         new DialectJsonSchemaValidator(),

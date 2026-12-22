@@ -1,0 +1,194 @@
+import {
+  MCPClient,
+  type CallToolOptions,
+  type DetailedTask,
+  type HttpServerConfig,
+} from "@mcp-use/client";
+import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MCPServer, type StartedTask } from "../src/index.js";
+
+const identity = { name: "tasks-client", version: "1.0.0" };
+const text = (value: string) => ({
+  content: [{ type: "text" as const, text: value }],
+});
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** Connects the mcp-use client to a server whose `work` tool starts a task. */
+async function connect(options: Partial<HttpServerConfig> = {}) {
+  const server = new MCPServer({
+    ...identity,
+    tasks: { defaultPollIntervalMs: 5 },
+  });
+  let onStart!: (task: StartedTask) => void;
+  const started = new Promise<StartedTask>((resolve) => {
+    onStart = resolve;
+  });
+  server.tool({ name: "work" }, async (_params, ctx) => {
+    const task = await ctx.tasks.create();
+    onStart(task);
+    return task.result;
+  });
+  server.tool({ name: "direct" }, async () => text("Now"));
+  cleanups.push(() => server.close());
+
+  const client = new MCPClient({
+    mcpServers: {
+      test: {
+        url: "http://localhost/mcp",
+        fetch: (url, init) => server.fetch(new Request(url, init)),
+        ...options,
+      },
+    },
+  });
+  cleanups.push(() => client.close());
+  const connection = await client.connect("test");
+  return {
+    connection,
+    /** Calls `work` and returns once the tool has started its task. */
+    async start(callOptions?: CallToolOptions) {
+      const result = connection.callTool("work", {}, callOptions);
+      result.catch(() => {});
+      return { result, handle: (await started).handle };
+    },
+  };
+}
+
+const approval = {
+  approval: {
+    method: "elicitation/create" as const,
+    params: {
+      mode: "form" as const,
+      message: "Send it?",
+      requestedSchema: { type: "object" as const, properties: {} },
+    },
+  },
+};
+
+describe("MCP Tasks in @mcp-use/client", () => {
+  it("returns the final result and reports progress", async () => {
+    const updates: DetailedTask[] = [];
+    const { start } = await connect();
+    const { result, handle } = await start({
+      onTask: (task) => updates.push(task),
+    });
+    await handle.status("Halfway");
+    await vi.waitFor(() =>
+      expect(updates.at(-1)).toMatchObject({
+        status: "working",
+        statusMessage: "Halfway",
+      })
+    );
+    await handle.complete(text("Done"));
+
+    expect(await result).toMatchObject(text("Done"));
+    expect(updates.at(-1)?.status).toBe("completed");
+  });
+
+  it("does not report a task when the tool answers directly", async () => {
+    const onTask = vi.fn();
+    const { connection } = await connect();
+    expect(await connection.callTool("direct", {}, { onTask })).toMatchObject(
+      text("Now")
+    );
+    expect(onTask).not.toHaveBeenCalled();
+  });
+
+  it("rejects with the task's error", async () => {
+    const { start } = await connect();
+    const { result, handle } = await start();
+    await handle.fail({ code: -32603, message: "Disk full" });
+    await expect(result).rejects.toMatchObject({
+      code: -32603,
+      message: "Disk full",
+    });
+  });
+
+  it("answers input requests once with the elicitation callback", async () => {
+    const onElicitation = vi.fn(async () => {
+      // Several polls pass while the user decides.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return { action: "accept" as const, content: {} };
+    });
+    const { start } = await connect({ onElicitation });
+    const { result, handle } = await start();
+    const answers = await handle.requireInput(approval);
+    expect(answers).toMatchObject({ approval: { action: "accept" } });
+    await handle.complete(text("Sent"));
+
+    expect(await result).toMatchObject(text("Sent"));
+    expect(onElicitation).toHaveBeenCalledOnce();
+    expect(onElicitation).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Send it?" })
+    );
+  });
+
+  it("cancels the task when an input request cannot be answered", async () => {
+    const { start } = await connect({
+      onElicitation: async () => {
+        throw new Error("User closed the dialog");
+      },
+    });
+    const { result, handle } = await start();
+    handle.requireInput(approval).catch(() => {});
+    await expect(result).rejects.toThrow("User closed the dialog");
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("notices a finished task while an input request is open", async () => {
+    const { start } = await connect({
+      onElicitation: () => new Promise(() => {}),
+    });
+    const { result, handle } = await start();
+    handle.requireInput(approval).catch(() => {});
+    await handle.complete(text("Not needed"));
+    expect(await result).toMatchObject(text("Not needed"));
+  });
+
+  it("cancels the task when the caller aborts", async () => {
+    const controller = new AbortController();
+    const { start } = await connect();
+    const onTask = vi.fn();
+    const { result, handle } = await start({
+      signal: controller.signal,
+      onTask,
+    });
+    // Before the first update, the client may not have the task ID yet.
+    await vi.waitFor(() => expect(onTask).toHaveBeenCalled());
+    controller.abort(new Error("Stopped by user"));
+    await expect(result).rejects.toThrow("Stopped by user");
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("cancels the task when maxTotalTimeout passes", async () => {
+    const { start } = await connect();
+    const { result, handle } = await start({ maxTotalTimeout: 100 });
+    await expect(result).rejects.toThrow("Maximum total timeout exceeded");
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("uses a Tasks extension that the caller installed", async () => {
+    const tasks = new TasksClientExtension();
+    const { start } = await connect({ clientOptions: { extensions: [tasks] } });
+    let taskId = "";
+    const { result, handle } = await start({
+      onTask: (task) => (taskId = task.taskId),
+    });
+    await handle.complete(text("Done"));
+    expect(await result).toMatchObject(text("Done"));
+    expect(await tasks.get(taskId)).toMatchObject({ status: "completed" });
+  });
+
+  it("supports tasks again after reconnecting", async () => {
+    const { connection, start } = await connect();
+    await connection.connector.disconnect();
+    await connection.connector.connect();
+    const { result, handle } = await start();
+    await handle.complete(text("Done"));
+    expect(await result).toMatchObject(text("Done"));
+  });
+});

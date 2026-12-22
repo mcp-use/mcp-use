@@ -427,7 +427,8 @@ async function callTool(
   const result = await connection.callTool(
     tool,
     parseMcpArguments(positionals),
-    { timeout }
+    // `timeout` alone would not limit a tool that answers with a task.
+    { timeout, maxTotalTimeout: timeout }
   );
   if (result.isError === true) {
     throw new CommandError(

@@ -7,7 +7,7 @@ import {
 } from "@/client/components/ui/resizable";
 import { useInspector } from "@/client/context/InspectorContext";
 import { MCPToolSavedEvent, captureInspectorEvent } from "@/client/telemetry";
-import type { Tool } from "@mcp-use/client/react";
+import type { DetailedTask, Tool } from "@mcp-use/client/react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronLeft, Database, Wrench } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -57,6 +57,7 @@ interface ToolsTabProps {
       maxTotalTimeout?: number;
       resetTimeoutOnProgress?: boolean;
       signal?: AbortSignal;
+      onTask?: (task: DetailedTask) => void;
     }
   ) => Promise<any>;
   readResource: (uri: string) => Promise<any>;
@@ -469,6 +470,7 @@ export function ToolsTab({
 
   const {
     isExecuting,
+    runningTask,
     copiedResult,
     executeTool,
     handleCopyResult,
@@ -760,6 +762,7 @@ export function ToolsTab({
                   toolArgs={toolArgs}
                   payloadToSend={payloadToSend}
                   isExecuting={isExecuting}
+                  runningTask={runningTask}
                   isConnected={isConnected}
                   onArgChange={handleArgChange}
                   onExecute={executeTool}
@@ -963,6 +966,7 @@ export function ToolsTab({
               toolArgs={toolArgs}
               payloadToSend={payloadToSend}
               isExecuting={isExecuting}
+              runningTask={runningTask}
               isConnected={isConnected}
               onArgChange={handleArgChange}
               onExecute={executeTool}

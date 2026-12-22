@@ -114,7 +114,11 @@ page("<name> tools describe", {
 page("<name> tools call", {
   usage: "mcp-use client <name> tools call <tool> [args...] [options]",
   summary: "Call a tool on a saved MCP server.",
-  options: [["--timeout <ms>", "Call timeout (default: 30000)"], JSON, HELP],
+  options: [
+    ["--timeout <ms>", "Call timeout, including any task (default: 30000)"],
+    JSON,
+    HELP,
+  ],
   notes: [
     "Arguments are one JSON object or key=value/key:=<json> pairs; do not mix forms.",
   ],

@@ -713,6 +713,24 @@ describe("client OAuth browser UX", () => {
     expect(mocks.logger.level).toBe("info");
   });
 
+  it("limits the whole tool call with --timeout, including a task", async () => {
+    await runClient([
+      "connect",
+      "slow",
+      "https://mcp.example.com/mcp",
+      "--no-oauth",
+    ]);
+    await expect(
+      runClient(["slow", "tools", "call", "echo", "--timeout", "500"])
+    ).resolves.toBe(0);
+
+    expect(connection.callTool).toHaveBeenCalledWith(
+      "echo",
+      {},
+      { timeout: 500, maxTotalTimeout: 500 }
+    );
+  });
+
   it("returns from the browser callback before Enter so the connection timeout cannot end the prompt", async () => {
     setStdinTty(true);
     mocks.triggerOAuth = true;
