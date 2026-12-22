@@ -40,7 +40,8 @@ async function connect(options: Partial<HttpServerConfig> = {}) {
     mcpServers: {
       test: {
         url: "http://localhost/mcp",
-        fetch: (url, init) => server.fetch(new Request(url, init)),
+        fetch: (url: string | URL, init?: RequestInit) =>
+          server.fetch(new Request(url, init)),
         ...options,
       },
     },
