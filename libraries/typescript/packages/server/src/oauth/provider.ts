@@ -5,6 +5,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import type { Context } from "hono";
 
+import type { OAuthProxyStorage } from "./proxy/storage.js";
 import type { DefinitionSecuritySchemes, ToolOAuthMode } from "../context.js";
 import type {
   McpMiddlewareFnFor,
@@ -113,6 +114,11 @@ export interface OAuthProviderHost<TUser> {
    * this machine alone.
    */
   readonly listenHost?: string | undefined;
+  /**
+   * The server's shared `storage` option. A provider that keeps state should
+   * use it when it has no store of its own.
+   */
+  readonly storage?: OAuthProxyStorage | undefined;
   /**
    * Registers a provider-owned HTTP route, such as an authorization
    * endpoint. The server mounts it ahead of the OAuth gate and of the

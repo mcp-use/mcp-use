@@ -1,0 +1,176 @@
+---
+title: "MCP Tasks"
+description: "Let a tool answer at once, finish its work in the background, and report the result later."
+icon: "list-checks"
+---
+
+<Warning>
+  MCP Tasks are experimental. The API may change in a minor release.
+</Warning>
+
+Some tools take minutes: building a report, running a migration, waiting for a
+person to approve something. With MCP Tasks, the tool answers with a task right
+away. The client then polls the task until the result is ready.
+
+mcp-use stores the task and serves the protocol. Your code runs the work.
+
+<Note>
+  Only clients that support the MCP Tasks extension can call a tool that answers
+  with a task. The mcp-use client and Inspector do not support it yet. See
+  [Support other clients](#support-other-clients).
+</Note>
+
+## Create a task
+
+Set `tasks: {}` on the server and call `ctx.tasks.create()` in the tool. Start
+the work without awaiting it, then return `result`:
+
+```ts
+import { MCPServer } from "mcp-use";
+import { z } from "zod";
+
+const server = new MCPServer({
+  name: "reports",
+  version: "1.0.0",
+  tasks: {},
+});
+
+server.tool(
+  { name: "build_report", inputSchema: z.object({ month: z.string() }) },
+  async ({ month }, ctx) => {
+    const { handle, result } = await ctx.tasks.create();
+
+    void buildReport(month, handle.signal).then(
+      (text) => handle.complete({ content: [{ type: "text", text }] }),
+      (error) => handle.fail({ code: -32603, message: String(error) }),
+    );
+
+    return result;
+  },
+);
+```
+
+The work reports back through the handle:
+
+| Member                   | Purpose                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| `status(message)`        | Set the progress message that clients see.                                               |
+| `requireInput(requests)` | Ask the user for input and wait for the answers.                                         |
+| `complete(result)`       | Finish with a tool result. For a failure the model should see, include `isError: true`.  |
+| `fail(error)`            | Finish with a JSON-RPC error.                                                            |
+| `signal`                 | Aborts when the client cancels the task, the task expires, or the server closes.         |
+
+The first final status wins. If the client cancels just before your work calls
+`complete()`, the task stays cancelled and the result is dropped.
+
+Cancelling does not stop your code. Pass `handle.signal` to the work, or check
+`handle.signal.aborted` between steps. A cancel sent to another instance takes
+up to two seconds to arrive.
+
+## Choose storage
+
+Without `storage`, tasks live in process memory. They are lost on restart, and
+other instances cannot see them. In production, pass a shared store:
+
+```ts
+import { MCPServer } from "mcp-use";
+import { upstashStorage } from "mcp-use/oauth/storage";
+
+const server = new MCPServer({
+  name: "reports",
+  version: "1.0.0",
+  storage: upstashStorage({
+    url: process.env.UPSTASH_REDIS_REST_URL!,
+    token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+  }),
+  tasks: {},
+});
+```
+
+Every adapter in [`mcp-use/oauth/storage`](/typescript/server/authentication/providers/oauth-proxy-storage)
+works: Upstash, Redis, Postgres, Firestore and Cloudflare. `oauthProxy` uses the
+same `storage` unless you give it its own. [MCP Events](/typescript/server/events)
+does not use it and keeps its `events.store` option.
+
+<Warning>
+  Task results and user input are stored as plain JSON. Do not put secrets in
+  them unless your database encrypts data at rest.
+</Warning>
+
+| Option                        | Default              | Purpose                                                     |
+| ----------------------------- | -------------------- | ----------------------------------------------------------- |
+| `tasks.storage`               | The server's `storage` | A separate store for tasks.                               |
+| `tasks.defaultTtlMs`          | `86_400_000` (24 hours) | How long a task and its result are kept after creation.  |
+| `tasks.defaultPollIntervalMs` | `5_000`              | How often clients are asked to poll.                        |
+
+Override the last two for one task with
+`ctx.tasks.create({ ttlMs, pollIntervalMs })`.
+
+## Finish a task somewhere else
+
+Shared storage keeps the task, but not the work. If the process stops, the work
+stops with it, and the task stays `working` until it expires. On serverless
+platforms, code may also stop as soon as the response is sent.
+
+For work that must survive, send the task ID to a queue and finish the task from
+the consumer:
+
+```ts
+server.tool({ name: "build_report" }, async (_params, ctx) => {
+  const task = await ctx.tasks.create();
+  await queue.send({ taskId: task.taskId });
+  return task.result;
+});
+
+// In the queue consumer, with the same server configuration:
+const task = await server.tasks.handle(job.taskId);
+await task.complete({ content: [{ type: "text", text: "Report ready" }] });
+```
+
+`server.tasks.handle()` throws if the task does not exist or has expired. It
+does not check who owns the task, so never pass it an ID that came from a user.
+
+## Ask for input
+
+`requireInput()` pauses the task until the client answers every request:
+
+```ts
+const { approval } = await handle.requireInput({
+  approval: {
+    method: "elicitation/create",
+    params: {
+      mode: "form",
+      message: "Send the report to 40 people?",
+      requestedSchema: {
+        type: "object",
+        properties: { note: { type: "string" } },
+      },
+    },
+  },
+});
+```
+
+It rejects if the task is cancelled or expires while waiting, or if the client
+did not declare support for that kind of request. Each key can be used once per
+task.
+
+## Who can see a task
+
+With OAuth, a task belongs to the user who started it. Anyone else gets "Task not
+found", including other users of the same OAuth client.
+
+A task started without signing in has no owner. Anyone who knows its random ID
+can read, answer or cancel it.
+
+## Support other clients
+
+A client that does not support Tasks gets a `-32021` error from
+`ctx.tasks.create()`. To serve those clients too, check first and answer them
+directly:
+
+```ts
+if (!ctx.client.extension("io.modelcontextprotocol/tasks")) {
+  const text = await buildReport(month, ctx.signal);
+  return { content: [{ type: "text", text }] };
+}
+```

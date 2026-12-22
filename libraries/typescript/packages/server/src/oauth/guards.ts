@@ -1,3 +1,5 @@
+import type { OAuthProxyStorage } from "./proxy/storage.js";
+
 /** @internal Narrows unknown values to plain object records. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -11,6 +13,21 @@ export function trimTrailingSlashes(value: string): string {
   let end = value.length;
   while (end > 0 && value[end - 1] === "/") end--;
   return value.slice(0, end);
+}
+
+/** @internal Checks that a value implements {@link OAuthProxyStorage}. */
+export function assertStorage(
+  storage: unknown,
+  name: string
+): asserts storage is OAuthProxyStorage {
+  if (storage === null || typeof storage !== "object") {
+    throw new TypeError(`${name} must be an object`);
+  }
+  for (const method of ["get", "set", "delete", "take", "add"]) {
+    if (typeof (storage as Record<string, unknown>)[method] !== "function") {
+      throw new TypeError(`${name} must implement ${method}()`);
+    }
+  }
 }
 
 /** @internal Checks if a URL points to localhost or a loopback address. */
