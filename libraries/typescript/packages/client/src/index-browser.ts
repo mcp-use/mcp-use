@@ -30,6 +30,8 @@ export * from "./core/config.js";
 export * from "./adapters/ai-sdk.js";
 
 export * from "./transport/base.js";
+export type { CallToolOptions } from "./transport/tasks.js";
+export type { DetailedTask } from "@modelcontextprotocol/client/ext/tasks";
 export * from "./transport/http.js";
 export * from "./utils/json-schema-validator.js";
 

@@ -17,7 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
-import type { Tool } from "@mcp-use/client/react";
+import type { DetailedTask, Tool } from "@mcp-use/client/react";
 import {
   Check,
   ChevronDown,
@@ -39,6 +39,8 @@ interface ToolExecutionPanelProps {
   toolArgs: Record<string, unknown>;
   payloadToSend?: Record<string, unknown>;
   isExecuting: boolean;
+  /** Latest state of the MCP Task that the running tool started. */
+  runningTask?: DetailedTask | null;
   isConnected: boolean;
   onArgChange: (key: string, value: string) => void;
   onExecute: () => void;
@@ -60,6 +62,7 @@ export function ToolExecutionPanel({
   toolArgs,
   payloadToSend,
   isExecuting,
+  runningTask,
   isConnected,
   onArgChange,
   onExecute,
@@ -324,6 +327,28 @@ export function ToolExecutionPanel({
               )}
             </div>
           </div>
+          {runningTask && (
+            <div
+              role="status"
+              data-testid="tool-execution-task"
+              className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+            >
+              <span className="shrink-0 font-medium">
+                {runningTask.status === "input_required"
+                  ? "Task waiting for input"
+                  : `Task ${runningTask.status}`}
+              </span>
+              {runningTask.statusMessage && (
+                <span className="truncate">{runningTask.statusMessage}</span>
+              )}
+              <span
+                className="ml-auto min-w-0 truncate font-mono"
+                title={runningTask.taskId}
+              >
+                {runningTask.taskId}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

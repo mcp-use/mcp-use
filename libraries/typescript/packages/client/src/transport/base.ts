@@ -1,6 +1,7 @@
 import type {
   CallToolResult,
   Client,
+  ClientExtension,
   ClientOptions,
   CompleteRequestParams,
   CompleteResult,
@@ -15,6 +16,13 @@ import type {
   Root,
   Tool,
 } from "@modelcontextprotocol/client";
+import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
+import {
+  TASKS_EXTENSION_ID,
+  TasksClientExtension,
+  type InputResponse,
+  type TaskInputRequest,
+} from "@modelcontextprotocol/client/ext/tasks";
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { logger } from "../utils/logging.js";
 import { isOAuthInteractionRequired } from "../auth/flow.js";
@@ -37,6 +45,7 @@ const passthroughResultSchema = {
   },
 };
 
+import { followTask, type CallToolOptions } from "./tasks.js";
 import type { ConnectionManager } from "./connection-manager.js";
 import type { ConnectorInitEventData } from "../telemetry/events.js";
 import { trackConnectorTelemetry } from "../telemetry/connector-telemetry.js";
@@ -151,6 +160,8 @@ export abstract class BaseConnector {
   private connectPromise: Promise<void> | null = null;
   private disconnectPromise: Promise<void> | null = null;
   private disconnectGeneration = 0;
+  /** Tasks extension installed on the current SDK client. */
+  private tasksExtension: TasksClientExtension | undefined;
   protected readonly opts: ConnectorInitOptions;
   protected notificationHandlers: NotificationHandler[] = [];
   protected rootsCache: Root[] = [];
@@ -430,6 +441,46 @@ export abstract class BaseConnector {
     });
     logger.debug(
       "setupElicitationHandler: Elicitation handler registered successfully"
+    );
+  }
+
+  /**
+   * Internal: the extensions for a new SDK client, with MCP Tasks added.
+   * Call once per `Client`; an extension cannot be installed twice.
+   */
+  protected createExtensions(): readonly ClientExtension[] {
+    const { extensions = [], capabilities } = this.opts.clientOptions ?? {};
+    const isTasks = ({ id }: ClientExtension) => id === TASKS_EXTENSION_ID;
+    this.tasksExtension = extensions.find(isTasks) as
+      | TasksClientExtension
+      | undefined;
+    // The SDK rejects an extension that is also declared by hand.
+    if (this.tasksExtension || capabilities?.extensions?.[TASKS_EXTENSION_ID]) {
+      return extensions;
+    }
+    this.tasksExtension = new TasksClientExtension();
+    return [...extensions, this.tasksExtension];
+  }
+
+  /** Answers an input request that a task made. */
+  private async answerInputRequest(
+    request: TaskInputRequest
+  ): Promise<InputResponse> {
+    const { onElicitation, onSampling } = this.opts;
+    if (request.method === "elicitation/create" && onElicitation) {
+      return onElicitation(
+        request.params as ElicitRequestFormParams | ElicitRequestURLParams
+      );
+    }
+    if (request.method === "sampling/createMessage" && onSampling) {
+      return (await onSampling(
+        request.params as SamplingCreateMessageParams
+      )) as InputResponse;
+    }
+    if (request.method === "roots/list") return { roots: this.getRoots() };
+    throw new SdkError(
+      SdkErrorCode.CapabilityNotSupported,
+      `Cannot answer the task's '${request.method}' request: no handler is configured for it`
     );
   }
 
@@ -758,16 +809,20 @@ export abstract class BaseConnector {
   /**
    * Calls a tool on the connected server.
    *
+   * If the tool answers with an MCP Task, this waits for the task and returns
+   * its final result. `timeout` then applies to each request; `maxTotalTimeout`
+   * limits the whole call. Aborting cancels the task.
+   *
    * @param name - Tool name.
    * @param args - Tool arguments.
-   * @param options - Per-request timeout, cancellation, and progress options.
+   * @param options - Timeout, cancellation, progress, and task update options.
    * @returns The tool result returned by the server.
    * @throws When the connector is not connected or the tool call fails.
    */
   async callTool(
     name: string,
     args: Record<string, any>,
-    options?: RequestOptions
+    options?: CallToolOptions
   ): Promise<CallToolResult> {
     if (!this.client) {
       throw new Error("MCP client is not connected");
@@ -808,11 +863,32 @@ export abstract class BaseConnector {
     }
 
     logger.debug(`Calling tool '${name}' with args`, args);
-    const res = await this.executeRequest(() =>
-      this.client!.callTool({ name, arguments: args }, enhancedOptions)
-    );
+    const request = { name, arguments: args };
+    const tasks = this.tasksExtension;
+    let res: CallToolResult;
+    if (tasks && this.protocolEra === "modern") {
+      const startedAt = Date.now();
+      const outcome = await this.executeRequest(() =>
+        tasks.callTool(request, enhancedOptions)
+      );
+      res =
+        outcome.kind === "result"
+          ? outcome.result
+          : await followTask({
+              tasks,
+              taskId: outcome.task.taskId,
+              options,
+              startedAt,
+              execute: (operation) => this.executeRequest(operation),
+              answer: (input) => this.answerInputRequest(input),
+            });
+    } else {
+      res = await this.executeRequest(() =>
+        this.client!.callTool(request, enhancedOptions)
+      );
+    }
     logger.debug(`Tool '${name}' returned`, res);
-    return res as CallToolResult;
+    return res;
   }
 
   /**
