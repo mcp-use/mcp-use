@@ -10,6 +10,11 @@ export interface KVStore {
   set(key: string, value: string): Promise<void> | void;
   remove(key: string): Promise<void> | void;
   keys(): Promise<string[]> | string[];
+  /**
+   * The name `keys()` reports for `key`. Implement it when stored names differ
+   * from the keys passed in; without it, names are taken to be the keys.
+   */
+  storedKey?(key: string): string;
 }
 
 type EncryptedEnvelope = {

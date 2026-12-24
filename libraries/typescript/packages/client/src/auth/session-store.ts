@@ -375,17 +375,11 @@ export class OAuthSessionStore {
       kind: "client_info" | "tokens"
     ): Promise<void> => {
       const key = this.getKey(kind);
-      // FileKVStore returns sanitized filenames from keys(), while other KV
-      // stores return the original key. Match either representation.
-      const prefixes = [key, key.replace(/[^a-zA-Z0-9._-]/g, "_")];
-      for (const storedKey of await this.store.keys()) {
-        if (
-          prefixes.some(
-            (prefix) =>
-              storedKey === prefix || storedKey.startsWith(`${prefix}_`)
-          )
-        ) {
-          await this.store.remove(storedKey);
+      // keys() reports stored names, which can differ from the keys passed in.
+      const base = this.store.storedKey?.(key) ?? key;
+      for (const name of await this.store.keys()) {
+        if (name === base || name.startsWith(`${base}_`)) {
+          await this.store.remove(name);
         }
       }
     };
