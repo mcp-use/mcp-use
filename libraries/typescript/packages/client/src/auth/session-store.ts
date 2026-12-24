@@ -374,10 +374,12 @@ export class OAuthSessionStore {
     const removeCredentialKeys = async (
       kind: "client_info" | "tokens"
     ): Promise<void> => {
-      const prefix = `${this.getKey(kind)}_`;
-      for (const key of await this.store.keys()) {
-        if (key === this.getKey(kind) || key.startsWith(prefix)) {
-          await this.store.remove(key);
+      const key = this.getKey(kind);
+      // keys() reports stored names, which can differ from the keys passed in.
+      const base = this.store.storedKey?.(key) ?? key;
+      for (const name of await this.store.keys()) {
+        if (name === base || name.startsWith(`${base}_`)) {
+          await this.store.remove(name);
         }
       }
     };

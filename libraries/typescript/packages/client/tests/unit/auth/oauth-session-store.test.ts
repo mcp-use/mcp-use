@@ -5,11 +5,15 @@
  *   pnpm --filter mcp-use test:unit -- tests/unit/auth/session-store.test.ts
  */
 
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   OAuthSessionStore,
   type OAuthSessionStoreOptions,
 } from "../../../src/auth/session-store.js";
+import { FileKVStore } from "../../../src/auth/storage-file.js";
 import type { KVStore } from "../../../src/auth/storage.js";
 import type { StoredState } from "../../../src/auth/session-store.js";
 
@@ -333,6 +337,75 @@ describe("OAuthSessionStore", () => {
       expect(kv.get(session.getKey("client_info"))).toBe("client");
       expect(kv.get(session.getKey("code_verifier"))).toBeNull();
       expect(kv.get(session.getKey("last_auth_url"))).toBe("auth");
+    });
+  });
+
+  describe("invalidateCredentials() across storage key prefixes", () => {
+    const issuer = "https://auth.example.com";
+    const clientInfo = { client_id: "cid", issuer };
+    const tokens = { access_token: "A", token_type: "Bearer", issuer };
+    let baseDir: string;
+
+    beforeEach(() => {
+      baseDir = mkdtempSync(join(tmpdir(), "mcp-use-session-"));
+    });
+
+    afterEach(() => {
+      rmSync(baseDir, { recursive: true, force: true });
+    });
+
+    async function signIn(
+      kv: KVStore,
+      storageKeyPrefix?: string
+    ): Promise<OAuthSessionStore> {
+      const session = new OAuthSessionStore(
+        SERVER_URL,
+        { ...DEFAULT_OPTS, storageKeyPrefix },
+        kv
+      );
+      await session.saveClientInformation(clientInfo, { issuer });
+      await session.saveTokens(tokens, { issuer });
+      return session;
+    }
+
+    // `undefined` uses the default prefix, whose colon is not kept in file names.
+    describe.each([undefined, "app"])("on disk with prefix %s", (prefix) => {
+      it.each([
+        { scope: "all", keepsTokens: false, keepsClient: false },
+        { scope: "registration", keepsTokens: false, keepsClient: false },
+        { scope: "tokens", keepsTokens: false, keepsClient: true },
+        { scope: "client", keepsTokens: true, keepsClient: false },
+      ] as const)(
+        "$scope removes only its credentials",
+        async ({ scope, keepsTokens, keepsClient }) => {
+          const kv = new FileKVStore("server", baseDir);
+          const session = await signIn(kv, prefix);
+
+          await session.invalidateCredentials(scope);
+
+          for (const ctx of [undefined, { issuer }]) {
+            expect((await session.tokens(ctx))?.access_token).toBe(
+              keepsTokens ? "A" : undefined
+            );
+            expect((await session.clientInformation(ctx))?.client_id).toBe(
+              keepsClient ? "cid" : undefined
+            );
+          }
+        }
+      );
+    });
+
+    it("keeps another client's credentials when only punctuation differs", async () => {
+      const kv = new MemoryKVStore();
+      const colon = await signIn(kv, "mcp:auth");
+      const underscore = await signIn(kv, "mcp_auth");
+
+      await colon.invalidateCredentials("all");
+
+      expect(await colon.tokens()).toBeUndefined();
+      expect(await colon.clientInformation()).toBeUndefined();
+      expect((await underscore.tokens())?.access_token).toBe("A");
+      expect((await underscore.clientInformation())?.client_id).toBe("cid");
     });
   });
 
