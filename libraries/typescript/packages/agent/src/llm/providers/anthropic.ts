@@ -21,6 +21,35 @@ const DEFAULT_ENDPOINT = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_MAX_TOKENS = 4096;
 
+function formatStopDetails(stopDetails: unknown): string {
+  if (!stopDetails || typeof stopDetails !== "object") return "";
+  const details = stopDetails as Record<string, unknown>;
+  if (typeof details.explanation === "string" && details.explanation.trim()) {
+    return details.explanation.trim();
+  }
+  if (typeof details.category === "string" && details.category.trim()) {
+    return `category: ${details.category.trim()}`;
+  }
+  return "";
+}
+
+function formatUnexpectedStopError(
+  stopReason: unknown,
+  stopDetails: unknown,
+  hasContent: boolean
+): string | null {
+  if (stopReason === "refusal") {
+    const detail = formatStopDetails(stopDetails);
+    return detail
+      ? `Anthropic refused the request: ${detail}`
+      : "Anthropic refused the request.";
+  }
+  if (stopReason === "max_tokens" && !hasContent) {
+    return 'Anthropic stopped with reason "max_tokens" before producing any output.';
+  }
+  return null;
+}
+
 function buildImageBlock(p: ContentPart) {
   if (p.type !== "image") return null;
   if (p.data && p.mimeType) {
@@ -192,6 +221,10 @@ export async function* streamChat(
     }
   >();
   let usage: TokenUsage | undefined;
+  let stopReason: string | undefined;
+  let stopDetails: unknown;
+  let hasContent = false;
+  let emittedStopError = false;
 
   for await (const ev of parseSSE(res.body, signal)) {
     let parsed: any;
@@ -204,6 +237,12 @@ export async function* streamChat(
     if (t === "message_start") {
       usage = tokenUsageFromRecord(parsed?.message?.usage);
     } else if (t === "message_delta") {
+      if (typeof parsed?.delta?.stop_reason === "string") {
+        stopReason = parsed.delta.stop_reason;
+      }
+      if (parsed?.delta?.stop_details !== undefined) {
+        stopDetails = parsed.delta.stop_details;
+      }
       const deltaUsage = tokenUsageFromRecord(parsed?.usage);
       if (deltaUsage) {
         // `message_delta` carries `output_tokens` only. A spread merge replaced the input
@@ -217,6 +256,7 @@ export async function* streamChat(
       const idx = parsed.index as number;
       const cb = parsed.content_block ?? {};
       if (cb.type === "tool_use") {
+        hasContent = true;
         blocks.set(idx, {
           kind: "tool_use",
           id: cb.id,
@@ -245,6 +285,7 @@ export async function* streamChat(
       const entry = blocks.get(idx);
       if (!entry) continue;
       if (d.type === "text_delta" && typeof d.text === "string") {
+        if (d.text.length > 0) hasContent = true;
         yield { type: "text-delta", delta: d.text };
       } else if (
         d.type === "input_json_delta" &&
@@ -301,11 +342,32 @@ export async function* streamChat(
             : billed;
         yield { type: "usage", usage: { ...usage, totalTokens } };
       }
+      const stopError = formatUnexpectedStopError(
+        stopReason,
+        stopDetails,
+        hasContent
+      );
+      if (stopError) {
+        emittedStopError = true;
+        yield { type: "error", message: stopError };
+        return;
+      }
     } else if (t === "error") {
       yield {
         type: "error",
         message: parsed?.error?.message ?? "Anthropic stream error",
       };
+    }
+  }
+  if (!emittedStopError) {
+    const stopError = formatUnexpectedStopError(
+      stopReason,
+      stopDetails,
+      hasContent
+    );
+    if (stopError) {
+      yield { type: "error", message: stopError };
+      return;
     }
   }
   yield { type: "done" };
@@ -353,6 +415,14 @@ export async function chat(params: ChatParams): Promise<{
             : {},
       });
     }
+  }
+  const stopError = formatUnexpectedStopError(
+    json?.stop_reason,
+    json?.stop_details,
+    text.length > 0 || toolCalls.length > 0
+  );
+  if (stopError) {
+    throw new Error(stopError);
   }
   return { text, toolCalls };
 }
