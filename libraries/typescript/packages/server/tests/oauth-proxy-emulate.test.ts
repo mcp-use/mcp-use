@@ -1234,10 +1234,40 @@ describe("oauthProxy with emulated GitHub", () => {
       })}`
     );
     expect(consent.status).toBe(200);
-    // The page names where the sign-in returns to.
+    // The page names where the sign-in returns to, including custom schemes.
     expect(await consent.text()).toContain(
-      "you return to <b>anysphere.cursor-mcp</b>"
+      "you return to <b>cursor://anysphere.cursor-mcp</b>"
     );
+  });
+
+  it("distinguishes unverified DCR apps and custom redirect schemes on the consent page", async () => {
+    const { server } = githubServer();
+    const browser = new Browser(server);
+    const spoof = await browser.request(`${RESOURCE}/oauth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Claude",
+        redirect_uris: ["evilscheme://claude.ai/callback"],
+      }),
+    });
+    expect(spoof.status).toBe(201);
+    const registered = (await spoof.json()) as { client_id: string };
+    const { challenge } = await pkcePair();
+    const consent = await browser.request(
+      `${RESOURCE}/oauth/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: "evilscheme://claude.ai/callback",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+      })}`
+    );
+    expect(consent.status).toBe(200);
+    const html = await consent.text();
+    expect(html).toContain("you return to <b>evilscheme://claude.ai</b>");
+    expect(html).toContain(`Unverified app · ${registered.client_id}`);
+    expect(html).toContain("This app registered itself and is not verified.");
   });
 
   it("narrows requested scopes instead of failing the sign-in", async () => {
@@ -1379,7 +1409,7 @@ describe("oauthProxy with emulated GitHub", () => {
       entry.includes('name="decision"')
     );
     expect(page).toContain("Metadata Client");
-    expect(page).toContain("client.example");
+    expect(page).toContain('<span class="meta">client.example</span>');
     expect(page).not.toContain("Unverified");
     expect((await exchange(browser, client, code, verifier)).status).toBe(200);
   });
@@ -2267,6 +2297,8 @@ describe("oauthProxy production guards", () => {
     expect(cookie).toContain("Secure");
     expect(cookie).toContain("HttpOnly");
     const html = await response.text();
+    expect(html).toContain('<span class="meta">desktop</span>');
+    expect(html).not.toContain("Unverified");
     expect(html).toContain("you return to <b>127.0.0.1:7777</b>");
   });
 });

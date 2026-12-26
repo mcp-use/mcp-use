@@ -1512,7 +1512,10 @@ async function formBody(c: Context): Promise<URLSearchParams> {
 
 function redirectHost(uri: string): string {
   const url = new URL(uri);
-  return url.host !== "" ? url.host : `${url.protocol}//`;
+  if (url.protocol === "https:" || url.protocol === "http:") {
+    return url.host;
+  }
+  return `${url.protocol}//${url.host}`;
 }
 
 function seconds(): number {
