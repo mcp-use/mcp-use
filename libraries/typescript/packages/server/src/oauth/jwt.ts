@@ -10,6 +10,7 @@ import {
   type JWTVerifyGetKey,
 } from "jose";
 
+import { oauthEnvironmentValue } from "./environment.js";
 import { invalidToken } from "./errors.js";
 import { isLocalhost, isRecord } from "./guards.js";
 
@@ -113,7 +114,7 @@ export function createJwtVerifier(
           throw error;
         }
         if (isCredentialFailure(error)) {
-          if (process.env["MCP_USE_OAUTH_DEBUG"]) {
+          if (isOAuthDebugEnabled()) {
             logJwtFailure(token, error);
           }
           throw invalidToken("JWT verification failed", error);
@@ -386,6 +387,13 @@ const JWT_DEBUG_CLAIMS = [
   "jti",
 ] as const;
 
+function isOAuthDebugEnabled(): boolean {
+  const value = oauthEnvironmentValue("MCP_USE_OAUTH_DEBUG")
+    ?.trim()
+    .toLowerCase();
+  return value === "1" || value === "true";
+}
+
 function debugErrorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -405,9 +413,8 @@ function logJwtFailure(token: string, error: unknown): void {
     const segments = token.split(".");
     console.error(`[oauth-debug] token segments: ${segments.length}`);
     if (segments.length !== 3) {
-      const preview = token.length > 12 ? `${token.slice(0, 12)}…` : token;
       console.error(
-        `[oauth-debug] non-JWT token preview=${preview} length=${token.length}`
+        `[oauth-debug] non-JWT token segments=${segments.length} length=${token.length}`
       );
       return;
     }

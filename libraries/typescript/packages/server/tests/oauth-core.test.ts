@@ -5,7 +5,7 @@ import {
   type OAuthMetadata,
 } from "@modelcontextprotocol/server";
 import { SignJWT } from "jose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   resolveConfiguredOAuthResource,
@@ -617,5 +617,76 @@ describe("OAuth core", () => {
         basePath: "/mcp",
       })
     ).toBeUndefined();
+  });
+
+  it("rejects invalid JWTs with OAuthError when global process is unavailable", async () => {
+    const verifier = createJwtVerifier({
+      issuer: metadata.issuer,
+      jwksUrl: new URL("https://issuer.example.com/.well-known/jwks.json"),
+      resource: canonicalResource,
+      key: new TextEncoder().encode("0123456789abcdef0123456789abcdef"),
+      algorithms: ["HS256"],
+    });
+
+    vi.stubGlobal("process", undefined);
+    try {
+      await expect(
+        verifier.verifyAccessToken("not-a-jwt")
+      ).rejects.toMatchObject({
+        code: OAuthErrorCode.InvalidToken,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("ignores falsy MCP_USE_OAUTH_DEBUG values and never logs non-JWT bearer token contents", async () => {
+    const verifier = createJwtVerifier({
+      issuer: metadata.issuer,
+      jwksUrl: new URL("https://issuer.example.com/.well-known/jwks.json"),
+      resource: canonicalResource,
+      key: new TextEncoder().encode("0123456789abcdef0123456789abcdef"),
+      algorithms: ["HS256"],
+    });
+
+    const originalDebug = process.env["MCP_USE_OAUTH_DEBUG"];
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const disabledValue of ["0", "false", ""]) {
+        process.env["MCP_USE_OAUTH_DEBUG"] = disabledValue;
+        errorSpy.mockClear();
+        await expect(
+          verifier.verifyAccessToken("tok_secret_123")
+        ).rejects.toMatchObject({
+          code: OAuthErrorCode.InvalidToken,
+        });
+        expect(errorSpy).not.toHaveBeenCalled();
+      }
+
+      const secretToken = "sk_live_1234567890abcdef";
+      process.env["MCP_USE_OAUTH_DEBUG"] = "1";
+      errorSpy.mockClear();
+      await expect(
+        verifier.verifyAccessToken(secretToken)
+      ).rejects.toMatchObject({
+        code: OAuthErrorCode.InvalidToken,
+      });
+
+      const logged = errorSpy.mock.calls
+        .map((args) => args.join(" "))
+        .join("\n");
+      expect(logged).toContain(
+        `[oauth-debug] non-JWT token segments=1 length=${secretToken.length}`
+      );
+      expect(logged).not.toContain(secretToken);
+      expect(logged).not.toContain(secretToken.slice(0, 12));
+    } finally {
+      if (originalDebug === undefined) {
+        delete process.env["MCP_USE_OAUTH_DEBUG"];
+      } else {
+        process.env["MCP_USE_OAUTH_DEBUG"] = originalDebug;
+      }
+      errorSpy.mockRestore();
+    }
   });
 });
