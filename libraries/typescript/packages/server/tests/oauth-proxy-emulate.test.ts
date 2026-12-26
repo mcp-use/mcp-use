@@ -1265,6 +1265,7 @@ describe("oauthProxy with emulated GitHub", () => {
     );
     expect(consent.status).toBe(200);
     const html = await consent.text();
+    expect(html).toContain("<b>Claude</b>");
     expect(html).toContain("you return to <b>evilscheme://claude.ai</b>");
     expect(html).toContain(`Unverified app · ${registered.client_id}`);
     expect(html).toContain("This app registered itself and is not verified.");
