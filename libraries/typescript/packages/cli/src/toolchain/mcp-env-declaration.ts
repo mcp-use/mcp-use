@@ -41,7 +41,9 @@ function declarationImportPath(cwd: string, entry: string): string {
   if (extension !== runtimeExtension) {
     importPath = `${importPath.slice(0, -extension.length)}${runtimeExtension}`;
   }
-  return importPath.startsWith(".") ? importPath : `./${importPath}`;
+  return importPath.startsWith("./") || importPath.startsWith("../")
+    ? importPath
+    : `./${importPath}`;
 }
 
 /** Build the stable declaration contents for a discovered server entry. */
