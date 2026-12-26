@@ -76,6 +76,15 @@ export function renderDefaultConsentPage(props: ConsentPageProps): string {
   const clientName = props.client.name ?? "An app";
   const upstream = escapeHtml(props.upstream);
   const target = escapeHtml(props.serverHost);
+  const redirectTarget = escapeHtml(props.redirectHost);
+  const clientDetails = !props.client.verified
+    ? `Unverified app · ${escapeHtml(props.client.id)}`
+    : props.client.host !== undefined
+      ? escapeHtml(props.client.host)
+      : escapeHtml(props.client.id);
+  const note = !props.client.verified
+    ? `This app registered itself and is not verified. Continue only if you trust <b>${redirectTarget}</b>. You will sign in with ${upstream}, and the app can then use ${target} as you.`
+    : `You will sign in with ${upstream}. The app can then use ${target} as you.`;
   const scopes =
     props.scopes.length === 0
       ? ""
@@ -86,12 +95,12 @@ export function renderDefaultConsentPage(props: ConsentPageProps): string {
     `Allow ${clientName}?`,
     `<h1>Allow <span>${escapeHtml(clientName)}</span> to connect to ${target}?</h1>
 <dl>
-<dt>App</dt><dd><b>${escapeHtml(clientName)}</b></dd>
-<dt>Returns to</dt><dd>After sign-in, you return to <b>${escapeHtml(props.redirectHost)}</b>.</dd>
+<dt>App</dt><dd><b>${escapeHtml(clientName)}</b><span class="meta">${clientDetails}</span></dd>
+<dt>Returns to</dt><dd>After sign-in, you return to <b>${redirectTarget}</b>.</dd>
 <dt>Signs in with</dt><dd><b>${upstream}</b></dd>
 ${scopes}
 </dl>
-<p class="note">You will sign in with ${upstream}. The app can then use ${target} as you.</p>
+<p class="note">${note}</p>
 <form method="post" action="${escapeHtml(props.form.action)}">
   <div class="actions">
     <button type="submit" name="decision" value="deny" class="secondary">Deny</button>
@@ -158,6 +167,7 @@ dl{margin:20px 0 0;display:grid;grid-template-columns:minmax(78px,auto) 1fr;gap:
 dt,dd{margin:0;padding:11px 0;border-bottom:1px solid var(--line);font-size:.9rem}
 dt{color:var(--muted)}
 dd{min-width:0;overflow-wrap:anywhere}
+.meta{display:block;margin-top:2px;font-size:.82rem;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 10px;border-radius:9999px;background:var(--chip);border:1px solid var(--chip-line)}
 .lead{margin-top:10px;text-align:center;color:var(--muted)}
