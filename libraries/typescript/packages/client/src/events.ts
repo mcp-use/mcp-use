@@ -7,7 +7,12 @@
  * @packageDocumentation
  */
 
-import { encodeMcpHeaderValue } from "./transport/mcp-param-headers.js";
+import {
+  buildMcpParamHeaders,
+  encodeMcpHeaderValue,
+  xMcpHeaderViolation,
+} from "./transport/mcp-param-headers.js";
+import { logger } from "./utils/logging.js";
 
 /**
  * Extension id of the official MCP Events extension.
@@ -236,7 +241,20 @@ export async function getEventsCatalog(
   const meta = result._meta?.[MCP_USE_EVENTS_META_KEY] as
     | { insecure?: unknown }
     | undefined;
-  return { events: result.events ?? [], insecure: meta?.insecure === true };
+  // Streamable HTTP: an event type whose x-mcp-header annotations break the
+  // transport's rules cannot be subscribed to with the right headers, so it
+  // is left out, with a warning naming it.
+  const events = (result.events ?? []).filter((event) => {
+    const violation = xMcpHeaderViolation(event.inputSchema);
+    if (violation !== undefined) {
+      logger.warn(
+        `[mcp-use] leaving event type '${event.name}' out of events/list: invalid x-mcp-header declaration — ${violation}`
+      );
+      return false;
+    }
+    return true;
+  });
+  return { events, insecure: meta?.insecure === true };
 }
 
 /**
@@ -264,9 +282,56 @@ export async function pollEvents<T = unknown>(
   })) as PollResult<T>;
 }
 
+/** `events/*` methods that carry the event's arguments (and so its `Mcp-Param-*` headers). */
+const EVENTS_ARGUMENT_METHODS = new Set([
+  "events/poll",
+  "events/stream",
+  "events/subscribe",
+  "events/unsubscribe",
+]);
+
+type EventsRpcMessage = {
+  method?: unknown;
+  params?: { name?: unknown; arguments?: unknown };
+  result?: { events?: unknown };
+};
+
+function parseEventsMessages(text: string): EventsRpcMessage[] {
+  const payloads: string[] = [];
+  if (/^\s*(event|data|id|retry):/m.test(text)) {
+    for (const block of text.split(/\r?\n\r?\n/)) {
+      const data = block
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /, ""))
+        .join("\n");
+      if (data) payloads.push(data);
+    }
+  } else {
+    payloads.push(text);
+  }
+  const out: EventsRpcMessage[] = [];
+  for (const payload of payloads) {
+    try {
+      const parsed = JSON.parse(payload) as unknown;
+      for (const m of Array.isArray(parsed) ? parsed : [parsed]) {
+        if (m !== null && typeof m === "object")
+          out.push(m as EventsRpcMessage);
+      }
+    } catch {
+      // not JSON-RPC
+    }
+  }
+  return out;
+}
+
 /**
  * Set `Mcp-Name` on outgoing `events/*` requests (SEP-2243), which the SDK
- * client does not do for custom methods. Wraps a Streamable HTTP fetch.
+ * client does not do for custom methods, and `Mcp-Param-{Name}` for the
+ * arguments the event type annotates with `x-mcp-header`. The annotations
+ * are learned from the `events/list` responses that pass through (JSON or
+ * SSE); a type that was never listed gets no `Mcp-Param` headers. Wraps a
+ * Streamable HTTP fetch.
  *
  * Experimental: MCP Events may change in a minor release.
  *
@@ -274,29 +339,66 @@ export async function pollEvents<T = unknown>(
  * @param base - The fetch to wrap.
  */
 export function withEventsHeaders(base: typeof fetch): typeof fetch {
-  return (input, init) => {
+  /** Event name to its `inputSchema`, from `events/list` responses. */
+  const schemas = new Map<string, unknown>();
+  return async (input, init) => {
     const body = init?.body;
+    let messages: EventsRpcMessage[] = [];
     if (typeof body === "string" && body.includes('"events/')) {
-      try {
-        const m = JSON.parse(body) as {
-          method?: unknown;
-          params?: { name?: unknown };
-        };
-        const name = m.params?.name;
-        if (
-          typeof m.method === "string" &&
-          m.method.startsWith("events/") &&
-          typeof name === "string"
-        ) {
-          const headers = new Headers(init?.headers);
-          headers.set("mcp-name", encodeMcpHeaderValue(name));
-          return base(input, { ...init, headers });
+      messages = parseEventsMessages(body).filter(
+        (m) => typeof m.method === "string" && m.method.startsWith("events/")
+      );
+    }
+    let nextInit = init;
+    const headers = new Headers(init?.headers);
+    let changed = false;
+    for (const m of messages) {
+      const name = m.params?.name;
+      if (typeof name !== "string") continue;
+      headers.set("mcp-name", encodeMcpHeaderValue(name));
+      changed = true;
+      if (
+        EVENTS_ARGUMENT_METHODS.has(m.method as string) &&
+        schemas.has(name)
+      ) {
+        const args = m.params?.arguments;
+        const params = buildMcpParamHeaders(
+          schemas.get(name),
+          args !== null && typeof args === "object"
+            ? (args as Record<string, unknown>)
+            : undefined
+        );
+        for (const [header, value] of Object.entries(params)) {
+          headers.set(header, value);
         }
-      } catch {
-        // not JSON-RPC; send as is
       }
     }
-    return base(input, init);
+    if (changed) nextInit = { ...init, headers };
+    const response = await base(input, nextInit);
+    if (messages.some((m) => m.method === "events/list")) {
+      try {
+        const text = await response.clone().text();
+        for (const m of parseEventsMessages(text)) {
+          const events = m.result?.events;
+          if (!Array.isArray(events)) continue;
+          for (const e of events as Array<{
+            name?: unknown;
+            inputSchema?: unknown;
+          }>) {
+            if (
+              e !== null &&
+              typeof e === "object" &&
+              typeof e.name === "string"
+            ) {
+              schemas.set(e.name, e.inputSchema);
+            }
+          }
+        }
+      } catch {
+        // unreadable body; leave the catalog as it was
+      }
+    }
+    return response;
   };
 }
 

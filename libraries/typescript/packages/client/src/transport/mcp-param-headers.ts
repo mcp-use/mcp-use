@@ -159,3 +159,100 @@ export function buildMcpParamHeaders(
   }
   return headers;
 }
+
+const NON_REACHABLE_SUBSCHEMA_KEYWORDS = [
+  "items",
+  "prefixItems",
+  "additionalProperties",
+  "unevaluatedProperties",
+  "additionalItems",
+  "unevaluatedItems",
+  "contains",
+  "propertyNames",
+  "oneOf",
+  "anyOf",
+  "allOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+  "patternProperties",
+];
+const OBJECT_VALUED_SUBSCHEMA_KEYWORDS = new Set([
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+  "patternProperties",
+]);
+
+/** Types an `x-mcp-header` property may have and still be mirrored. */
+const MIRRORABLE_TYPES = new Set(["string", "integer", "boolean", "number"]);
+
+/**
+ * Why a schema's `x-mcp-header` annotations break the Streamable HTTP rules,
+ * or `undefined` when every annotation is valid (or there is none).
+ *
+ * An annotation is invalid when it is not on a property reached through a
+ * chain of `properties` keys, its name is not a non-empty RFC 9110 token,
+ * the property is not primitive-typed, or a name is repeated
+ * (case-insensitively).
+ */
+export function xMcpHeaderViolation(schema: unknown): string | undefined {
+  const seen = new Map<string, string>();
+  const visit = (
+    node: unknown,
+    path: string[],
+    reachable: boolean
+  ): string | undefined => {
+    if (node === null || typeof node !== "object" || Array.isArray(node))
+      return undefined;
+    const s = node as Record<string, unknown>;
+    if (X_MCP_HEADER_KEY in s) {
+      const where = path.length > 0 ? path.join(".") : "<root>";
+      if (!reachable || path.length === 0)
+        return `${where}: x-mcp-header is only permitted on properties reached through 'properties'`;
+      const raw = s[X_MCP_HEADER_KEY];
+      if (typeof raw !== "string" || raw.length === 0)
+        return `${where}: x-mcp-header must be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw))
+        return `${where}: x-mcp-header '${raw}' is not a valid header name`;
+      if (typeof s.type !== "string" || !MIRRORABLE_TYPES.has(s.type))
+        return `${where}: x-mcp-header is only permitted on primitive-typed properties`;
+      const prior = seen.get(raw.toLowerCase());
+      if (prior !== undefined)
+        return `x-mcp-header '${raw}' is declared more than once (also '${prior}')`;
+      seen.set(raw.toLowerCase(), raw);
+    }
+    const properties = s.properties;
+    if (
+      properties !== null &&
+      typeof properties === "object" &&
+      !Array.isArray(properties)
+    ) {
+      for (const [key, child] of Object.entries(properties)) {
+        const fault = visit(child, [...path, key], reachable);
+        if (fault !== undefined) return fault;
+      }
+    }
+    for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
+      const sub = s[k];
+      if (sub === undefined) continue;
+      const branches = Array.isArray(sub)
+        ? sub
+        : sub !== null &&
+            typeof sub === "object" &&
+            OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k)
+          ? Object.values(sub)
+          : [sub];
+      for (const branch of branches) {
+        const fault = visit(branch, [...path, `<${k}>`], false);
+        if (fault !== undefined) return fault;
+      }
+    }
+    return undefined;
+  };
+  return visit(schema, [], true);
+}
