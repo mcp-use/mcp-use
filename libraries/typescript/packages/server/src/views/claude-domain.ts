@@ -44,8 +44,9 @@ export function isClaudeClient(
  * Derive the `*.claudemcpcontent.com` domain Claude expects for an MCP endpoint.
  *
  * The subdomain is the first 32 hex characters of the SHA-256 digest of the
- * endpoint string verbatim, path included. Idempotent: a value that
- * already ends in the Claude suffix is returned unchanged.
+ * endpoint string verbatim, path included. Idempotent: a value matching
+ * `<32-hex>.claudemcpcontent.com` (case-insensitive) is returned unchanged;
+ * other values that only end with the suffix are still hashed.
  *
  * @param domain - Full public MCP endpoint URL, verbatim, or a computed domain.
  * @returns The hashed Claude resource domain.
@@ -82,7 +83,8 @@ export async function computeClaudeResourceDomain(
  * no per-request client identity.
  * @param mcpEndpoint - Full public MCP endpoint, including its path. When
  * unavailable, retains the legacy behavior of hashing the authored domain.
- * An already computed Claude domain is preserved for compatibility.
+ * An already computed `<32-hex>.claudemcpcontent.com` domain (case-insensitive)
+ * is preserved for compatibility.
  * @returns Resource `_meta` to send on the wire.
  */
 export async function applyClaudeResourceDomain(
