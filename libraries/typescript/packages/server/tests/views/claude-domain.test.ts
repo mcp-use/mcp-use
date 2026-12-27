@@ -40,6 +40,22 @@ describe("Claude resource domains", () => {
     await expect(computeClaudeResourceDomain(domain)).resolves.toBe(domain);
   });
 
+  it("hashes URLs and non-digest values that only end with the Claude suffix", async () => {
+    await expect(
+      computeClaudeResourceDomain(
+        "https://example.com/mcp?x=.claudemcpcontent.com"
+      )
+    ).resolves.toBe("3e25a5de320dde66c9ba8fd0e159d587.claudemcpcontent.com");
+    await expect(
+      computeClaudeResourceDomain(
+        "https://example.com/mcp?x=c3d80a4ed901ee05b21755a88273b4a4.claudemcpcontent.com"
+      )
+    ).resolves.toBe("4f04f172ad760e9811e09fe29a671a63.claudemcpcontent.com");
+    await expect(
+      computeClaudeResourceDomain("not-a-hash.claudemcpcontent.com")
+    ).resolves.toBe("b7ee90b8efd899855626b59b69203852.claudemcpcontent.com");
+  });
+
   it("rewrites only ui.domain for Claude while preserving other metadata", async () => {
     const meta = {
       "mcp-use/propsSchema": { message: { type: "string" } },
@@ -162,6 +178,28 @@ describe("UI origin and MCP endpoint identity", () => {
       "https://different.example/mcp"
     );
     expect(result["ui"]).toEqual({ domain });
+  });
+
+  it("hashes endpoints and authored domains whose suffix merely matches .claudemcpcontent.com", async () => {
+    const fromEndpoint = await applyClaudeResourceDomain(
+      { ui: { domain: "https://website.example.com" } },
+      { name: "Claude" },
+      undefined,
+      "https://example.com/mcp?x=.claudemcpcontent.com"
+    );
+    expect(fromEndpoint["ui"]).toEqual({
+      domain: "3e25a5de320dde66c9ba8fd0e159d587.claudemcpcontent.com",
+    });
+
+    const fromAuthored = await applyClaudeResourceDomain(
+      { ui: { domain: "https://example.com/mcp?x=.claudemcpcontent.com" } },
+      { name: "Claude" },
+      undefined,
+      "https://example.com/mcp"
+    );
+    expect(fromAuthored["ui"]).toEqual({
+      domain: "c3d80a4ed901ee05b21755a88273b4a4.claudemcpcontent.com",
+    });
   });
 
   it("does not opt an undeclared view into a dedicated domain", async () => {

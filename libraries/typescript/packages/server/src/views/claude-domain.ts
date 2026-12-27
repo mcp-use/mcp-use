@@ -5,13 +5,22 @@ import { UI_META_KEY } from "./constants.js";
 /**
  * Suffix of the sandbox origin Claude serves view resources from.
  *
- * A domain already ending in this suffix is a computed value, so hashing is
- * idempotent.
+ * Only a 32-hex-character subdomain with this suffix is treated as an already
+ * computed value so hashing stays idempotent without skipping full URLs.
  */
 const CLAUDE_RESOURCE_DOMAIN_SUFFIX = ".claudemcpcontent.com";
 
 /** Number of leading hex characters of the digest used as the subdomain. */
 const CLAUDE_RESOURCE_DOMAIN_HASH_LENGTH = 32;
+
+const CLAUDE_RESOURCE_DOMAIN_PATTERN = new RegExp(
+  `^[0-9a-f]{${CLAUDE_RESOURCE_DOMAIN_HASH_LENGTH}}${CLAUDE_RESOURCE_DOMAIN_SUFFIX.replaceAll(".", "\\.")}$`,
+  "i"
+);
+
+function isComputedClaudeResourceDomain(domain: string): boolean {
+  return CLAUDE_RESOURCE_DOMAIN_PATTERN.test(domain);
+}
 
 /**
  * Whether the requesting client is a Claude host.
@@ -44,7 +53,7 @@ export function isClaudeClient(
 export async function computeClaudeResourceDomain(
   domain: string
 ): Promise<string> {
-  if (domain.endsWith(CLAUDE_RESOURCE_DOMAIN_SUFFIX)) {
+  if (isComputedClaudeResourceDomain(domain)) {
     return domain;
   }
 
@@ -107,7 +116,7 @@ export async function applyClaudeResourceDomain(
     [UI_META_KEY]: {
       ...(ui as Record<string, unknown>),
       domain: await computeClaudeResourceDomain(
-        domain.endsWith(CLAUDE_RESOURCE_DOMAIN_SUFFIX)
+        isComputedClaudeResourceDomain(domain)
           ? domain
           : (mcpEndpoint ?? domain)
       ),
