@@ -411,13 +411,13 @@ function logJwtFailure(token: string, error: unknown): void {
     }
 
     const segments = token.split(".");
-    console.error(`[oauth-debug] token segments: ${segments.length}`);
     if (segments.length !== 3) {
       console.error(
         `[oauth-debug] non-JWT token segments=${segments.length} length=${token.length}`
       );
       return;
     }
+    console.error(`[oauth-debug] token segments: ${segments.length}`);
 
     function decodeSegment(segment: string, label: string): string | undefined {
       try {

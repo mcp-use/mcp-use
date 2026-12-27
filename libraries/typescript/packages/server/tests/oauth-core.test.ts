@@ -664,22 +664,25 @@ describe("OAuth core", () => {
       }
 
       const secretToken = "sk_live_1234567890abcdef";
-      process.env["MCP_USE_OAUTH_DEBUG"] = "1";
-      errorSpy.mockClear();
-      await expect(
-        verifier.verifyAccessToken(secretToken)
-      ).rejects.toMatchObject({
-        code: OAuthErrorCode.InvalidToken,
-      });
+      for (const enabledValue of ["1", "true", "TRUE", " true "]) {
+        process.env["MCP_USE_OAUTH_DEBUG"] = enabledValue;
+        errorSpy.mockClear();
+        await expect(
+          verifier.verifyAccessToken(secretToken)
+        ).rejects.toMatchObject({
+          code: OAuthErrorCode.InvalidToken,
+        });
 
-      const logged = errorSpy.mock.calls
-        .map((args) => args.join(" "))
-        .join("\n");
-      expect(logged).toContain(
-        `[oauth-debug] non-JWT token segments=1 length=${secretToken.length}`
-      );
-      expect(logged).not.toContain(secretToken);
-      expect(logged).not.toContain(secretToken.slice(0, 12));
+        const logged = errorSpy.mock.calls
+          .map((args) => args.join(" "))
+          .join("\n");
+        expect(errorSpy).toHaveBeenCalled();
+        expect(logged).toContain(
+          `[oauth-debug] non-JWT token segments=1 length=${secretToken.length}`
+        );
+        expect(logged).not.toContain(secretToken);
+        expect(logged).not.toContain(secretToken.slice(0, 12));
+      }
     } finally {
       if (originalDebug === undefined) {
         delete process.env["MCP_USE_OAUTH_DEBUG"];
