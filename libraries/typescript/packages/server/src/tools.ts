@@ -1,3 +1,4 @@
+import type { TaskContext, TaskResult } from "./tasks/define.js";
 import type {
   CallToolResult,
   Icon,
@@ -222,7 +223,8 @@ export interface ToolRef<
  * Result a tool callback may return, keyed by the tool's inferred output
  * type. Prefer the SDK's raw {@link CallToolResult}; interactive calls may
  * return an {@link InputRequiredResult}. Deprecated response helpers
- * (`text`, `object`, …) return the same envelope and remain accepted.
+ * (`text`, `object`, …) return the same envelope and remain accepted. A tool
+ * that finishes later returns the {@link TaskResult} of `ctx.tasks.create()`.
  *
  * Without an `outputSchema` (`TOutput = never`) any `CallToolResult` is
  * accepted. With one, the result must carry `structuredContent` matching the
@@ -246,6 +248,7 @@ export type ToolResult<TOutput = never> =
   | ([TOutput] extends [never]
       ? CallToolResult
       :
+          | TaskResult
           | (CallToolResult & { structuredContent: TOutput })
           | (CallToolResult & { isError: true }));
 
@@ -306,5 +309,8 @@ export type ToolCallback<
   TEnv extends Env = Env,
 > = (
   params: TInput,
-  ctx: RequestContext<TUser, HasOAuth, TEnv>
+  ctx: RequestContext<TUser, HasOAuth, TEnv> & {
+    /** Creates MCP Tasks. Needs the server's `tasks` option. */
+    tasks: TaskContext;
+  }
 ) => ToolResult<TOutput> | Promise<ToolResult<TOutput>>;

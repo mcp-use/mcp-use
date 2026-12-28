@@ -315,6 +315,7 @@
                       "typescript/server/landing-page",
                       "typescript/server/skills",
                       "typescript/server/events",
+                      "typescript/server/tasks",
                       {
                         "group": "Core Components",
                         "icon": "box",
