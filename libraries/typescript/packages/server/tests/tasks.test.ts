@@ -422,7 +422,7 @@ describe("MCP Tasks that ask for input", () => {
 
 describe("MCP Tasks ownership", () => {
   /** Tokens are user names. Every user comes from the same OAuth client. */
-  function authServer() {
+  function authServer(mixedAuth = false) {
     const oauth = oauthCustomProvider<{ id: string }>({
       resource: "http://localhost/mcp",
       createTokenVerifier: (resource) => ({
@@ -441,9 +441,22 @@ describe("MCP Tasks ownership", () => {
         permissions: [],
       }),
     });
-    const server = new MCPServer({ ...identity, oauth, tasks: {} });
+    const server = new MCPServer({
+      ...identity,
+      oauth,
+      mixedAuth,
+      tasks: {},
+    });
     server.tool(
-      { name: "work" },
+      {
+        name: "work",
+        ...(mixedAuth && {
+          securitySchemes: [
+            { type: "noauth" },
+            { type: "oauth2", scopes: ["work"] },
+          ],
+        }),
+      },
       async (_params, ctx) => (await ctx.tasks.create()).result
     );
     cleanups.push(() => server.close());
@@ -464,5 +477,17 @@ describe("MCP Tasks ownership", () => {
     await expect(bob.cancel(id)).rejects.toMatchObject(notFound);
     await expect(bob.update(id, {})).rejects.toMatchObject(notFound);
     expect((await alice.get(id)).status).toBe("working");
+  });
+
+  it("lets signed-out callers follow only their own tasks", async () => {
+    const server = authServer(true);
+    const signedOut = await connect(server);
+    const own = await startTask(signedOut);
+    expect((await signedOut.get(own)).status).toBe("working");
+
+    const alice = await connect(server, { token: "alice" });
+    const hers = await startTask(alice);
+    await expect(signedOut.get(hers)).rejects.toMatchObject({ code: -32602 });
+    expect((await alice.get(hers)).status).toBe("working");
   });
 });
