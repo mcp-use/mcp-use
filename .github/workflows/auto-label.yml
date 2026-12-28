@@ -1,7 +1,7 @@
 name: Auto Label
 on:
   issues:
-    types: ['opened', 'edited']
+    types: ['opened']
 
 permissions:
   issues: write
@@ -11,18 +11,26 @@ jobs:
   label:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Only the language is inferred from the text, because close-python-issue
+      # depends on it. Matching every repository label by name tagged issues
+      # `invalid`, `duplicate` or `ready` whenever those words appeared in them.
+      - name: Apply language labels
+        uses: actions/github-script@v9
         with:
-          sparse-checkout: |
-            .github/workflows/auto-label.json5
-          sparse-checkout-cone-mode: false
-      - uses: Renato66/auto-label@v3
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const { number: issue_number, title, body } = context.payload.issue;
+            const text = `${title}\n${(body || '').replace(/<!--[\s\S]*?-->/g, '')}`;
+
+            const labels = [];
+            if (/\bpython\b/i.test(text)) labels.push('Python');
+            if (/\b(?:typescript|inspector)\b/i.test(text)) labels.push('TypeScript');
+            if (labels.length === 0) return;
+
+            await github.rest.issues.addLabels({ owner, repo, issue_number, labels });
 
   close-python-issue:
     needs: label
-    if: github.event.action == 'opened'
     runs-on: ubuntu-latest
     steps:
       # Mirrors close-python-prs.yml for issues. It runs here rather than on
