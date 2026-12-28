@@ -1503,6 +1503,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
       mixedAuth: this.#config.mixedAuth === true,
       mode,
       listenHost: mode === "listen" ? listenHost : undefined,
+      storage: this.#config.storage,
       route: (method, path, handler) => {
         assertActive("route");
         if (method !== "GET" && method !== "POST" && method !== "OPTIONS") {

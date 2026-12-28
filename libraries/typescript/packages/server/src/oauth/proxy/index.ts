@@ -3,7 +3,7 @@ import type { Context } from "hono";
 
 import type { OAuthUpstreamToken } from "../../context.js";
 import { oauthEnvironmentValue } from "../environment.js";
-import { isLocalhost } from "../guards.js";
+import { assertStorage, isLocalhost } from "../guards.js";
 import {
   oauthCustomProvider,
   type OAuthProvider,
@@ -25,7 +25,6 @@ import {
 } from "./crypto.js";
 import { describe, ProxyRuntime, type ProxyAuthExtra } from "./runtime.js";
 import {
-  assertStorage,
   isMemoryStorage,
   memoryStorage,
   SecureStore,
@@ -85,7 +84,8 @@ export interface OAuthProxyOptions<TUser> extends OAuthResourceOptions {
    */
   secret?: string | readonly string[];
   /**
-   * Shared store for clients, sign-ins, grants, and tokens. Required unless
+   * Shared store for clients, sign-ins, grants, and tokens. Defaults to the
+   * server's `storage`. One of them is required unless
    * the server runs with `listen()` on a localhost resource and a loopback
    * address (`127.0.0.1`, `localhost`, or `::1`), where an in-memory store is
    * used. `mcp-use build` does not need it. See `mcp-use/oauth/storage` for
@@ -253,7 +253,9 @@ export function oauthProxy<TUser = UpstreamUser>(
     configuredSecret === undefined || configuredSecret === ""
       ? undefined
       : normalizeSecrets(configuredSecret);
-  if (options.storage !== undefined) assertStorage(options.storage);
+  if (options.storage !== undefined) {
+    assertStorage(options.storage, "oauthProxy storage");
+  }
   const consent = normalizeConsent(options.consent);
   const clients = configuredClients(options.clients);
   if (options.dcr !== undefined && typeof options.dcr !== "boolean") {
@@ -326,12 +328,12 @@ export function oauthProxy<TUser = UpstreamUser>(
       isLocalhost(host.resourceUrl) &&
       (host.mode !== "listen" || LOOPBACK_BINDS.has(host.listenHost ?? ""));
     const local = host.mode === "listen" && localhost;
-    let storage = options.storage;
+    let storage = options.storage ?? host.storage;
     if (storage === undefined) {
       if (!local && !building) {
         throw new Error(
           "oauthProxy needs storage outside a localhost listen() on 127.0.0.1, localhost, or ::1: " +
-            "pass a shared store from mcp-use/oauth/storage"
+            "set storage on the server or on oauthProxy to a shared store from mcp-use/oauth/storage"
         );
       }
       storage = memoryStorage();

@@ -121,20 +121,6 @@ export function isMemoryStorage(storage: OAuthProxyStorage): boolean {
   );
 }
 
-/** @internal Checks that a value implements {@link OAuthProxyStorage}. */
-export function assertStorage(
-  storage: unknown
-): asserts storage is OAuthProxyStorage {
-  if (storage === null || typeof storage !== "object") {
-    throw new TypeError("oauthProxy storage must be an object");
-  }
-  for (const method of ["get", "set", "delete", "take", "add"]) {
-    if (typeof (storage as Record<string, unknown>)[method] !== "function") {
-      throw new TypeError(`oauthProxy storage must implement ${method}()`);
-    }
-  }
-}
-
 const KEY_PREFIX = "mcp-use:oauth:";
 
 /**
