@@ -247,6 +247,11 @@ export class HttpConnector extends BaseConnector {
 
     // Add auth token if provided
     if (opts.authToken) {
+      // Header names are case-insensitive: drop other spellings so the
+      // request does not carry both values.
+      for (const name of Object.keys(this.headers)) {
+        if (name.toLowerCase() === "authorization") delete this.headers[name];
+      }
       this.headers.Authorization = `Bearer ${opts.authToken}`;
     }
 
