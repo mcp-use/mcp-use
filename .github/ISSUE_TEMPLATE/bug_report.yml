@@ -1,0 +1,65 @@
+name: Bug report
+description: Report something that is broken in mcp-use
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what the bug is.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: found
+    attributes:
+      label: Where did you find this issue?
+      description: Every answer is welcome. This helps us prioritize what people are running into.
+      options:
+        - I hit it while building or running my own project
+        - I hit it while trying out a template, example or guide
+        - I found it by reading the code
+        - An AI tool or automated scan found it
+        - Other (explain below)
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: What were you doing when you found it?
+      description: Describe what you were building or trying to do, and how this affects you. If you have not hit it in practice, say so.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: To Reproduce
+      description: Steps, code or a repository that reproduces the behavior.
+      placeholder: |
+        1. Go to '...'
+        2. Run '...'
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: A clear and concise description of what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Package names and versions, runtime version, OS, and browser or MCP client if relevant.
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Screenshots, logs or anything else that helps explain the problem.
