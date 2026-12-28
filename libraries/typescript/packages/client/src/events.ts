@@ -341,6 +341,10 @@ function parseEventsMessages(text: string): EventsRpcMessage[] {
 export function withEventsHeaders(base: typeof fetch): typeof fetch {
   /** Event name to its `inputSchema`, from `events/list` responses. */
   const schemas = new Map<string, unknown>();
+  // Order `events/list` requests and remember the newest one whose result was
+  // applied, so an older list that answers late cannot overwrite a newer one.
+  let listsStarted = 0;
+  let listApplied = 0;
   return async (input, init) => {
     const body = init?.body;
     let messages: EventsRpcMessage[] = [];
@@ -387,8 +391,11 @@ export function withEventsHeaders(base: typeof fetch): typeof fetch {
       }
       nextInit = { ...init, headers };
     }
+    const listGeneration = messages.some((m) => m.method === "events/list")
+      ? ++listsStarted
+      : 0;
     const response = await base(input, nextInit);
-    if (messages.some((m) => m.method === "events/list")) {
+    if (listGeneration > 0) {
       try {
         const text = await response.clone().text();
         // A successful events/list is the whole catalog (it is not
@@ -408,11 +415,15 @@ export function withEventsHeaders(base: typeof fetch): typeof fetch {
               typeof e === "object" &&
               typeof e.name === "string"
             ) {
+              // Invalid annotations are left out of the catalog by
+              // getEventsCatalog, so they are not learned here either.
+              if (xMcpHeaderViolation(e.inputSchema) !== undefined) continue;
               listed.set(e.name, e.inputSchema);
             }
           }
         }
-        if (listed !== undefined) {
+        if (listed !== undefined && listGeneration > listApplied) {
+          listApplied = listGeneration;
           schemas.clear();
           for (const [name, schema] of listed) schemas.set(name, schema);
         }

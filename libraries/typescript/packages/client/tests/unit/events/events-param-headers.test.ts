@@ -329,3 +329,115 @@ describe("withEventsHeaders catalog refresh and batches", () => {
     expect(seen.at(-1)!.get("mcp-param-region")).toBe("us");
   });
 });
+
+describe("withEventsHeaders invalid annotations and concurrent lists", () => {
+  it("does not learn schemas of event types with invalid annotations", async () => {
+    const seen: Headers[] = [];
+    const base = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers));
+      if (String(init?.body ?? "").includes('"events/list"')) {
+        return Response.json({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            events: [
+              {
+                name: "incident.created",
+                delivery: ["poll"],
+                inputSchema: regionSchema,
+              },
+              {
+                name: "bad.event",
+                delivery: ["poll"],
+                inputSchema: {
+                  type: "object",
+                  properties: {
+                    region: { type: "string", "x-mcp-header": "Bad Name" },
+                  },
+                },
+              },
+            ],
+          },
+        });
+      }
+      return Response.json({ jsonrpc: "2.0", id: 2, result: {} });
+    });
+    const f = withEventsHeaders(base as unknown as typeof fetch);
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/list", {}),
+    });
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/poll", {
+        name: "bad.event",
+        arguments: { region: "eu" },
+      }),
+    });
+    expect(seen.at(-1)!.get("mcp-name")).toBe("bad.event");
+    expect(
+      [...seen.at(-1)!.keys()].some((k) => k.startsWith("mcp-param-"))
+    ).toBe(false);
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/poll", {
+        name: "incident.created",
+        arguments: { region: "eu" },
+      }),
+    });
+    expect(seen.at(-1)!.get("mcp-param-region")).toBe("eu");
+  });
+
+  it("does not let an older events/list that answers late overwrite a newer one", async () => {
+    const seen: Headers[] = [];
+    let releaseFirst: (() => void) | undefined;
+    let lists = 0;
+    const listOf = (names: string[]) =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          events: names.map((name) => ({
+            name,
+            delivery: ["poll"],
+            inputSchema: regionSchema,
+          })),
+        },
+      });
+    const base = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers));
+      if (String(init?.body ?? "").includes('"events/list"')) {
+        lists += 1;
+        if (lists === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+          return listOf(["incident.created"]);
+        }
+        return listOf(["incident.closed"]);
+      }
+      return Response.json({ jsonrpc: "2.0", id: 2, result: {} });
+    });
+    const f = withEventsHeaders(base as unknown as typeof fetch);
+    const first = f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/list", {}),
+    });
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/list", {}),
+    });
+    releaseFirst!();
+    await first;
+
+    const poll = (name: string) =>
+      f("https://example.test/mcp", {
+        method: "POST",
+        body: rpc("events/poll", { name, arguments: { region: "eu" } }),
+      });
+    await poll("incident.closed");
+    expect(seen.at(-1)!.get("mcp-param-region")).toBe("eu");
+    await poll("incident.created");
+    expect(seen.at(-1)!.get("mcp-param-region")).toBeNull();
+  });
+});
