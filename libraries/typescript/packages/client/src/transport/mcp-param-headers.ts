@@ -179,17 +179,17 @@ const NON_REACHABLE_SUBSCHEMA_KEYWORDS = [
   "$defs",
   "definitions",
   "dependentSchemas",
+  "dependencies",
   "patternProperties",
+  "contentSchema",
 ];
 const OBJECT_VALUED_SUBSCHEMA_KEYWORDS = new Set([
   "$defs",
   "definitions",
   "dependentSchemas",
+  "dependencies",
   "patternProperties",
 ]);
-
-/** Types an `x-mcp-header` property may have and still be mirrored. */
-const MIRRORABLE_TYPES = new Set(["string", "integer", "boolean", "number"]);
 
 /**
  * Why a schema's `x-mcp-header` annotations break the Streamable HTTP rules,
@@ -219,7 +219,7 @@ export function xMcpHeaderViolation(schema: unknown): string | undefined {
         return `${where}: x-mcp-header must be a non-empty string`;
       if (!RFC9110_TOKEN.test(raw))
         return `${where}: x-mcp-header '${raw}' is not a valid header name`;
-      if (typeof s.type !== "string" || !MIRRORABLE_TYPES.has(s.type))
+      if (typeof s.type !== "string" || !PERMITTED_TYPES.has(s.type))
         return `${where}: x-mcp-header is only permitted on primitive-typed properties`;
       const prior = seen.get(raw.toLowerCase());
       if (prior !== undefined)

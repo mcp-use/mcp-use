@@ -542,7 +542,7 @@ On `events/subscribe`, `events/unsubscribe` and `events/poll`, an `Mcp-Name`
 header must equal `params.name`. An `Mcp-Param-<Header>` header must equal
 the argument whose `inputSchema` property declares `"x-mcp-header": "<Header>"`
 (Base64 values `=?base64?...?=` are decoded). A mismatch is HTTP 400 with `-32020`
-(`HeaderMismatch`). Missing headers are accepted with a warning. The `@mcp-use/client` HTTP connector sets `Mcp-Name`.
+(`HeaderMismatch`). Missing headers are accepted with a warning. The `@mcp-use/client` HTTP connector sets `Mcp-Name`, and `Mcp-Param-<Header>` for each annotated argument. It learns the annotations from the `events/list` responses that pass through it, so list events before polling or subscribing; a later `events/list` replaces what it learned. `listEvents` leaves out event types whose `x-mcp-header` annotations break these rules and logs a warning naming each one.
 
 </Accordion>
 

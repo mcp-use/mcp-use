@@ -350,37 +350,55 @@ export function withEventsHeaders(base: typeof fetch): typeof fetch {
       );
     }
     let nextInit = init;
-    const headers = new Headers(init?.headers);
-    let changed = false;
+    // One HTTP request carries one set of headers, so a JSON-RPC batch whose
+    // events requests disagree on Mcp-Name or Mcp-Param-* gets none of them
+    // rather than one message's values on every message.
+    const mirrored: Array<Record<string, string>> = [];
     for (const m of messages) {
       const name = m.params?.name;
       if (typeof name !== "string") continue;
-      headers.set("mcp-name", encodeMcpHeaderValue(name));
-      changed = true;
+      const set: Record<string, string> = {
+        "mcp-name": encodeMcpHeaderValue(name),
+      };
       if (
         EVENTS_ARGUMENT_METHODS.has(m.method as string) &&
         schemas.has(name)
       ) {
         const args = m.params?.arguments;
-        const params = buildMcpParamHeaders(
-          schemas.get(name),
-          args !== null && typeof args === "object"
-            ? (args as Record<string, unknown>)
-            : undefined
+        Object.assign(
+          set,
+          buildMcpParamHeaders(
+            schemas.get(name),
+            args !== null && typeof args === "object"
+              ? (args as Record<string, unknown>)
+              : undefined
+          )
         );
-        for (const [header, value] of Object.entries(params)) {
-          headers.set(header, value);
-        }
       }
+      mirrored.push(set);
     }
-    if (changed) nextInit = { ...init, headers };
+    const keys = new Set(
+      mirrored.map((set) => JSON.stringify(Object.entries(set).sort()))
+    );
+    if (mirrored.length > 0 && keys.size === 1) {
+      const headers = new Headers(init?.headers);
+      for (const [header, value] of Object.entries(mirrored[0]!)) {
+        headers.set(header, value);
+      }
+      nextInit = { ...init, headers };
+    }
     const response = await base(input, nextInit);
     if (messages.some((m) => m.method === "events/list")) {
       try {
         const text = await response.clone().text();
+        // A successful events/list is the whole catalog (it is not
+        // paginated), so it replaces what earlier lists taught us and a
+        // removed event type stops getting its old Mcp-Param-* headers.
+        let listed: Map<string, unknown> | undefined;
         for (const m of parseEventsMessages(text)) {
           const events = m.result?.events;
           if (!Array.isArray(events)) continue;
+          listed ??= new Map<string, unknown>();
           for (const e of events as Array<{
             name?: unknown;
             inputSchema?: unknown;
@@ -390,9 +408,13 @@ export function withEventsHeaders(base: typeof fetch): typeof fetch {
               typeof e === "object" &&
               typeof e.name === "string"
             ) {
-              schemas.set(e.name, e.inputSchema);
+              listed.set(e.name, e.inputSchema);
             }
           }
+        }
+        if (listed !== undefined) {
+          schemas.clear();
+          for (const [name, schema] of listed) schemas.set(name, schema);
         }
       } catch {
         // unreadable body; leave the catalog as it was
