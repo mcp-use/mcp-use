@@ -395,7 +395,7 @@ export function withEventsHeaders(base: typeof fetch): typeof fetch {
       ? ++listsStarted
       : 0;
     const response = await base(input, nextInit);
-    if (listGeneration > 0) {
+    if (listGeneration > 0 && response.ok) {
       try {
         const text = await response.clone().text();
         // A successful events/list is the whole catalog (it is not

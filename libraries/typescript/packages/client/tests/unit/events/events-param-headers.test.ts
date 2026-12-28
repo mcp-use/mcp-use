@@ -441,3 +441,51 @@ describe("withEventsHeaders invalid annotations and concurrent lists", () => {
     expect(seen.at(-1)!.get("mcp-param-region")).toBeNull();
   });
 });
+
+describe("withEventsHeaders failed HTTP list responses", () => {
+  it("keeps the learned schemas when events/list fails with a non-2xx status", async () => {
+    const seen: Headers[] = [];
+    let lists = 0;
+    const base = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers));
+      if (String(init?.body ?? "").includes('"events/list"')) {
+        lists += 1;
+        const body = {
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            events:
+              lists === 1
+                ? [
+                    {
+                      name: "incident.created",
+                      delivery: ["poll"],
+                      inputSchema: regionSchema,
+                    },
+                  ]
+                : [],
+          },
+        };
+        return Response.json(body, { status: lists === 1 ? 200 : 500 });
+      }
+      return Response.json({ jsonrpc: "2.0", id: 2, result: {} });
+    });
+    const f = withEventsHeaders(base as unknown as typeof fetch);
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/list", {}),
+    });
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/list", {}),
+    });
+    await f("https://example.test/mcp", {
+      method: "POST",
+      body: rpc("events/poll", {
+        name: "incident.created",
+        arguments: { region: "eu" },
+      }),
+    });
+    expect(seen.at(-1)!.get("mcp-param-region")).toBe("eu");
+  });
+});
