@@ -54,7 +54,11 @@ export function getDefaults(params: ElicitParams): ElicitContent {
         typeof v === "boolean" ||
         (Array.isArray(v) && v.every((x) => typeof x === "string"))
       ) {
-        content[fieldName] = v as string | number | boolean | string[];
+        content[fieldName] = (Array.isArray(v) ? [...v] : v) as
+          | string
+          | number
+          | boolean
+          | string[];
       }
     }
   }
