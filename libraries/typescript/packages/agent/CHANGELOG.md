@@ -1,5 +1,12 @@
 # @mcp-use/agent
 
+## 2.0.32-canary.3
+
+### Patch Changes
+
+- Updated dependencies [9263a7e]
+  - @mcp-use/client@2.7.0-canary.3
+
 ## 2.0.32-canary.2
 
 ### Patch Changes

@@ -17,6 +17,7 @@
     "redis-storage-ioredis",
     "server-mcp-tasks",
     "shared-user-identity",
+    "task-progress-and-history",
     "tasks-mixed-auth",
     "tasks-release-fixes"
   ]
