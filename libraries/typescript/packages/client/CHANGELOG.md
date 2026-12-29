@@ -1,5 +1,11 @@
 # @mcp-use/client
 
+## 2.7.0-canary.4
+
+### Patch Changes
+
+- 13b723e: Discard late input after task cancellation and keep long deadlines active while waiting for progress callbacks. Clarify that the screenshot timeout applies to the tool call and readiness polling.
+
 ## 2.7.0-canary.3
 
 ### Patch Changes

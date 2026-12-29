@@ -14,9 +14,11 @@
     "client-mcp-tasks",
     "inspector-task-runs",
     "mcp-sdk-resource-reads",
+    "propagated-d8d39c77979ac73e",
     "redis-storage-ioredis",
     "server-mcp-tasks",
     "shared-user-identity",
+    "task-input-deadlines",
     "task-progress-and-history",
     "tasks-mixed-auth",
     "tasks-release-fixes"
