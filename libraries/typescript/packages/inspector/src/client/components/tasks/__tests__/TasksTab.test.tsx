@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { McpServer } from "@mcp-use/client/react";
-import { TaskRunsProvider, type TaskServer } from "../TaskRuns";
+import { TaskRunsProvider, useTaskRuns, type TaskServer } from "../TaskRuns";
 import { TasksTab } from "../TasksTab";
 
 const container = document.createElement("div");
@@ -145,4 +145,65 @@ it("runs without a secure context and shows a link it cannot open", async () => 
   expect(container.querySelector("a")).toBeNull();
   await click("Decline");
   expect(container.textContent).toContain("Answer: decline");
+});
+
+it("limits finished history and activity without evicting active runs", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const server: TaskServer = {
+    id: "reports",
+    state: "ready",
+    tools: [],
+    extensions: { "io.modelcontextprotocol/tasks": {} },
+    async callTool(name, _args, options) {
+      if (name === "active") {
+        for (let i = 0; i < 201; i++) {
+          options?.onTask?.({
+            taskId: "live",
+            status: "working",
+            statusMessage: "Step " + i,
+            createdAt: new Date(0).toISOString(),
+            lastUpdatedAt: new Date(i).toISOString(),
+            ttlMs: 60000,
+          });
+        }
+        await new Promise<void>((resolve) =>
+          options?.signal?.addEventListener("abort", () => resolve())
+        );
+      }
+      return { content: [] };
+    },
+  };
+  let tasks!: NonNullable<ReturnType<typeof useTaskRuns>>;
+  function Probe() {
+    tasks = useTaskRuns()!;
+    return null;
+  }
+  root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <TaskRunsProvider
+        server={server}
+        connections={[server]}
+        enabled
+        navigate={() => {}}
+      >
+        <Probe />
+      </TaskRunsProvider>
+    )
+  );
+  let active!: Promise<unknown>;
+  await act(async () => {
+    active = tasks.execute("active", {}, "tools");
+    for (let i = 0; i < 101; i++) await tasks.execute("run-" + i, {}, "tasks");
+  });
+  expect(tasks.runs).toHaveLength(101);
+  expect(tasks.runs.some((run) => run.name === "run-0")).toBe(false);
+  const live = tasks.runs.find((run) => run.name === "active")!;
+  expect(live.events).toHaveLength(200);
+  expect(live.events.at(-1)?.message).toBe("Step 200");
+  await act(async () => {
+    live.controller.abort();
+    await active;
+  });
+  expect(tasks.runs).toHaveLength(100);
 });

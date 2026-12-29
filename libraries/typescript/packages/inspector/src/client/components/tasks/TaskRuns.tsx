@@ -57,6 +57,18 @@ interface TaskRuns {
   ) => Promise<unknown>;
 }
 
+const MAX_FINISHED_PER_SERVER = 100;
+const MAX_EVENTS_PER_RUN = 200;
+
+// History is newest first. Never evict an active run or its pending questions.
+function trimHistory(history: Run[], serverId: string) {
+  let finished = 0;
+  return history.filter((run) => {
+    if (run.serverId !== serverId || run.end === undefined) return true;
+    return ++finished <= MAX_FINISHED_PER_SERVER;
+  });
+}
+
 const Context = createContext<TaskRuns | null>(null);
 export const useTaskRuns = () => useContext(Context);
 
@@ -129,7 +141,9 @@ export function TaskRunsProvider({
     let tracked = false;
     const publish = (changes: Partial<Run>, message?: string) => {
       if (message && message !== run.events.at(-1)?.message) {
-        changes.events = [...run.events, { time: Date.now(), message }];
+        changes.events = [...run.events, { time: Date.now(), message }].slice(
+          -MAX_EVENTS_PER_RUN
+        );
       }
       run = { ...run, ...changes };
       const snapshot = run;
@@ -137,7 +151,12 @@ export function TaskRunsProvider({
         tracked = true;
         setHistory((prev) => [snapshot, ...prev]);
       } else {
-        setHistory((prev) => prev.map((r) => (r.id === id ? snapshot : r)));
+        setHistory((prev) => {
+          const updated = prev.map((r) => (r.id === id ? snapshot : r));
+          return snapshot.end === undefined
+            ? updated
+            : trimHistory(updated, serverId);
+        });
       }
     };
     if (source === "tasks") {

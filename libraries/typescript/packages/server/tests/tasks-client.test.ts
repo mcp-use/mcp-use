@@ -107,6 +107,46 @@ describe("MCP Tasks in @mcp-use/client", () => {
     expect(updates.at(-1)?.status).toBe("completed");
   });
 
+  it("reports the task ID even when the first poll fails", async () => {
+    const { start } = await connect({}, async (method) => {
+      if (method === "tasks/get") throw new Error("First poll failed");
+      return undefined;
+    });
+    const onTask = vi.fn();
+    const { result, handle } = await start({ onTask });
+    await expect(result).rejects.toThrow("First poll failed");
+    expect(onTask).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: handle.taskId, status: "working" })
+    );
+    expect(handle.signal.aborted).toBe(false);
+  });
+
+  it("rejects a terminal response that arrives after the total deadline", async () => {
+    const tasks = new TasksClientExtension();
+    const { start } = await connect({ clientOptions: { extensions: [tasks] } });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const cancel = vi.spyOn(tasks, "cancel");
+    vi.spyOn(tasks, "get").mockImplementation(async (taskId) => {
+      clock.mockReturnValue(now + 101);
+      return {
+        taskId,
+        status: "completed",
+        result: text("Late"),
+        createdAt: new Date(now).toISOString(),
+        lastUpdatedAt: new Date(now + 101).toISOString(),
+        ttlMs: 60000,
+      };
+    });
+    try {
+      const { result } = await start({ maxTotalTimeout: 100 });
+      await expect(result).rejects.toThrow("Maximum total timeout exceeded");
+      expect(cancel).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("does not report a task when the tool answers directly", async () => {
     const onTask = vi.fn();
     const { connection } = await connect();

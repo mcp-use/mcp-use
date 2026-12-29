@@ -91,7 +91,7 @@ function getRelativeTime(timestamp: number): string {
 /** Separate, so progress of any run does not rerender the result's widget. */
 function ViewTaskButton({ taskId }: { taskId: string }) {
   const tasks = useTaskRuns();
-  if (!tasks) return null;
+  if (!tasks?.runs.some((run) => run.task?.taskId === taskId)) return null;
   return (
     <Button variant="outline" size="sm" onClick={() => tasks.open(taskId)}>
       View task

@@ -654,7 +654,11 @@ export type UseMcpResult = {
        * @experimental
        */
       onTask?: CallToolOptions["onTask"];
-      /** Override the connection's elicitation handler for this call's task. */
+      /**
+       * Override the connection's elicitation handler for this call's task.
+       *
+       * @experimental
+       */
       onTaskElicitation?: CallToolOptions["onTaskElicitation"];
     }
   ) => Promise<any>;

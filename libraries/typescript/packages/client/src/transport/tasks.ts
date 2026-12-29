@@ -10,6 +10,7 @@ import {
   type RequestOptions,
 } from "@modelcontextprotocol/client";
 import type {
+  CreateTaskResult,
   DetailedTask,
   InputResponse,
   TaskInputRequest,
@@ -28,7 +29,7 @@ export interface CallToolOptions extends RequestOptions {
   /**
    * Called with every update when the tool answers with an MCP Task, including
    * the final one. The client waits for returned promises. Throwing or
-   * rejecting cancels an active task. Direct results skip this callback.
+   * rejecting requests cancellation of an active task. Direct results skip this callback.
    *
    * @experimental
    */
@@ -65,7 +66,7 @@ export function requestTimeout(
 
 interface FollowTaskParams {
   tasks: TasksClientExtension;
-  taskId: string;
+  initialTask: CreateTaskResult;
   options: CallToolOptions | undefined;
   /** When the tool call started; `maxTotalTimeout` counts from here. */
   startedAt: number;
@@ -78,19 +79,20 @@ interface FollowTaskParams {
 /**
  * Polls a task until it finishes, answering input requests along the way.
  *
- * Cancels the task when the caller aborts, `maxTotalTimeout` passes, or an
+ * Requests cancellation when the caller aborts, `maxTotalTimeout` passes, or an
  * input request cannot be answered. A failed poll leaves the task running.
  *
  * @internal
  */
 export async function followTask({
   tasks,
-  taskId,
+  initialTask,
   options,
   startedAt,
   execute,
   answer,
 }: FollowTaskParams): Promise<CallToolResult> {
+  const { taskId } = initialTask;
   const { signal, maxTotalTimeout, onTask } = options ?? {};
   const asked = new Set<string>();
   const inputAbort = new AbortController();
@@ -174,6 +176,27 @@ export async function followTask({
     );
   };
 
+  const report = async (task: DetailedTask) => {
+    try {
+      if (onTask) {
+        await waitForProgress(
+          Promise.resolve(onTask(task)),
+          pollSignal,
+          timeLeft()
+        );
+      }
+    } catch (error) {
+      if (!terminal) await cancelTask();
+      throw error;
+    }
+  };
+
+  // A working handle is already a complete progress snapshot. Publish its
+  // ID before the first poll, which may need sign-in or fail altogether.
+  if (initialTask.status === "working" && !signal?.aborted && timeLeft() > 0) {
+    await report({ ...initialTask, status: "working" });
+  }
+
   for (;;) {
     if (inputAbort.signal.aborted) {
       await cancelTask();
@@ -184,6 +207,7 @@ export async function followTask({
       throw signal.reason;
     }
 
+    if (timeLeft() <= 0) throw await cancelOnTimeout();
     let task: DetailedTask;
     try {
       task = await execute(() => tasks.get(taskId, requestOptions()));
@@ -197,19 +221,10 @@ export async function followTask({
       else if (timeLeft() <= 1) throw await cancelOnTimeout();
       throw error;
     }
+    if (timeLeft() <= 0) throw await cancelOnTimeout();
     terminal = task.status !== "working" && task.status !== "input_required";
-    try {
-      if (onTask) {
-        await waitForProgress(
-          Promise.resolve(onTask(task)),
-          pollSignal,
-          timeLeft()
-        );
-      }
-    } catch (error) {
-      if (!terminal) await cancelTask();
-      throw error;
-    }
+    await report(task);
+    if (timeLeft() <= 0) throw await cancelOnTimeout();
 
     if (task.status === "completed") return task.result as CallToolResult;
     if (task.status === "failed") {
@@ -229,7 +244,6 @@ export async function followTask({
     }
 
     const remaining = timeLeft();
-    if (remaining <= 0) throw await cancelOnTimeout();
 
     if (task.status === "input_required") {
       for (const [key, request] of Object.entries(task.inputRequests)) {

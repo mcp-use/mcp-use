@@ -103,6 +103,32 @@ describe("MCP Tasks", () => {
     });
   });
 
+  it("orders progress from concurrent handles even when the first write is slow", async () => {
+    const storage = memoryStorage();
+    const { server, started } = taskServer({
+      store: {
+        ...storage,
+        async set(key, value, ttl) {
+          if (
+            key.endsWith(":status") &&
+            JSON.parse(value).message === "First"
+          ) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          return storage.set(key, value, ttl);
+        },
+      },
+    });
+    const client = await connect(server);
+    const id = await startTask(client);
+    const other = await server.tasks.handle(id);
+    await Promise.all([
+      started[0]!.handle.status("First"),
+      other.status("Second"),
+    ]);
+    expect((await client.get(id)).statusMessage).toBe("Second");
+  });
+
   it("reports a failure", async () => {
     const { server, started } = taskServer();
     const client = await connect(server);

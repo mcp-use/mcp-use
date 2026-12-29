@@ -126,6 +126,8 @@ class KeyValueTaskStore implements TaskStore {
   readonly #finish: FinishResult;
   /** Callbacks that wake local handles when their task changes. */
   readonly #listeners = new Map<string, Set<() => void>>();
+  /** Serialize progress across handles for the same task on this server. */
+  readonly #progressWrites = new Map<string, Promise<void>>();
   readonly #closed = new AbortController();
 
   constructor(storage: TasksStore, finish: FinishResult) {
@@ -277,8 +279,21 @@ class KeyValueTaskStore implements TaskStore {
       taskId,
       signal: abort.signal,
       status: async (message) => {
-        if (!(await running())) return;
-        await this.#set(task, ":status", { at: Date.now(), message });
+        const write = async () => {
+          if (!(await running())) return;
+          await this.#set(task, ":status", { at: Date.now(), message });
+        };
+        // A failed write belongs to its caller and must not block later updates.
+        const previous = this.#progressWrites.get(taskId);
+        const current = previous ? previous.then(write, write) : write();
+        this.#progressWrites.set(taskId, current);
+        try {
+          await current;
+        } finally {
+          if (this.#progressWrites.get(taskId) === current) {
+            this.#progressWrites.delete(taskId);
+          }
+        }
       },
       requireInput: (requests) => this.#requireInput(task, requests),
       complete: async (result) => {

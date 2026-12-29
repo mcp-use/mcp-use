@@ -72,16 +72,16 @@ const result = await conn.callTool(
 ```
 
 - **Progress:** The client waits for `onTask` before polling again. If the
-  callback throws or rejects, the client cancels the active task.
+  callback throws or rejects, the client requests cancellation.
 - **Time limits:** `timeout` applies to each request, not to the whole task. Use
   `maxTotalTimeout` to limit the whole call.
-- **Cancelling:** aborting `signal` or reaching `maxTotalTimeout` cancels the
-  task on the server. If that happens before the server has answered the call,
-  the client has no task ID yet and the task may keep running.
+- **Cancelling:** aborting `signal` or reaching `maxTotalTimeout` prompts the
+  client to request cancellation if it has a task ID. The task may keep
+  running if the ID hasn't arrived or the cancellation request fails or times out.
 - **Input:** if the task asks for input, your `onElicitation` or `onSampling`
   callback answers it. Pass `onTaskElicitation` to `callTool` to handle a
   single task's elicitations in its own UI. The connection still needs to
-  advertise elicitation support. If the callback throws, the task is cancelled.
+  advertise elicitation support. If the callback throws, the client requests cancellation.
 - **Failures:** `callTool` rejects if the task fails or is cancelled. If a poll
   fails, for example because the network is down, `callTool` rejects but the
   task keeps running.

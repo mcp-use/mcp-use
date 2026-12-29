@@ -824,7 +824,7 @@ export abstract class BaseConnector {
    *
    * If the tool answers with an MCP Task, this waits for the task and returns
    * its final result. `timeout` then applies to each request; `maxTotalTimeout`
-   * limits the whole call. Aborting cancels the task.
+   * limits the whole call. Aborting requests cancellation if the task ID is known.
    *
    * @param name - Tool name.
    * @param args - Tool arguments.
@@ -892,7 +892,7 @@ export abstract class BaseConnector {
           ? outcome.result
           : await followTask({
               tasks,
-              taskId: outcome.task.taskId,
+              initialTask: outcome.task,
               options,
               startedAt,
               execute: (operation) => this.executeRequest(operation),

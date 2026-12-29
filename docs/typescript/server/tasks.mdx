@@ -60,6 +60,11 @@ The work reports back through the handle:
 | `fail(error)`            | Finish with a JSON-RPC error.                                                            |
 | `signal`                 | Aborts when the client cancels the task, the task expires, or the server closes.         |
 
+A server instance writes progress in the order you call `handle.status()`,
+even across handles for the same task. If several server instances write
+concurrently, clients see the last message written to storage. Have one
+worker report progress when the order matters.
+
 The first final status wins. If the client cancels just before your work calls
 `complete()`, the task stays cancelled and the result is dropped.
 
