@@ -1,5 +1,18 @@
 # @mcp-use/agent
 
+## 2.0.32
+
+### Patch Changes
+
+- 0fe5fa1: Update the MCP SDK to 2.6.0. Servers can now read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+  - @mcp-use/client@2.7.0
+
 ## 2.0.32-canary.4
 
 ### Patch Changes

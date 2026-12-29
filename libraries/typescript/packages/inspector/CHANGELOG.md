@@ -1,5 +1,19 @@
 # @mcp-use/inspector
 
+## 20.6.0
+
+### Minor Changes
+
+- 0fe5fa1: Support experimental MCP Tasks. `callTool` now waits for a tool that answers with a task and returns its final result. Pass `onTask` to follow progress. The Inspector shows the status of a running task, and `mcp-use client <server> tools call <tool> --timeout <ms>` limits the whole task.
+- 0fe5fa1: Run tools, track tasks, answer elicitation requests inline, cancel work and rerun with edited arguments in the Inspector's Tasks tab. Use `onTaskElicitation` to handle input for a specific tool call in the client.
+
+### Patch Changes
+
+- 0fe5fa1: Update the MCP SDK to 2.6.0. Servers can now read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+- 0fe5fa1: Rebuild bundled workspace code and synchronize published internal package metadata.
+- 0fe5fa1: Keep progress updates in order across handles on the same server instance. Report working task IDs before the first poll and enforce the total deadline even when the server returns a late result. The Inspector retains up to 100 finished runs per server and 200 activity entries per run, keeping active runs available.
+- 0fe5fa1: Follow MCP Tasks even with a manually declared Tasks capability. Cancel active work when a progress or input callback fails, and reject task lookups after server shutdown. Clarify the screenshot timeout and the lifetime of Inspector run history.
+
 ## 20.6.0-canary.4
 
 ### Patch Changes
