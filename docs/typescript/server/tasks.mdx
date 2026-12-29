@@ -108,6 +108,10 @@ If you also use `oauthProxy`, you can pass the same adapter to its `storage` opt
 Override the last two for one task with
 `ctx.tasks.create({ ttlMs, pollIntervalMs })`.
 
+The expiry clock starts when the task is created, not when it finishes. Set
+`ttlMs` to cover the work plus the time the client needs to fetch the result.
+With the default, a job that takes 23 hours leaves one hour to fetch it.
+
 ## Finish a task somewhere else
 
 Shared storage keeps the task, but not the work. If the process stops, the work
