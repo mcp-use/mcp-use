@@ -952,6 +952,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
   }
 
   async #tasksRuntimeInstance(): Promise<TasksRuntime> {
+    this.#assertOpen();
     const options = this.#config.tasks;
     if (options === undefined)
       throw new Error(

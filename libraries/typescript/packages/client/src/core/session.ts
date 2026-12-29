@@ -453,8 +453,9 @@ export class MCPConnection {
   /**
    * Call a tool on the server.
    *
-   * If the tool answers with an MCP Task, this waits for the task and returns
-   * its final result. Pass `onTask` to follow its progress.
+   * On protocol revision `2026-07-28`, the connector installs the Tasks
+   * extension and follows a task to its final result. Pass `onTask` to
+   * receive progress updates.
    *
    * @param name - Name of the tool to call
    * @param args - Arguments to pass to the tool (defaults to empty object)

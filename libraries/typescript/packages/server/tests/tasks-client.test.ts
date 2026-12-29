@@ -259,6 +259,89 @@ describe("MCP Tasks in @mcp-use/client", () => {
     await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
   });
 
+  it("follows tasks when the caller declares the capability manually", async () => {
+    const extensions = Object.freeze({ "io.modelcontextprotocol/tasks": {} });
+    const { start } = await connect({
+      clientOptions: { capabilities: { extensions } },
+    });
+    const onTask = vi.fn();
+    const { result, handle } = await start({ onTask });
+    await handle.complete(text("Done"));
+    expect(await result).toMatchObject(text("Done"));
+    expect(onTask).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "completed" })
+    );
+  });
+
+  it("cancels when the input callback rejects after a poll fails", async () => {
+    let rejectInput: ((error: Error) => void) | undefined;
+    const { start } = await connect(
+      {
+        onElicitation: () =>
+          new Promise((_, reject) => {
+            rejectInput = reject;
+          }),
+      },
+      async (method) => {
+        if (method === "tasks/get" && rejectInput)
+          throw new Error("Poll failed");
+        return undefined;
+      }
+    );
+    const { result, handle } = await start();
+    handle.requireInput(approval).catch(() => {});
+    await expect(result).rejects.toThrow(/Poll failed/);
+    expect(handle.signal.aborted).toBe(false);
+    rejectInput!(new Error("Dialog closed"));
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("cancels when a progress callback throws", async () => {
+    const { start } = await connect();
+    const { result, handle } = await start({
+      onTask: () => {
+        throw new Error("Progress failed");
+      },
+    });
+    await expect(result).rejects.toThrow("Progress failed");
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("cancels when an async progress callback rejects", async () => {
+    const { start } = await connect();
+    const { result, handle } = await start({
+      onTask: async () => {
+        throw new Error("Progress rejected");
+      },
+    });
+    await expect(result).rejects.toThrow("Progress rejected");
+    expect(handle.signal.aborted).toBe(true);
+  });
+
+  it("honors the deadline while awaiting progress", async () => {
+    const { start } = await connect();
+    const { result, handle } = await start({
+      maxTotalTimeout: 150,
+      onTask: () => new Promise(() => {}),
+    });
+    await expect(result).rejects.toThrow("Maximum total timeout exceeded");
+    expect(handle.signal.aborted).toBe(true);
+  });
+
+  it("allows aborting while an async progress callback is pending", async () => {
+    const { start } = await connect();
+    const controller = new AbortController();
+    const onTask = vi.fn(() => new Promise<void>(() => {}));
+    const { result, handle } = await start({
+      signal: controller.signal,
+      onTask,
+    });
+    await vi.waitFor(() => expect(onTask).toHaveBeenCalled());
+    controller.abort(new Error("Stop progress"));
+    await expect(result).rejects.toThrow("Stop progress");
+    expect(handle.signal.aborted).toBe(true);
+  });
+
   it("uses a Tasks extension that the caller installed", async () => {
     const tasks = new TasksClientExtension();
     const { start } = await connect({ clientOptions: { extensions: [tasks] } });

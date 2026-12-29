@@ -206,6 +206,14 @@ describe("MCP Tasks", () => {
 });
 
 describe("MCP Tasks across instances", () => {
+  it("rejects task handles after closing even if Tasks never started", async () => {
+    const { server } = taskServer();
+    await server.close();
+    await expect(server.tasks.handle("any")).rejects.toThrow(
+      "server after it has closed"
+    );
+  });
+
   it("shares tasks through tasks.store with just get, set and add", async () => {
     const { get, set, add } = memoryStorage();
     const store = { get, set, add };

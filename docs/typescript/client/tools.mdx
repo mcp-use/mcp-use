@@ -71,6 +71,8 @@ const result = await conn.callTool(
 );
 ```
 
+- **Progress:** The client waits for `onTask` before polling again. If the
+  callback throws or rejects, the client cancels the active task.
 - **Time limits:** `timeout` applies to each request, not to the whole task. Use
   `maxTotalTimeout` to limit the whole call.
 - **Cancelling:** aborting `signal` or reaching `maxTotalTimeout` cancels the

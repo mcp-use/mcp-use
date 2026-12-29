@@ -137,7 +137,7 @@ export interface ServerTasks {
    *
    * @param taskId - {@link StartedTask.taskId} of the task.
    * @returns The task's handle.
-   * @throws When the task does not exist or has expired.
+   * @throws When the server is closed or the task is missing or expired.
    */
   handle(taskId: string): Promise<TaskHandle>;
 }

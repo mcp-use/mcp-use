@@ -172,7 +172,22 @@ export abstract class BaseConnector {
    * @param opts - Connector initialization options.
    */
   constructor(opts: ConnectorInitOptions = {}) {
-    this.opts = opts;
+    // The SDK rejects duplicate declarations. Let the installed Tasks
+    // extension advertise its own capability without mutating caller options.
+    const capabilities = opts.clientOptions?.capabilities;
+    if (capabilities?.extensions?.[TASKS_EXTENSION_ID] !== undefined) {
+      const extensions = { ...capabilities.extensions };
+      delete extensions[TASKS_EXTENSION_ID];
+      this.opts = {
+        ...opts,
+        clientOptions: {
+          ...opts.clientOptions,
+          capabilities: { ...capabilities, extensions },
+        },
+      };
+    } else {
+      this.opts = opts;
+    }
     // Initialize roots from options
     if (opts.roots) {
       this.rootsCache = [...opts.roots];
@@ -449,15 +464,12 @@ export abstract class BaseConnector {
    * Call once per `Client`; an extension cannot be installed twice.
    */
   protected createExtensions(): readonly ClientExtension[] {
-    const { extensions = [], capabilities } = this.opts.clientOptions ?? {};
+    const { extensions = [] } = this.opts.clientOptions ?? {};
     const isTasks = ({ id }: ClientExtension) => id === TASKS_EXTENSION_ID;
     this.tasksExtension = extensions.find(isTasks) as
       | TasksClientExtension
       | undefined;
-    // The SDK rejects an extension that is also declared by hand.
-    if (this.tasksExtension || capabilities?.extensions?.[TASKS_EXTENSION_ID]) {
-      return extensions;
-    }
+    if (this.tasksExtension) return extensions;
     this.tasksExtension = new TasksClientExtension();
     return [...extensions, this.tasksExtension];
   }

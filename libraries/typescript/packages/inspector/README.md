@@ -205,7 +205,7 @@ The Tasks tab runs tools and follows their [MCP Tasks](https://mcp-use.com/docs/
 **Features:**
 
 - Run any tool: the server can start a task or return a result immediately
-- Follow each run's status, activity and result. Runs last until you reload the page or remove the server
+- Follow each run's status, activity and result. Reloading the page or removing the server clears the Inspector’s run history. The task can keep running on the server.
 - Answer a task's elicitation requests inline
 - Cancel a run. This also cancels the task once the Inspector has its ID
 - Rerun a finished run with the same or edited arguments

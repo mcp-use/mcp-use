@@ -954,6 +954,8 @@ export function Layout({ children }: LayoutProps) {
     sidebarCollapsed,
   };
 
+  // Without a Tasks tab, use the Tools tab's progress UI and the connection's
+  // elicitation dialog. The provider would route questions to a hidden tab.
   return (
     <TaskRunsProvider
       server={displayServerWithStableMetadata}

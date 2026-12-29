@@ -713,7 +713,7 @@ describe("client OAuth browser UX", () => {
     expect(mocks.logger.level).toBe("info");
   });
 
-  it("limits the whole tool call with --timeout, including a task", async () => {
+  it("forwards --timeout as both timeout and maxTotalTimeout to callTool", async () => {
     await runClient([
       "connect",
       "slow",

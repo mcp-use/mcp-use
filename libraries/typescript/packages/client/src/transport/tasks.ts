@@ -27,7 +27,8 @@ const CANCEL_TIMEOUT_MS = 5_000;
 export interface CallToolOptions extends RequestOptions {
   /**
    * Called with every update when the tool answers with an MCP Task, including
-   * the final one. Not called for tools that answer directly.
+   * the final one. The client waits for returned promises. Throwing or
+   * rejecting cancels an active task. Direct results skip this callback.
    *
    * @experimental
    */
@@ -92,23 +93,43 @@ export async function followTask({
 }: FollowTaskParams): Promise<CallToolResult> {
   const { signal, maxTotalTimeout, onTask } = options ?? {};
   const asked = new Set<string>();
-  let inputFailure: { error: unknown } | undefined;
+  const inputAbort = new AbortController();
+  const pollSignal = signal
+    ? AbortSignal.any([signal, inputAbort.signal])
+    : inputAbort.signal;
+  let updateFailure: { error: unknown } | undefined;
+  let terminal = false;
+  let cancellation: Promise<void> | undefined;
   let wake: (() => void) | undefined;
 
   const requestOptions = () => ({
-    signal,
+    signal: pollSignal,
     timeout: requestTimeout(options, startedAt),
   });
   const timeLeft = () => startedAt + (maxTotalTimeout ?? Infinity) - Date.now();
 
   const answerRequest = async (key: string, request: TaskInputRequest) => {
+    let response: InputResponse;
     try {
-      const response = await answer(request);
+      response = await answer(request);
+    } catch (error) {
+      // The poll may have failed while the user was answering. Cancellation
+      // cannot depend on the loop getting another successful response.
+      if (!terminal) {
+        inputAbort.abort(error);
+        void cancelTask();
+      }
+      wake?.();
+      return;
+    }
+    if (terminal || pollSignal.aborted) return;
+    try {
       await execute(() =>
         tasks.update(taskId, { [key]: response }, requestOptions())
       );
     } catch (error) {
-      inputFailure ??= { error };
+      // An update can race a completed task. Prefer its final outcome.
+      updateFailure ??= { error };
     }
     wake?.();
   };
@@ -127,7 +148,8 @@ export async function followTask({
       wake = done;
     });
 
-  const cancelTask = async () => {
+  const cancelTask = () => (cancellation ??= sendCancel());
+  const sendCancel = async () => {
     const sent = execute(() =>
       tasks.cancel(taskId, { timeout: CANCEL_TIMEOUT_MS })
     ).catch((error) => {
@@ -153,6 +175,10 @@ export async function followTask({
   };
 
   for (;;) {
+    if (inputAbort.signal.aborted) {
+      await cancelTask();
+      throw inputAbort.signal.reason;
+    }
     if (signal?.aborted) {
       void cancelTask();
       throw signal.reason;
@@ -162,12 +188,28 @@ export async function followTask({
     try {
       task = await execute(() => tasks.get(taskId, requestOptions()));
     } catch (error) {
+      if (inputAbort.signal.aborted) {
+        await cancelTask();
+        throw inputAbort.signal.reason;
+      }
       if (signal?.aborted) void cancelTask();
       // The poll was cut short by the total limit. Timers can fire 1 ms early.
       else if (timeLeft() <= 1) throw await cancelOnTimeout();
       throw error;
     }
-    onTask?.(task);
+    terminal = task.status !== "working" && task.status !== "input_required";
+    try {
+      if (onTask) {
+        await waitForProgress(
+          Promise.resolve(onTask(task)),
+          pollSignal,
+          timeLeft()
+        );
+      }
+    } catch (error) {
+      if (!terminal) await cancelTask();
+      throw error;
+    }
 
     if (task.status === "completed") return task.result as CallToolResult;
     if (task.status === "failed") {
@@ -181,11 +223,9 @@ export async function followTask({
       throw new Error(task.statusMessage ?? `Task '${taskId}' was cancelled`);
     }
 
-    // Checked after the poll: an answer also fails when the task has just
-    // finished, and the task's own outcome is the better one to report.
-    if (inputFailure) {
+    if (updateFailure) {
       await cancelTask();
-      throw inputFailure.error;
+      throw updateFailure.error;
     }
 
     const remaining = timeLeft();
@@ -203,5 +243,38 @@ export async function followTask({
 
     const delay = task.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     await pause(Math.min(delay, remaining, MAX_TIMER_MS));
+  }
+}
+
+/** Keep cancellation and the overall deadline active during an async observer. */
+async function waitForProgress(
+  progress: Promise<unknown>,
+  signal: AbortSignal,
+  remaining: number
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort: (() => void) | undefined;
+  const stopped = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    if (remaining <= MAX_TIMER_MS) {
+      timer = setTimeout(
+        () =>
+          reject(
+            new SdkError(
+              SdkErrorCode.RequestTimeout,
+              "Maximum total timeout exceeded"
+            )
+          ),
+        Math.max(0, remaining)
+      );
+    }
+  });
+  try {
+    await Promise.race([progress, stopped]);
+  } finally {
+    clearTimeout(timer);
+    if (abort) signal.removeEventListener("abort", abort);
   }
 }

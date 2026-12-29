@@ -57,7 +57,8 @@ Capture options:
   --theme <light|dark>        Host theme (default: light)
   --wait-for <selector>       Wait for a selector before capture
   --delay <ms>                Additional delay after readiness (default: 0)
-  --timeout <ms>              Tool/browser timeout (default: 30000)
+  --timeout <ms>              Tool timeout including any task, and timeout per
+                              browser operation (default: 30000)
   --inspector <url>           Use an existing Inspector origin
   --cdp-url <url>             Use an existing Chrome DevTools endpoint
   --json                      Emit one result or error; never prompt
