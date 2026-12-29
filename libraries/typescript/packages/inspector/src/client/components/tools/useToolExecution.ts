@@ -102,6 +102,7 @@ export function useToolExecution({
       activeExecutionRef.current = controller;
       setIsExecuting(true);
       const startTime = Date.now();
+      let taskId: string | undefined;
 
       try {
         if (request.widgetResourceUri) {
@@ -130,6 +131,7 @@ export function useToolExecution({
           resetTimeoutOnProgress: settings?.resetTimeoutOnProgress ?? true,
           signal: controller.signal,
           onTask: (task) => {
+            taskId = task.taskId;
             if (activeExecutionRef.current === controller) setRunningTask(task);
           },
         });
@@ -157,6 +159,7 @@ export function useToolExecution({
                     ...entry,
                     result,
                     duration,
+                    taskId,
                     toolMeta: updatedToolMeta,
                   }
                 : entry
@@ -170,6 +173,7 @@ export function useToolExecution({
               result,
               timestamp: request.timestamp,
               duration,
+              taskId,
               toolMeta: updatedToolMeta,
             },
             ...prev,
@@ -215,6 +219,7 @@ export function useToolExecution({
         }
 
         const errorResult: ToolResult = {
+          taskId,
           toolName: request.toolName,
           args: request.displayArgs,
           result: null,

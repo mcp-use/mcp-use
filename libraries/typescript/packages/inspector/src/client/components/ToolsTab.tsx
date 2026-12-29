@@ -1,3 +1,4 @@
+import { useToolArguments } from "./tools/useToolArguments";
 import { Button } from "@/client/components/ui/button";
 import {
   ResizableHandle,
@@ -19,8 +20,6 @@ import { ToolExecutionPanel } from "./tools/ToolExecutionPanel";
 import { ToolResultDisplay } from "./tools/ToolResultDisplay";
 import { ToolsList } from "./tools/ToolsList";
 import {
-  coerceExecutionArgByType,
-  coerceTextInputValueByType,
   getToolPropertyType,
   parseObjectFromPaste,
 } from "./tools/schema-utils";
@@ -96,12 +95,20 @@ export function ToolsTab({
   const [selectedTool, setSelectedTool] = useState<Tool | null>(null);
   const [selectedSavedRequest, setSelectedSavedRequest] =
     useState<SavedRequest | null>(null);
-  const { selectedToolName, setSelectedToolName } = useInspector();
-  const [toolArgs, setToolArgs] = useState<Record<string, unknown>>({});
-  const [setFields, setSetFields] = useState<Set<string>>(new Set());
-  const [sendEmptyFields, setSendEmptyFields] = useState<Set<string>>(
-    new Set()
-  );
+  const {
+    activeTab: inspectorTab,
+    selectedToolName,
+    setSelectedToolName,
+  } = useInspector();
+  const {
+    toolArgs,
+    setFields,
+    sendEmptyFields,
+    handleArgChange,
+    handleToggleEmpty,
+    payloadToSend,
+    reset,
+  } = useToolArguments(selectedTool);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"tools" | "saved">("tools");
   const { savedRequests, saveSavedRequests } = useSavedRequests();
@@ -173,37 +180,24 @@ export function ToolsTab({
     );
   }, [tools, searchQuery]);
 
-  const handleToolSelect = useCallback((tool: Tool) => {
-    setSelectedTool(tool);
-    // Only initialize fields that have schema defaults; others start unset (not sent)
-    const initialArgs: Record<string, unknown> = {};
-    const initialSetFields = new Set<string>();
-    if (tool.inputSchema?.properties) {
-      Object.entries(tool.inputSchema.properties).forEach(([key, prop]) => {
-        const typedProp = prop as { default?: unknown };
-        if (typedProp.default !== undefined) {
-          initialArgs[key] = typedProp.default;
-          initialSetFields.add(key);
-        }
-      });
-    }
-    setToolArgs(initialArgs);
-    setSetFields(initialSetFields);
-    setSendEmptyFields(new Set());
-  }, []);
+  const handleToolSelect = useCallback(
+    (tool: Tool) => {
+      setSelectedTool(tool);
+      reset(tool);
+    },
+    [reset]
+  );
 
   const loadSavedRequest = useCallback(
     (request: SavedRequest) => {
       const tool = tools.find((t) => t.name === request.toolName);
       if (tool) {
         setSelectedTool(tool);
-        setToolArgs(request.args);
-        setSetFields(new Set(Object.keys(request.args)));
-        setSendEmptyFields(new Set());
+        reset(tool, request.args);
         setSelectedSavedRequest(request);
       }
     },
-    [tools]
+    [tools, reset]
   );
 
   // Sync selectedTool with updated tools list (for HMR support)
@@ -231,84 +225,6 @@ export function ToolsTab({
       }
     }
   }, [tools, selectedTool, setSelectedToolName]);
-
-  const handleArgChange = useCallback(
-    (key: string, value: string) => {
-      const rootSchema = (selectedTool?.inputSchema || {}) as Record<
-        string,
-        unknown
-      >;
-      const prop = selectedTool?.inputSchema?.properties?.[key];
-      const expectedType = prop
-        ? getToolPropertyType(prop, rootSchema)
-        : "string";
-
-      let processedValue: unknown;
-      if (expectedType === "object" || expectedType === "array") {
-        processedValue = value;
-      } else if (expectedType === "string") {
-        processedValue = value;
-      } else {
-        processedValue = coerceTextInputValueByType(value, expectedType);
-      }
-
-      setToolArgs((prev) => ({ ...prev, [key]: processedValue }));
-
-      // Treat as empty: blank input. "{}" and "[]" are explicit values, not empty.
-      const trimmed = String(value).trim();
-      const isEmpty = trimmed === "";
-
-      setSetFields((prev) => {
-        const next = new Set(prev);
-        if (isEmpty) {
-          next.delete(key);
-        } else {
-          next.add(key);
-        }
-        return next;
-      });
-
-      // Clear "send empty" intent when user edits the field
-      setSendEmptyFields((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
-    },
-    [selectedTool]
-  );
-
-  const handleToggleEmpty = useCallback(
-    (
-      key: string,
-      expectedType: "string" | "object" | "array",
-      pressed: boolean
-    ) => {
-      if (pressed) {
-        const emptyValue =
-          expectedType === "array"
-            ? "[]"
-            : expectedType === "object"
-              ? "{}"
-              : "";
-        setToolArgs((prev) => ({ ...prev, [key]: emptyValue }));
-        setSetFields((prev) => new Set(prev).add(key));
-        setSendEmptyFields((prev) => new Set(prev).add(key));
-      } else {
-        setSendEmptyFields((prev) => {
-          const next = new Set(prev);
-          next.delete(key);
-          return next;
-        });
-        setSetFields((prev) => {
-          const next = new Set(prev);
-          next.delete(key);
-          return next;
-        });
-      }
-    },
-    []
-  );
 
   const handleBulkPaste = useCallback(
     async (pastedText: string, _fieldKey: string): Promise<boolean> => {
@@ -444,30 +360,6 @@ export function ToolsTab({
     });
   }, [autoFillDialog]);
 
-  // Payload that will actually be sent (for copy, display)
-  const payloadToSend = useMemo(() => {
-    if (!selectedTool?.inputSchema?.properties) return {};
-    const rootSchema = (selectedTool.inputSchema || {}) as Record<
-      string,
-      unknown
-    >;
-    const result: Record<string, unknown> = {};
-    for (const key of setFields) {
-      const prop = selectedTool.inputSchema.properties[key];
-      if (!prop) continue;
-      const expectedType = getToolPropertyType(prop, rootSchema);
-      const rawValue = sendEmptyFields.has(key)
-        ? expectedType === "array"
-          ? "[]"
-          : expectedType === "object"
-            ? "{}"
-            : ""
-        : toolArgs[key];
-      result[key] = coerceExecutionArgByType(rawValue, expectedType);
-    }
-    return result;
-  }, [selectedTool, toolArgs, setFields, sendEmptyFields]);
-
   const {
     isExecuting,
     runningTask,
@@ -552,6 +444,7 @@ export function ToolsTab({
     handleSearchBlur,
     handleRefresh,
   } = useToolsTabNavigation({
+    shortcutsEnabled: inspectorTab === "tools",
     ref,
     activeTab,
     filteredTools,
@@ -758,6 +651,7 @@ export function ToolsTab({
                 className="absolute inset-0 bg-background z-10"
               >
                 <ToolExecutionPanel
+                  shortcutsEnabled={inspectorTab === "tools"}
                   selectedTool={selectedTool}
                   toolArgs={toolArgs}
                   payloadToSend={payloadToSend}
@@ -962,6 +856,7 @@ export function ToolsTab({
             panelRef={toolParamsPanelRef}
           >
             <ToolExecutionPanel
+              shortcutsEnabled={inspectorTab === "tools"}
               selectedTool={selectedTool}
               toolArgs={toolArgs}
               payloadToSend={payloadToSend}

@@ -1,3 +1,4 @@
+import { useTaskRuns } from "../tasks/TaskRuns";
 import { Button } from "@/client/components/ui/button";
 import {
   Select,
@@ -25,6 +26,7 @@ import { NotFound } from "../ui/not-found";
 import { WidgetWrapper } from "../ui/WidgetWrapper";
 
 export interface ToolResult {
+  taskId?: string;
   toolName: string;
   args: Record<string, unknown>;
   result: any;
@@ -406,6 +408,7 @@ export function ToolResultDisplay({
   );
 
   // Get the most recent result to determine which tool we're viewing
+  const tasks = useTaskRuns();
   const currentResult = results[0];
 
   // Filter results to only show those from the same tool
@@ -569,6 +572,15 @@ export function ToolResultDisplay({
           >
             <h3 className="text-sm font-medium hidden sm:block">Response</h3>
 
+            {tasks && result.taskId && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => tasks.open(result.taskId!)}
+              >
+                View task
+              </Button>
+            )}
             {result.duration !== undefined && (
               <div className="hidden sm:flex items-center gap-1">
                 <Zap className="h-3 w-3 text-gray-400" />

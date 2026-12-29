@@ -32,9 +32,11 @@ import { useEffect, useRef, useState } from "react";
 import { copyToClipboard } from "@/client/utils/browser";
 import { cn } from "@/client/lib/utils";
 import { JSONDisplay } from "../shared/JSONDisplay";
+import { useTaskRuns } from "../tasks/TaskRuns";
 import { ToolInputForm } from "./ToolInputForm";
 
 interface ToolExecutionPanelProps {
+  shortcutsEnabled?: boolean;
   selectedTool: Tool | null;
   toolArgs: Record<string, unknown>;
   payloadToSend?: Record<string, unknown>;
@@ -58,6 +60,7 @@ interface ToolExecutionPanelProps {
 }
 
 export function ToolExecutionPanel({
+  shortcutsEnabled = true,
   selectedTool,
   toolArgs,
   payloadToSend,
@@ -74,6 +77,7 @@ export function ToolExecutionPanel({
   sendEmptyFields,
   onToggleEmpty,
 }: ToolExecutionPanelProps) {
+  const tasks = useTaskRuns();
   const compactLabelClass = "hidden @[700px]/tool-exec:inline";
   const compactShortcutClass =
     "hidden @[700px]/tool-exec:inline shrink-0 text-[10px] leading-none border border-current/30 p-1 rounded-full";
@@ -123,6 +127,7 @@ export function ToolExecutionPanel({
   // Execute from a single-line tool argument with Enter. Textareas keep Enter
   // for newlines and continue to use Cmd/Ctrl + Enter for execution.
   useEffect(() => {
+    if (!shortcutsEnabled) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape" && isExecuting && onCancel) {
         event.preventDefault();
@@ -156,7 +161,14 @@ export function ToolExecutionPanel({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [selectedTool, isExecuting, isConnected, onExecute, onCancel]);
+  }, [
+    shortcutsEnabled,
+    selectedTool,
+    isExecuting,
+    isConnected,
+    onExecute,
+    onCancel,
+  ]);
 
   if (!selectedTool) {
     return (
@@ -347,6 +359,16 @@ export function ToolExecutionPanel({
               >
                 {runningTask.taskId}
               </span>
+              {tasks && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => tasks.open(runningTask.taskId)}
+                >
+                  View task
+                </Button>
+              )}
             </div>
           )}
         </div>

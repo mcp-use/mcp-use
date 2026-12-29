@@ -3,6 +3,9 @@ import {
   SdkError,
   SdkErrorCode,
   type CallToolResult,
+  type ElicitRequestFormParams,
+  type ElicitRequestURLParams,
+  type ElicitResult,
   type RequestOptions,
 } from "@modelcontextprotocol/client";
 import type {
@@ -28,6 +31,15 @@ export interface CallToolOptions extends RequestOptions {
    * @experimental
    */
   onTask?: (task: DetailedTask) => void;
+  /**
+   * Answer elicitation requests for this call's task in place of the connection
+   * handler. The connection must still advertise elicitation support.
+   *
+   * @experimental
+   */
+  onTaskElicitation?: (
+    params: ElicitRequestFormParams | ElicitRequestURLParams
+  ) => Promise<ElicitResult>;
 }
 
 interface FollowTaskParams {

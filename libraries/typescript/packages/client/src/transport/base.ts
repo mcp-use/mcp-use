@@ -464,9 +464,10 @@ export abstract class BaseConnector {
 
   /** Answers an input request that a task made. */
   private async answerInputRequest(
-    request: TaskInputRequest
+    request: TaskInputRequest,
+    onElicitation = this.opts.onElicitation
   ): Promise<InputResponse> {
-    const { onElicitation, onSampling } = this.opts;
+    const { onSampling } = this.opts;
     if (request.method === "elicitation/create" && onElicitation) {
       return onElicitation(
         request.params as ElicitRequestFormParams | ElicitRequestURLParams
@@ -880,7 +881,8 @@ export abstract class BaseConnector {
               options,
               startedAt,
               execute: (operation) => this.executeRequest(operation),
-              answer: (input) => this.answerInputRequest(input),
+              answer: (input) =>
+                this.answerInputRequest(input, options?.onTaskElicitation),
             });
     } else {
       res = await this.executeRequest(() =>

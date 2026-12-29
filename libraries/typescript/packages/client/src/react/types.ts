@@ -17,7 +17,7 @@ import type {
   Tool,
   VersionNegotiationMode,
 } from "@modelcontextprotocol/client";
-import type { DetailedTask } from "@modelcontextprotocol/client/ext/tasks";
+import type { CallToolOptions } from "../transport/tasks.js";
 import type { BaseMCPClient } from "../core/base.js";
 import type { MCPAuthorizationInfo } from "../core/session.js";
 import type {
@@ -653,7 +653,9 @@ export type UseMcpResult = {
        *
        * @experimental
        */
-      onTask?: (task: DetailedTask) => void;
+      onTask?: CallToolOptions["onTask"];
+      /** Override the connection's elicitation handler for this call's task. */
+      onTaskElicitation?: CallToolOptions["onTaskElicitation"];
     }
   ) => Promise<any>;
   /**

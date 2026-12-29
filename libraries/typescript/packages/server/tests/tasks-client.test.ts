@@ -25,9 +25,6 @@ async function connect(options: Partial<HttpServerConfig> = {}) {
     tasks: { defaultPollIntervalMs: 5 },
   });
   let onStart!: (task: StartedTask) => void;
-  const started = new Promise<StartedTask>((resolve) => {
-    onStart = resolve;
-  });
   server.tool({ name: "work" }, async (_params, ctx) => {
     const task = await ctx.tasks.create();
     onStart(task);
@@ -52,6 +49,9 @@ async function connect(options: Partial<HttpServerConfig> = {}) {
     connection,
     /** Calls `work` and returns once the tool has started its task. */
     async start(callOptions?: CallToolOptions) {
+      const started = new Promise<StartedTask>((resolve) => {
+        onStart = resolve;
+      });
       const result = connection.callTool("work", {}, callOptions);
       result.catch(() => {});
       return { result, handle: (await started).handle };
@@ -107,6 +107,27 @@ describe("MCP Tasks in @mcp-use/client", () => {
       code: -32603,
       message: "Disk full",
     });
+  });
+
+  it("routes a task's input to the per-call handler and keeps the connection default", async () => {
+    const { start } = await connect({
+      onElicitation: async () => ({ action: "decline" }),
+    });
+    const first = await start({
+      onTaskElicitation: async () => ({ action: "accept", content: {} }),
+    });
+    expect(await first.handle.requireInput(approval)).toMatchObject({
+      approval: { action: "accept" },
+    });
+    await first.handle.complete(text("Approved"));
+    await first.result;
+
+    const second = await start();
+    expect(await second.handle.requireInput(approval)).toMatchObject({
+      approval: { action: "decline" },
+    });
+    await second.handle.complete(text("Declined"));
+    await second.result;
   });
 
   it("answers input requests once with the elicitation callback", async () => {

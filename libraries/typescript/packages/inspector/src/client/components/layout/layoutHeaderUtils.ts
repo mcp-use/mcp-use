@@ -1,6 +1,7 @@
 import type { McpServer } from "@mcp-use/client/react";
 import type { TabType } from "@/client/context/InspectorContext";
 import { isInspectorSamplingAvailable } from "@/client/utils/samplingProtocol";
+import { supportsTasks } from "../tasks/TaskRuns";
 import { supportsEvents } from "@/client/utils/eventsProtocol";
 export { isMcpUseTunnelUrl } from "@/client/utils/servers";
 
@@ -70,6 +71,7 @@ export function getSkillsAccessibleLabel(
 export function isTabUsable(tabId: TabType, server: McpServer): boolean {
   if (tabId === "skills") return getSkillsState(server) === "available";
   if (tabId === "sampling") return isInspectorSamplingAvailable(server);
+  if (tabId === "tasks") return supportsTasks(server);
   if (tabId === "events") return supportsEvents(server);
   return true;
 }
@@ -96,6 +98,6 @@ export function shouldShowDot(
   count: number,
   collapsed: boolean
 ): boolean {
-  const dotTabs = ["sampling", "elicitation", "notifications"];
+  const dotTabs = ["tasks", "sampling", "elicitation", "notifications"];
   return collapsed && count > 0 && dotTabs.includes(tabId);
 }
