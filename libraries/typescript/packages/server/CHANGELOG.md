@@ -1,5 +1,32 @@
 # mcp-use
 
+## 2.15.0
+
+### Minor Changes
+
+- 0fe5fa1: Add experimental MCP Tasks to servers, so a tool can answer at once and finish its work later. Set `tasks: {}`, then call `ctx.tasks.create()` in a tool. Use `server.tasks.handle(taskId)` to finish a task from a queue or another instance.
+
+  Tasks live in memory by default. Set `tasks.store` to share task state across server instances.
+
+- 0fe5fa1: On `mixedAuth` servers with `tasks`, let signed-out callers follow tasks started by `noauth` tools. Tasks of signed-in users stay private.
+
+### Patch Changes
+
+- 0fe5fa1: Update the MCP SDK to 2.6.0. Servers can now read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+- 0fe5fa1: Fix `redisStorage` with ioredis clients. Every storage call failed with "command.setReplyContext is not a function".
+- 0fe5fa1: Move user identity resolution out of Events into a shared internal module. No behavior change.
+- 0fe5fa1: Keep progress updates in order across handles on the same server instance. Report working task IDs before the first poll and enforce the total deadline even when the server returns a late result. The Inspector retains up to 100 finished runs per server and 200 activity entries per run, keeping active runs available.
+- 0fe5fa1: Follow MCP Tasks even with a manually declared Tasks capability. Cancel active work when a progress or input callback fails, and reject task lookups after server shutdown. Clarify the screenshot timeout and the lifetime of Inspector run history.
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+- Updated dependencies [0fe5fa1]
+  - @mcp-use/inspector@20.6.0
+  - @mcp-use/cli@5.7.1
+
 ## 2.15.0-canary.4
 
 ### Patch Changes
