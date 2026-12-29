@@ -124,11 +124,12 @@ export async function followTask({
       wake?.();
       return;
     }
-    if (terminal || pollSignal.aborted) return;
     try {
-      await execute(() =>
-        tasks.update(taskId, { [key]: response }, requestOptions())
-      );
+      await execute(async () => {
+        // Authorization can delay or retry the update after cancellation.
+        if (terminal || pollSignal.aborted || timeLeft() <= 0) return;
+        await tasks.update(taskId, { [key]: response }, requestOptions());
+      });
     } catch (error) {
       // An update can race a completed task. Prefer its final outcome.
       updateFailure ??= { error };
@@ -150,7 +151,11 @@ export async function followTask({
       wake = done;
     });
 
-  const cancelTask = () => (cancellation ??= sendCancel());
+  const cancelTask = () => {
+    // Stop pending input updates even when cancellation itself fails.
+    inputAbort.abort();
+    return (cancellation ??= sendCancel());
+  };
   const sendCancel = async () => {
     const sent = execute(() =>
       tasks.cancel(taskId, { timeout: CANCEL_TIMEOUT_MS })
@@ -182,7 +187,7 @@ export async function followTask({
         await waitForProgress(
           Promise.resolve(onTask(task)),
           pollSignal,
-          timeLeft()
+          timeLeft
         );
       }
     } catch (error) {
@@ -264,7 +269,7 @@ export async function followTask({
 async function waitForProgress(
   progress: Promise<unknown>,
   signal: AbortSignal,
-  remaining: number
+  timeLeft: () => number
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
@@ -272,7 +277,13 @@ async function waitForProgress(
     abort = () => reject(signal.reason);
     if (signal.aborted) return abort();
     signal.addEventListener("abort", abort, { once: true });
-    if (remaining <= MAX_TIMER_MS) {
+    const schedule = () => {
+      const remaining = timeLeft();
+      if (!Number.isFinite(remaining)) return;
+      if (remaining > MAX_TIMER_MS) {
+        timer = setTimeout(schedule, MAX_TIMER_MS);
+        return;
+      }
       timer = setTimeout(
         () =>
           reject(
@@ -283,7 +294,8 @@ async function waitForProgress(
           ),
         Math.max(0, remaining)
       );
-    }
+    };
+    schedule();
   });
   try {
     await Promise.race([progress, stopped]);
