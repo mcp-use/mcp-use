@@ -487,7 +487,14 @@ describe("MCP Tasks ownership", () => {
 
     const alice = await connect(server, { token: "alice" });
     const hers = await startTask(alice);
-    await expect(signedOut.get(hers)).rejects.toMatchObject({ code: -32602 });
+    const notFound = { code: -32602 };
+    await expect(signedOut.get(hers)).rejects.toMatchObject(notFound);
+    await expect(signedOut.update(hers, {})).rejects.toMatchObject(notFound);
+    await expect(signedOut.cancel(hers)).rejects.toMatchObject(notFound);
     expect((await alice.get(hers)).status).toBe("working");
+
+    await signedOut.update(own, {});
+    await signedOut.cancel(own);
+    expect((await signedOut.get(own)).status).toBe("cancelled");
   });
 });
