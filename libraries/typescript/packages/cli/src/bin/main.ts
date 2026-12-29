@@ -343,7 +343,7 @@ async function typecheckCommand(args: ParsedArgs): Promise<number> {
       ...(args.passthrough.length > 0 && { tscArgs: args.passthrough }),
     });
   } catch (error) {
-    console.error(formatRuntimeError(error));
+    console.error(formatRuntimeError(error, false));
     return 1;
   }
 }
@@ -422,7 +422,7 @@ async function cliCommand(
     }
     return 0;
   } catch (error) {
-    console.error(formatRuntimeError(error));
+    console.error(formatRuntimeError(error, args.tunnel));
     return 1;
   }
 }
@@ -441,9 +441,9 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-function formatRuntimeError(error: unknown): string {
+function formatRuntimeError(error: unknown, tunnelRequested: boolean): string {
   const message = errorMessage(error);
-  if (/tunnel/i.test(message)) {
+  if (tunnelRequested && /tunnel/i.test(message)) {
     return [
       "[tunnel_connection_timeout] Public tunnel could not establish a connection.",
       `Cause: ${message}`,
