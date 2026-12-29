@@ -6,6 +6,15 @@ rss: true
 tag: "New"
 ---
 
+<Update label="v20.6.0" description="December 2026">
+  ## Follow background work in the Tasks tab
+  Run a tool and follow its progress while you work in other tabs. [MCP Tasks](/typescript/server/tasks) are experimental.
+
+- **New** In the **Tasks** tab, inspect each run's arguments, status messages and result. Answer requests for input inline, cancel a running task or edit the arguments and run the tool again.
+- **Enhancement** The **Tools** tab shows progress and the final result when a tool returns a task. Once the Inspector has the task ID, cancelling the run also cancels the task on the server.
+- **Update** Updated mcp-use to v2.15.0
+</Update>
+
 <Update label="v20.5.0" description="December 2026">
   ## Inspector API accepts only its own origin
   The Inspector's proxy, OAuth proxy and events inbox no longer answer requests from other websites, and the standalone CLI listens on `127.0.0.1` by default. Upgrade if you run the Inspector or `mcp-use dev` locally.
