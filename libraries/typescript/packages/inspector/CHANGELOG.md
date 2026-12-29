@@ -1,5 +1,11 @@
 # @mcp-use/inspector
 
+## 20.6.0-canary.2
+
+### Patch Changes
+
+- d011284: Follow MCP Tasks even with a manually declared Tasks capability. Cancel active work when a progress or input callback fails, and reject task lookups after server shutdown. Clarify the screenshot timeout and the lifetime of Inspector run history.
+
 ## 20.6.0-canary.1
 
 ### Minor Changes
