@@ -20,6 +20,8 @@ import { useEventsCatalog } from "@/client/utils/eventsCatalog";
 import { useEventsSubscriptionsRunner } from "@/client/utils/eventsSubscriptions";
 import { SamplingTab } from "@/client/components/SamplingTab";
 import { ServerMetadataTab } from "@/client/components/ServerMetadataTab";
+import { TasksTab } from "./tasks/TasksTab";
+import { supportsTasks, useTaskRuns } from "./tasks/TaskRuns";
 import { ToolsTab } from "@/client/components/ToolsTab";
 import { useInspector } from "@/client/context/InspectorContext";
 import { storeInspectorReconnectSession } from "@/client/hooks/useAutoConnect";
@@ -39,6 +41,7 @@ import type { EditableConnectionConfig } from "@/client/utils/connectionUpdates"
 
 const ALL_KNOWN_TABS: TabType[] = [
   "tools",
+  "tasks",
   "prompts",
   "resources",
   "skills",
@@ -84,6 +87,7 @@ export function LayoutContent({
   children,
 }: LayoutContentProps) {
   const { embeddedConfig } = useInspector();
+  const tasks = useTaskRuns();
   const initialTab = normalizeTab(activeTab);
   const [mountedTabs, setMountedTabs] = useState<Set<TabType>>(
     () => new Set([initialTab])
@@ -216,6 +220,7 @@ export function LayoutContent({
     if (tab === "skills" && getSkillsState(selectedServer) !== "available") {
       return false;
     }
+    if (tab === "tasks" && !supportsTasks(selectedServer)) return false;
     if (tab === "events" && !supportsEvents(selectedServer)) {
       return false;
     }
@@ -237,7 +242,12 @@ export function LayoutContent({
             key={`tools-${selectedServer.id}`}
             ref={toolsSearchRef}
             tools={selectedServer.tools}
-            callTool={selectedServer.callTool}
+            callTool={
+              tasks
+                ? (name, args, options) =>
+                    tasks.execute(name, args ?? {}, "tools", options)
+                : selectedServer.callTool
+            }
             readResource={selectedServer.readResource}
             serverId={selectedServer.id}
             isConnected={selectedServer.state === "ready"}
@@ -245,6 +255,11 @@ export function LayoutContent({
             isAuthenticating={selectedServer.state === "authenticating"}
             refreshTools={selectedServer.refreshTools}
           />
+        </div>
+      )}
+      {tasks && isTabVisible("tasks") && mountedTabs.has("tasks") && (
+        <div hidden={activeTab !== "tasks"} className="h-full">
+          <TasksTab key={selectedServer.id} server={selectedServer} />
         </div>
       )}
       {isTabVisible("prompts") && mountedTabs.has("prompts") && (

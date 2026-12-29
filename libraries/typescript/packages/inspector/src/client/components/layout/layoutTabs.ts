@@ -1,5 +1,6 @@
 import {
   Bell,
+  ListChecks,
   CheckSquare,
   FolderOpen,
   LibraryBig,
@@ -29,6 +30,7 @@ export const LAYOUT_TABS: LayoutTabDef[] = [
   { id: "chat", label: "Chat", icon: MessageCircle, alwaysExpanded: true },
   { id: "separator" },
   { id: "tools", label: "Tools", icon: Wrench },
+  { id: "tasks", label: "Tasks", icon: ListChecks },
   { id: "prompts", label: "Prompts", icon: MessageSquare },
   { id: "resources", label: "Resources", icon: FolderOpen },
   { id: "skills", label: "Skills", icon: LibraryBig },

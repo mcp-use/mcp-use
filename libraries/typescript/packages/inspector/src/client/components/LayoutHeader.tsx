@@ -1,3 +1,4 @@
+import { supportsTasks, useTaskRuns } from "@/client/components/tasks/TaskRuns";
 import { Button } from "@/client/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/client/components/ui/tabs";
 import type { TabType } from "@/client/context/InspectorContext";
@@ -69,6 +70,7 @@ export function LayoutHeader({
     embeddedConfig,
   } = useInspector();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const tasks = useTaskRuns();
   const [mobileTabsCollapsed] = useState(true);
 
   const tunnelPopover = useTunnelPopoverOpen(tunnelUrl);
@@ -303,7 +305,11 @@ export function LayoutHeader({
                 {filteredTabs
                   .filter((tab) => tab.id !== "separator")
                   .map((tab) => {
-                    const count = getTabCount(tab.id, selectedServer);
+                    const count =
+                      tab.id === "tasks"
+                        ? (tasks?.runs.filter((run) => run.inputs.length > 0)
+                            .length ?? 0)
+                        : getTabCount(tab.id, selectedServer);
                     const skillsState =
                       tab.id === "skills"
                         ? getSkillsState(selectedServer)
@@ -313,15 +319,18 @@ export function LayoutHeader({
                         !isInspectorSamplingAvailable(selectedServer)) ||
                       (skillsState !== undefined &&
                         skillsState !== "available") ||
+                      (tab.id === "tasks" && !supportsTasks(selectedServer)) ||
                       (tab.id === "events" && !supportsEvents(selectedServer));
                     const disabledTooltip =
-                      tab.id === "events"
-                        ? EVENTS_UNSUPPORTED_MESSAGE
-                        : tab.id === "skills"
-                          ? skillsState === "empty"
-                            ? SKILLS_EMPTY_CATALOG_MESSAGE
-                            : SKILLS_UNSUPPORTED_MESSAGE
-                          : STATELESS_SAMPLING_UNSUPPORTED_MESSAGE;
+                      tab.id === "tasks"
+                        ? "This server does not advertise MCP Tasks."
+                        : tab.id === "events"
+                          ? EVENTS_UNSUPPORTED_MESSAGE
+                          : tab.id === "skills"
+                            ? skillsState === "empty"
+                              ? SKILLS_EMPTY_CATALOG_MESSAGE
+                              : SKILLS_UNSUPPORTED_MESSAGE
+                            : STATELESS_SAMPLING_UNSUPPORTED_MESSAGE;
 
                     const trigger = (
                       <TabsTrigger

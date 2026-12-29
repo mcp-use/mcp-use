@@ -29,6 +29,7 @@ export type {
   SkillResource,
   SkillsListResult,
 } from "../core/skills.js";
+export type { DetailedTask } from "@modelcontextprotocol/client/ext/tasks";
 export { SKILLS_EXTENSION_ID } from "../core/skills.js";
 export { pickPersistedServerConfig, toPersistedServerConfig } from "./types.js";
 export { useMcp } from "./useMcp.js";

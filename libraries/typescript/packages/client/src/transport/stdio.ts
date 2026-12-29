@@ -127,6 +127,7 @@ export class StdioConnector extends BaseConnector {
       // Always advertise roots capability - server may query roots/list even if client has no roots
       const clientOptions: ClientOptions = {
         ...(this.opts.clientOptions || {}),
+        extensions: this.createExtensions(),
         jsonSchemaValidator:
           this.opts.clientOptions?.jsonSchemaValidator ??
           new DialectJsonSchemaValidator(),

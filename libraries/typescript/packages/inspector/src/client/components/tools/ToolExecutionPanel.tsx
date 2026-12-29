@@ -17,7 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
-import type { Tool } from "@mcp-use/client/react";
+import type { DetailedTask, Tool } from "@mcp-use/client/react";
 import {
   Check,
   ChevronDown,
@@ -32,13 +32,17 @@ import { useEffect, useRef, useState } from "react";
 import { copyToClipboard } from "@/client/utils/browser";
 import { cn } from "@/client/lib/utils";
 import { JSONDisplay } from "../shared/JSONDisplay";
+import { useTaskRuns } from "../tasks/TaskRuns";
 import { ToolInputForm } from "./ToolInputForm";
 
 interface ToolExecutionPanelProps {
+  shortcutsEnabled?: boolean;
   selectedTool: Tool | null;
   toolArgs: Record<string, unknown>;
   payloadToSend?: Record<string, unknown>;
   isExecuting: boolean;
+  /** Latest state of the MCP Task that the running tool started. */
+  runningTask?: DetailedTask | null;
   isConnected: boolean;
   onArgChange: (key: string, value: string) => void;
   onExecute: () => void;
@@ -56,10 +60,12 @@ interface ToolExecutionPanelProps {
 }
 
 export function ToolExecutionPanel({
+  shortcutsEnabled = true,
   selectedTool,
   toolArgs,
   payloadToSend,
   isExecuting,
+  runningTask,
   isConnected,
   onArgChange,
   onExecute,
@@ -71,6 +77,7 @@ export function ToolExecutionPanel({
   sendEmptyFields,
   onToggleEmpty,
 }: ToolExecutionPanelProps) {
+  const tasks = useTaskRuns();
   const compactLabelClass = "hidden @[700px]/tool-exec:inline";
   const compactShortcutClass =
     "hidden @[700px]/tool-exec:inline shrink-0 text-[10px] leading-none border border-current/30 p-1 rounded-full";
@@ -120,6 +127,7 @@ export function ToolExecutionPanel({
   // Execute from a single-line tool argument with Enter. Textareas keep Enter
   // for newlines and continue to use Cmd/Ctrl + Enter for execution.
   useEffect(() => {
+    if (!shortcutsEnabled) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape" && isExecuting && onCancel) {
         event.preventDefault();
@@ -153,7 +161,14 @@ export function ToolExecutionPanel({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [selectedTool, isExecuting, isConnected, onExecute, onCancel]);
+  }, [
+    shortcutsEnabled,
+    selectedTool,
+    isExecuting,
+    isConnected,
+    onExecute,
+    onCancel,
+  ]);
 
   if (!selectedTool) {
     return (
@@ -324,6 +339,38 @@ export function ToolExecutionPanel({
               )}
             </div>
           </div>
+          {runningTask && (
+            <div
+              role="status"
+              data-testid="tool-execution-task"
+              className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+            >
+              <span className="shrink-0 font-medium">
+                {runningTask.status === "input_required"
+                  ? "Task waiting for input"
+                  : `Task ${runningTask.status}`}
+              </span>
+              {runningTask.statusMessage && (
+                <span className="truncate">{runningTask.statusMessage}</span>
+              )}
+              <span
+                className="ml-auto min-w-0 truncate font-mono"
+                title={runningTask.taskId}
+              >
+                {runningTask.taskId}
+              </span>
+              {tasks && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => tasks.open(runningTask.taskId)}
+                >
+                  View task
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

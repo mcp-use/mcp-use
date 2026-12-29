@@ -27,9 +27,13 @@ import {
   toMcpServerConfig,
   type EditableConnectionConfig,
 } from "@/client/utils/connectionUpdates";
+import { TaskRunsProvider } from "./tasks/TaskRuns";
 import { supportsEvents } from "@/client/utils/eventsProtocol";
 import { isInspectorSamplingAvailable } from "@/client/utils/samplingProtocol";
-import { getSkillsFallbackTab } from "./layout/layoutHeaderUtils";
+import {
+  getSkillsFallbackTab,
+  getTasksFallbackTab,
+} from "./layout/layoutHeaderUtils";
 import { getServerDisplayName } from "@/client/utils/servers";
 import { useMcpClient, type McpServer } from "@mcp-use/client/react";
 import {
@@ -197,6 +201,7 @@ export function Layout({ children }: LayoutProps) {
         "prompts",
         "resources",
         "skills",
+        "tasks",
         "events",
         "chat",
         "sampling",
@@ -303,17 +308,19 @@ export function Layout({ children }: LayoutProps) {
   }, [activeTab, connections, selectedServerId, handleTabChange]);
 
   // Wait for both server discovery and embedded visibility configuration before
-  // redirecting a bookmarked Skills URL to a visible, usable tab.
+  // redirecting a bookmarked Skills or Tasks URL to a visible, usable tab.
   useEffect(() => {
     const selectedServer = connections.find(
       (connection) => connection.id === selectedServerId
     );
     if (
       isEmbeddedConfigInitialized &&
-      activeTab === "skills" &&
+      (activeTab === "skills" || activeTab === "tasks") &&
       selectedServer
     ) {
-      const fallbackTab = getSkillsFallbackTab(
+      const getFallbackTab =
+        activeTab === "skills" ? getSkillsFallbackTab : getTasksFallbackTab;
+      const fallbackTab = getFallbackTab(
         selectedServer,
         embeddedConfig.visibleTabs
       );
@@ -948,84 +955,94 @@ export function Layout({ children }: LayoutProps) {
   };
 
   return (
-    <TooltipProvider>
-      <div className="inspector-view-transition h-screen overflow-x-hidden bg-[#f3f3f3] dark:bg-black">
-        {showDisplayBoot ? (
-          <div className="flex h-full items-center justify-center bg-[#f3f3f3] dark:bg-black">
-            <div className="flex flex-col items-center gap-4">
-              <Spinner className="h-8 w-8 text-zinc-600 dark:text-zinc-400" />
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Connecting to MCP server...
-              </p>
+    <TaskRunsProvider
+      server={displayServerWithStableMetadata}
+      connections={connections}
+      enabled={
+        !embeddedConfig.visibleTabs ||
+        embeddedConfig.visibleTabs.includes("tasks")
+      }
+      navigate={() => handleTabChange("tasks")}
+    >
+      <TooltipProvider>
+        <div className="inspector-view-transition h-screen overflow-x-hidden bg-[#f3f3f3] dark:bg-black">
+          {showDisplayBoot ? (
+            <div className="flex h-full items-center justify-center bg-[#f3f3f3] dark:bg-black">
+              <div className="flex flex-col items-center gap-4">
+                <Spinner className="h-8 w-8 text-zinc-600 dark:text-zinc-400" />
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  Connecting to MCP server...
+                </p>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className={containerClassName} style={containerStyle}>
-            {/* Header - hidden in single-tab mode */}
-            {!isSingleTab && <LayoutHeader {...headerProps} />}
+          ) : (
+            <div className={containerClassName} style={containerStyle}>
+              {/* Header - hidden in single-tab mode */}
+              {!isSingleTab && <LayoutHeader {...headerProps} />}
 
-            <div className={bodyClassName}>
-              {displayServerWithStableMetadata && !isSingleTab && (
-                <InspectorSidebar
-                  activeTab={activeTab}
-                  onTabChange={handleTabChange}
-                  selectedServer={displayServerWithStableMetadata}
-                  visibleTabs={embeddedConfig.visibleTabs}
-                  collapsed={sidebarCollapsed}
-                  onCollapsedChange={setSidebarCollapsed}
-                  rpcLoggerOpen={rpcLoggerOpen}
-                  onRpcLoggerOpenChange={setRpcLoggerOpen}
-                  embedded={isEmbedded}
-                  onCommandPaletteOpen={() =>
-                    handleCommandPaletteOpen("button")
-                  }
-                />
-              )}
-              <main className={mainClassName}>
-                <LayoutContent
-                  selectedServer={displayServerWithStableMetadata}
-                  activeTab={activeTab}
-                  toolsSearchRef={toolsSearchRef}
-                  promptsSearchRef={promptsSearchRef}
-                  resourcesSearchRef={resourcesSearchRef}
-                  onUpdateConnection={handleUpdateConnection}
-                >
-                  {children}
-                </LayoutContent>
-              </main>
-              {displayServerWithStableMetadata && !isSingleTab && (
-                <SidebarRpcPanel
-                  serverId={displayServerWithStableMetadata.id}
-                  open={rpcLoggerOpen}
-                />
-              )}
+              <div className={bodyClassName}>
+                {displayServerWithStableMetadata && !isSingleTab && (
+                  <InspectorSidebar
+                    activeTab={activeTab}
+                    onTabChange={handleTabChange}
+                    selectedServer={displayServerWithStableMetadata}
+                    visibleTabs={embeddedConfig.visibleTabs}
+                    collapsed={sidebarCollapsed}
+                    onCollapsedChange={setSidebarCollapsed}
+                    rpcLoggerOpen={rpcLoggerOpen}
+                    onRpcLoggerOpenChange={setRpcLoggerOpen}
+                    embedded={isEmbedded}
+                    onCommandPaletteOpen={() =>
+                      handleCommandPaletteOpen("button")
+                    }
+                  />
+                )}
+                <main className={mainClassName}>
+                  <LayoutContent
+                    selectedServer={displayServerWithStableMetadata}
+                    activeTab={activeTab}
+                    toolsSearchRef={toolsSearchRef}
+                    promptsSearchRef={promptsSearchRef}
+                    resourcesSearchRef={resourcesSearchRef}
+                    onUpdateConnection={handleUpdateConnection}
+                  >
+                    {children}
+                  </LayoutContent>
+                </main>
+                {displayServerWithStableMetadata && !isSingleTab && (
+                  <SidebarRpcPanel
+                    serverId={displayServerWithStableMetadata.id}
+                    open={rpcLoggerOpen}
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          )}
+        </div>
+
+        {!isSingleTab && !showDisplayBoot && (
+          <MobileInspectorToolbar
+            serverId={displayServerWithStableMetadata?.id}
+            rpcLoggerOpen={rpcLoggerOpen}
+            onRpcLoggerOpenChange={setRpcLoggerOpen}
+          />
         )}
-      </div>
 
-      {!isSingleTab && !showDisplayBoot && (
-        <MobileInspectorToolbar
-          serverId={displayServerWithStableMetadata?.id}
-          rpcLoggerOpen={rpcLoggerOpen}
-          onRpcLoggerOpenChange={setRpcLoggerOpen}
+        {/* Command Palette */}
+        <CommandPalette
+          isOpen={isCommandPaletteOpen}
+          onOpenChange={setIsCommandPaletteOpen}
+          tools={aggregatedTools}
+          prompts={aggregatedPrompts}
+          resources={aggregatedResources}
+          savedRequests={savedRequests}
+          connections={connections}
+          selectedServer={selectedServer}
+          tunnelUrl={tunnelUrl}
+          onNavigate={handleCommandPaletteNavigate}
+          onServerSelect={handleServerSelect}
         />
-      )}
-
-      {/* Command Palette */}
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onOpenChange={setIsCommandPaletteOpen}
-        tools={aggregatedTools}
-        prompts={aggregatedPrompts}
-        resources={aggregatedResources}
-        savedRequests={savedRequests}
-        connections={connections}
-        selectedServer={selectedServer}
-        tunnelUrl={tunnelUrl}
-        onNavigate={handleCommandPaletteNavigate}
-        onServerSelect={handleServerSelect}
-      />
-    </TooltipProvider>
+      </TooltipProvider>
+    </TaskRunsProvider>
   );
 }

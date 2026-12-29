@@ -181,7 +181,7 @@ Click **"Inspect"** to open the detailed server view.
 
 ## 🔍 Server Detail View
 
-After clicking **"Inspect"** on a connected server, you'll see four main tabs:
+After clicking **"Inspect"** on a connected server, you'll see these main tabs:
 
 ### Tools Tab
 
@@ -197,6 +197,19 @@ The Tools tab displays all available tools from the MCP server.
 - Support for MCP-UI and OpenAI Apps SDK widgets
 
 **Example**: When connected to Linear MCP server, you'll see 23+ tools for managing issues, projects, and teams.
+
+### Tasks Tab
+
+The Tasks tab runs tools and follows their [MCP Tasks](https://mcp-use.com/docs/typescript/server/tasks). It is available when the server advertises the Tasks extension.
+
+**Features:**
+
+- Run any tool: the server can start a task or return a result immediately
+- Follow each run's status, activity and result. Runs last until you reload the page or remove the server
+- Answer a task's elicitation requests inline
+- Cancel a run. This also cancels the task once the Inspector has its ID
+- Rerun a finished run with the same or edited arguments
+- Click **"View task"** in the Tools tab to open a run started there
 
 ### Resources Tab
 
