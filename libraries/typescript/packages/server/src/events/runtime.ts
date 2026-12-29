@@ -16,6 +16,7 @@ import {
   type AuthInfo,
 } from "@modelcontextprotocol/server";
 
+import { principalOf, userIdOf } from "../principal.js";
 import {
   EventsError,
   type AnyEventDefinition,
@@ -46,6 +47,8 @@ const CODES = {
   sep: { notFound: -32023, callback: -32027 },
 } as const;
 const FORBIDDEN = -32024;
+/** Stored as the principal of subscribers without an access token. */
+const ANONYMOUS = "anonymous";
 const POLL_RETENTION_MS = 3_600_000;
 const POLL_RETENTION_COUNT = 1000;
 const CATALOG_CHECK_MS = 30_000;
@@ -528,8 +531,8 @@ export class EventsRuntime {
     p: Record<string, unknown>,
     authInfo: AuthInfo | undefined
   ) {
-    const principal = principalOf(authInfo);
-    if (dialect === "sep" && principal === "anonymous" && !this.#insecure)
+    const principal = principalOf(authInfo) ?? ANONYMOUS;
+    if (dialect === "sep" && principal === ANONYMOUS && !this.#insecure)
       throw new ProtocolError(FORBIDDEN, UNAUTHENTICATED_WEBHOOK_MESSAGE, {
         reason: "unauthenticated",
         docs: UNAUTHENTICATED_WEBHOOK_DOCS,
@@ -648,7 +651,7 @@ export class EventsRuntime {
     p: Record<string, unknown>,
     authInfo: AuthInfo | undefined
   ) {
-    const principal = principalOf(authInfo);
+    const principal = principalOf(authInfo) ?? ANONYMOUS;
     const { def, id } = await this.#identify(p, principal, dialect);
     if (dialect === "sep" && (await this.#getSub(id)) === undefined)
       throw new ProtocolError(CODES.sep.notFound, "Subscription not found", {
@@ -1008,7 +1011,7 @@ export class EventsRuntime {
     p: Record<string, unknown>,
     authInfo: AuthInfo | undefined
   ) {
-    const principal = principalOf(authInfo);
+    const principal = principalOf(authInfo) ?? ANONYMOUS;
     const def = this.#def(p, dialect);
     const args = await validateArgs(def, p.arguments);
     const ctx = contextOf(def.name, principal, "poll");
@@ -1244,37 +1247,7 @@ function contextOf(
   principal: string,
   mode: EventDeliveryMode
 ): EventContext {
-  if (principal === "anonymous")
+  if (principal === ANONYMOUS)
     return { name, principal: null, userId: null, mode };
-  let userId: string | null = null;
-  if (principal.startsWith("user:")) userId = principal.slice(5);
-  else if (!principal.startsWith("client:")) {
-    // `iss|sub`: issuers are URLs without `|`; a `sub` may contain one.
-    const bar = principal.indexOf("|");
-    userId = bar === -1 ? null : principal.slice(bar + 1);
-  }
-  return { name, principal, userId, mode };
-}
-
-/**
- * The subject a subscription belongs to. mcp-use OAuth providers put the
- * verified claims on `extra.payload`; the canonical form is `iss|sub`. A
- * bare `extra.sub` (custom verifiers) is also accepted, then the mapped
- * `extra.user.id`. Falling back to the OAuth client would let every user of
- * one client share subscriptions.
- */
-function principalOf(authInfo: AuthInfo | undefined): string {
-  const extra = record(authInfo?.extra);
-  const payload = record(extra?.payload);
-  const sub = payload?.sub ?? extra?.sub;
-  if (typeof sub === "string" && sub !== "") {
-    const iss = payload?.iss;
-    return typeof iss === "string" && iss !== ""
-      ? `${iss}|${sub}`
-      : `user:${sub}`;
-  }
-  // A custom provider whose payload has no `sub` still maps a user.
-  const id = record(extra?.user)?.id;
-  if (typeof id === "string" && id !== "") return `user:${id}`;
-  return authInfo?.clientId ? `client:${authInfo.clientId}` : "anonymous";
+  return { name, principal, userId: userIdOf(principal), mode };
 }

@@ -329,3 +329,115 @@ describe("events subscription lifetime", () => {
     expect(at).toBeLessThanOrEqual(after + 2 * 60 * 60 * 1000);
   });
 });
+
+describe("events subscriber identity", () => {
+  const auth = (
+    clientId: string,
+    extra?: Record<string, unknown>
+  ): AuthInfo => ({
+    token: "token",
+    clientId,
+    scopes: [],
+    ...(extra && { extra }),
+  });
+
+  // Stored subscriptions are keyed by the principal, so these strings must not
+  // change between releases.
+  it.each([
+    {
+      caller: "a user from one issuer",
+      authInfo: auth("shared-client", {
+        payload: { iss: "https://a.example.test", sub: "42" },
+      }),
+      principal: "https://a.example.test|42",
+      userId: "42",
+    },
+    {
+      caller: "the same sub from another issuer",
+      authInfo: auth("shared-client", {
+        payload: { iss: "https://b.example.test", sub: "42" },
+      }),
+      principal: "https://b.example.test|42",
+      userId: "42",
+    },
+    {
+      caller: "a sub that contains a separator",
+      authInfo: auth("shared-client", {
+        payload: { iss: "https://a.example.test", sub: "auth0|42" },
+      }),
+      principal: "https://a.example.test|auth0|42",
+      userId: "auth0|42",
+    },
+    {
+      caller: "a custom verifier's extra.sub",
+      authInfo: auth("shared-client", { sub: "42" }),
+      principal: "user:42",
+      userId: "42",
+    },
+    {
+      caller: "a mapped user without a sub",
+      authInfo: auth("shared-client", { payload: {}, user: { id: "42" } }),
+      principal: "user:42",
+      userId: "42",
+    },
+    {
+      caller: "a token with no user",
+      authInfo: auth("service-client"),
+      principal: "client:service-client",
+      userId: null,
+    },
+    {
+      caller: "a signed-out caller",
+      authInfo: undefined,
+      principal: null,
+      userId: null,
+    },
+  ])("identifies $caller", async ({ authInfo, principal, userId }) => {
+    const seen: unknown[] = [];
+    const runtime = new EventsRuntime(
+      new Map([
+        [
+          "note.created",
+          {
+            name: "note.created",
+            onSubscribe: (c) =>
+              void seen.push({ principal: c.principal, userId: c.userId }),
+          },
+        ],
+      ]),
+      { fetch: echo }
+    );
+
+    await runtime.poll(
+      "sep",
+      { name: "note.created", arguments: {} },
+      authInfo
+    );
+
+    expect(seen).toEqual([{ principal, userId }]);
+  });
+
+  it.each([
+    {
+      caller: "a signed-in user",
+      authInfo: user("alice"),
+      id: "sub_80b690ab29da3558a8cf187986afcad3",
+    },
+    {
+      caller: "a signed-out ChatGPT caller",
+      authInfo: undefined,
+      id: "sub_d6bb36e321f7fca7675ce4edf794458c",
+    },
+  ])("keeps the subscription id of $caller", async ({ authInfo, id }) => {
+    const runtime = new EventsRuntime(
+      new Map([["note.created", { name: "note.created" }]]),
+      { fetch: echo }
+    );
+    const subscription = await runtime.subscribe(
+      "chatgpt",
+      subscribe,
+      authInfo
+    );
+    expect(subscription.id).toBe(id);
+  });
+});
