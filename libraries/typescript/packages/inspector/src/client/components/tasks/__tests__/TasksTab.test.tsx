@@ -126,3 +126,23 @@ it("aborts the selected run and removes its input prompt", async () => {
   expect(container.textContent).toContain("Cancelled");
   expect(container.textContent).not.toContain("Confirm run?");
 });
+
+it("runs without a secure context and shows a link it cannot open", async () => {
+  // Browsers leave out `randomUUID` on plain HTTP pages.
+  vi.stubGlobal("crypto", {});
+  await render(async (_name, _args, options) => {
+    const answer = await options!.onTaskElicitation!({
+      mode: "url",
+      message: "Approve in the app",
+      elicitationId: "approve-1",
+      url: "bankapp://approve/1",
+    });
+    return { content: [{ type: "text", text: `Answer: ${answer.action}` }] };
+  });
+  await click("report");
+  await click("Run tool");
+  expect(container.textContent).toContain("bankapp://approve/1");
+  expect(container.querySelector("a")).toBeNull();
+  await click("Decline");
+  expect(container.textContent).toContain("Answer: decline");
+});

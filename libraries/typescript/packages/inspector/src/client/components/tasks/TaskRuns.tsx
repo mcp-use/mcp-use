@@ -15,6 +15,7 @@ import {
   getStoredConnectionConfig,
   type EditableConnectionConfig,
 } from "@/client/utils/connectionUpdates";
+import { localKey } from "@/client/utils/localKey";
 
 export type TaskServer = Pick<
   McpServer,
@@ -114,7 +115,7 @@ export function TaskRunsProvider({
       ? AbortSignal.any([controller.signal, options.signal])
       : controller.signal;
     const start = Date.now();
-    const id = crypto.randomUUID();
+    const id = localKey();
     let run: Run = {
       id,
       serverId,
@@ -174,7 +175,7 @@ export function TaskRunsProvider({
             pending.add(dismiss);
             const input: TaskInput = {
               request,
-              id: crypto.randomUUID(),
+              id: localKey(),
               timestamp: Date.now(),
               serverName: server.url ?? serverId,
               answer(result) {

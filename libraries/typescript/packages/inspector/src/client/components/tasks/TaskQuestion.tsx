@@ -25,7 +25,8 @@ export function TaskQuestion({ input }: { input: TaskInput }) {
         />
       ) : (
         <div className="space-y-2 text-sm">
-          {url && /^https?:\/\//i.test(url) && (
+          {/* Only web links are clickable; the server chooses the scheme. */}
+          {url && /^https?:\/\//i.test(url) ? (
             <a
               className="block break-all underline"
               target="_blank"
@@ -34,6 +35,8 @@ export function TaskQuestion({ input }: { input: TaskInput }) {
             >
               {url}
             </a>
+          ) : (
+            <code className="block break-all">{url}</code>
           )}
           <label className="flex items-center gap-2">
             <input

@@ -27,10 +27,13 @@ import {
   toMcpServerConfig,
   type EditableConnectionConfig,
 } from "@/client/utils/connectionUpdates";
-import { TaskRunsProvider, supportsTasks } from "./tasks/TaskRuns";
+import { TaskRunsProvider } from "./tasks/TaskRuns";
 import { supportsEvents } from "@/client/utils/eventsProtocol";
 import { isInspectorSamplingAvailable } from "@/client/utils/samplingProtocol";
-import { getSkillsFallbackTab } from "./layout/layoutHeaderUtils";
+import {
+  getSkillsFallbackTab,
+  getTasksFallbackTab,
+} from "./layout/layoutHeaderUtils";
 import { getServerDisplayName } from "@/client/utils/servers";
 import { useMcpClient, type McpServer } from "@mcp-use/client/react";
 import {
@@ -296,26 +299,28 @@ export function Layout({ children }: LayoutProps) {
       (connection) => connection.id === selectedServerId
     );
     if (
+      activeTab === "events" &&
       selectedServer?.state === "ready" &&
-      ((activeTab === "events" && !supportsEvents(selectedServer)) ||
-        (activeTab === "tasks" && !supportsTasks(selectedServer)))
+      !supportsEvents(selectedServer)
     ) {
       handleTabChange("tools");
     }
   }, [activeTab, connections, selectedServerId, handleTabChange]);
 
   // Wait for both server discovery and embedded visibility configuration before
-  // redirecting a bookmarked Skills URL to a visible, usable tab.
+  // redirecting a bookmarked Skills or Tasks URL to a visible, usable tab.
   useEffect(() => {
     const selectedServer = connections.find(
       (connection) => connection.id === selectedServerId
     );
     if (
       isEmbeddedConfigInitialized &&
-      activeTab === "skills" &&
+      (activeTab === "skills" || activeTab === "tasks") &&
       selectedServer
     ) {
-      const fallbackTab = getSkillsFallbackTab(
+      const getFallbackTab =
+        activeTab === "skills" ? getSkillsFallbackTab : getTasksFallbackTab;
+      const fallbackTab = getFallbackTab(
         selectedServer,
         embeddedConfig.visibleTabs
       );

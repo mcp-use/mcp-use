@@ -89,8 +89,29 @@ export function getSkillsFallbackTab(
   if (server.state !== "ready" || getSkillsState(server) === "available") {
     return null;
   }
-  const candidates = visibleTabs ?? (["tools"] satisfies TabType[]);
-  return candidates.find((tabId) => isTabUsable(tabId, server)) ?? null;
+  return firstUsableTab(server, visibleTabs);
+}
+
+/**
+ * Pick where a Tasks URL should land when the ready server does not support
+ * tasks or the embedded visibility allowlist hides the tab.
+ */
+export function getTasksFallbackTab(
+  server: McpServer,
+  visibleTabs?: TabType[]
+): TabType | null {
+  const isVisible = visibleTabs?.includes("tasks") ?? true;
+  if (server.state !== "ready" || (isVisible && supportsTasks(server))) {
+    return null;
+  }
+  return firstUsableTab(server, visibleTabs);
+}
+
+function firstUsableTab(
+  server: McpServer,
+  visibleTabs: TabType[] = ["tools"]
+): TabType | null {
+  return visibleTabs.find((tabId) => isTabUsable(tabId, server)) ?? null;
 }
 
 export function shouldShowDot(

@@ -295,4 +295,39 @@ describe("useToolExecution", () => {
     expect(status()).toBeUndefined();
     await act(async () => root.unmount());
   });
+
+  it("keeps the task when polling it needs a sign-in", async () => {
+    const signIn = Object.assign(new Error("Sign in"), {
+      name: "UnauthorizedError",
+    });
+    let latest!: ReturnType<typeof useToolExecution>;
+    function TestComponent() {
+      latest = useToolExecution({
+        selectedTool: { name: "report", inputSchema: { type: "object" } },
+        payloadToSend: {},
+        toolArgs: {},
+        callTool: async (_name, _args, options) => {
+          options!.onTask!({
+            taskId: "task-1",
+            createdAt: "2026-01-01T00:00:00Z",
+            lastUpdatedAt: "2026-01-01T00:00:00Z",
+            ttlMs: 60_000,
+            status: "working",
+          });
+          throw signIn;
+        },
+        readResource: async () => ({}),
+        serverId: "server-1",
+        isConnected: true,
+      });
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<TestComponent />));
+    await act(async () => latest.executeTool());
+    expect(latest.results).toMatchObject([
+      { authorizationRequired: true, taskId: "task-1" },
+    ]);
+    await act(async () => root.unmount());
+  });
 });

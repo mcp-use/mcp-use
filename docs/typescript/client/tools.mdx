@@ -74,7 +74,8 @@ const result = await conn.callTool(
 - **Time limits:** `timeout` applies to each request, not to the whole task. Use
   `maxTotalTimeout` to limit the whole call.
 - **Cancelling:** aborting `signal` or reaching `maxTotalTimeout` cancels the
-  task on the server.
+  task on the server. If that happens before the server has answered the call,
+  the client has no task ID yet and the task may keep running.
 - **Input:** if the task asks for input, your `onElicitation` or `onSampling`
   callback answers it. Pass `onTaskElicitation` to `callTool` to handle a
   single task's elicitations in its own UI. The connection still needs to

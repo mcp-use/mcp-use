@@ -200,7 +200,10 @@ export function useToolExecution({
           shouldResumeAuthorizationRef.current = false;
           setPendingAuthorization(pending);
           setAuthorizationError(null);
-          const authResult = authorizationRequiredResult(request, duration);
+          const authResult = {
+            ...authorizationRequiredResult(request, duration),
+            taskId,
+          };
           if (request.widgetResourceUri) {
             setResults([authResult]);
           } else {

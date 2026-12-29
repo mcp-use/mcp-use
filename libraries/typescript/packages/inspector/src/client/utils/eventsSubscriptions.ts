@@ -10,6 +10,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { inspectorApi } from "./basePath";
 import { eventsSessionOf } from "./eventsCatalog";
 import { supportsEvents } from "./eventsProtocol";
+import { localKey } from "./localKey";
 
 /** How a subscription receives its events. */
 export type DeliveryMode = "webhook" | "poll";
@@ -144,14 +145,6 @@ function writeStoredInbox(key: string, value: StoredInbox): void {
   } catch {
     // Storage unavailable (private mode, quota): the inbox lasts this page only.
   }
-}
-
-/** A unique local key; `crypto.randomUUID` needs a secure context. */
-function localKey(): string {
-  return typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
 const listeners = new Set<() => void>();

@@ -18,8 +18,17 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** Connects the mcp-use client to a server whose `work` tool starts a task. */
-async function connect(options: Partial<HttpServerConfig> = {}) {
+/**
+ * Connects the mcp-use client to a server whose `work` tool starts a task.
+ * `intercept` can answer a request in place of the server.
+ */
+async function connect(
+  options: Partial<HttpServerConfig> = {},
+  intercept?: (
+    method: string,
+    signal: AbortSignal
+  ) => Promise<Response | undefined> | undefined
+) {
   const server = new MCPServer({
     ...identity,
     tasks: { defaultPollIntervalMs: 5 },
@@ -31,14 +40,22 @@ async function connect(options: Partial<HttpServerConfig> = {}) {
     return task.result;
   });
   server.tool({ name: "direct" }, async () => text("Now"));
+  server.tool({ name: "stuck" }, () => new Promise<never>(() => {}));
   cleanups.push(() => server.close());
 
   const client = new MCPClient({
     mcpServers: {
       test: {
         url: "http://localhost/mcp",
-        fetch: (url: string | URL, init?: RequestInit) =>
-          server.fetch(new Request(url, init)),
+        fetch: async (url: string | URL, init?: RequestInit) => {
+          const request = new Request(url, init);
+          if (intercept && request.method === "POST") {
+            const { method } = await request.clone().json();
+            const response = await intercept(method, request.signal);
+            if (response) return response;
+          }
+          return server.fetch(request);
+        },
         ...options,
       },
     },
@@ -190,6 +207,55 @@ describe("MCP Tasks in @mcp-use/client", () => {
     const { start } = await connect();
     const { result, handle } = await start({ maxTotalTimeout: 100 });
     await expect(result).rejects.toThrow("Maximum total timeout exceeded");
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("limits a slow poll to maxTotalTimeout and cancels the task", async () => {
+    const { start } = await connect({}, (method, signal) =>
+      method === "tasks/get"
+        ? new Promise((_, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason))
+          )
+        : undefined
+    );
+    const startedAt = Date.now();
+    const { result, handle } = await start({
+      timeout: 10_000,
+      maxTotalTimeout: 200,
+    });
+    await expect(result).rejects.toThrow("Maximum total timeout exceeded");
+    expect(Date.now() - startedAt).toBeLessThan(3000);
+    await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
+  });
+
+  it("limits a tool that has not answered to maxTotalTimeout", async () => {
+    const { connection } = await connect();
+    await expect(
+      connection.callTool(
+        "stuck",
+        {},
+        { timeout: 10_000, maxTotalTimeout: 100 }
+      )
+    ).rejects.toMatchObject({ code: "REQUEST_TIMEOUT" });
+  });
+
+  it("retries a cancel that needed a new sign-in", async () => {
+    let cancels = 0;
+    const { connection, start } = await connect({}, async (method) =>
+      method === "tasks/cancel" && ++cancels === 1
+        ? new Response(null, { status: 401 })
+        : undefined
+    );
+    // Stands in for the HTTP connector completing an interactive sign-in.
+    vi.spyOn(
+      connection.connector as unknown as {
+        executeRequest: <T>(operation: () => Promise<T>) => Promise<T>;
+      },
+      "executeRequest"
+    ).mockImplementation((operation) => operation().catch(operation));
+    const { result, handle } = await start({ maxTotalTimeout: 100 });
+    await expect(result).rejects.toThrow("Maximum total timeout exceeded");
+    expect(cancels).toBe(2);
     await vi.waitFor(() => expect(handle.signal.aborted).toBe(true));
   });
 

@@ -9,7 +9,7 @@ import {
 function defaults(tool: Tool | null) {
   const values: Record<string, unknown> = {};
   for (const [key, prop] of Object.entries(
-    tool?.inputSchema.properties ?? {}
+    tool?.inputSchema?.properties ?? {}
   )) {
     const value = (prop as { default?: unknown }).default;
     if (value !== undefined) values[key] = value;

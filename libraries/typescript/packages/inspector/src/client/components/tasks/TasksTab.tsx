@@ -1,5 +1,5 @@
 import type { Tool } from "@mcp-use/client/react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -256,6 +256,8 @@ function RunForm({
   back: () => void;
 }) {
   const tasks = useTaskRuns()!;
+  // The Tools form can be mounted too, with fields of any name.
+  const idPrefix = useId();
   const {
     toolArgs,
     handleArgChange,
@@ -281,7 +283,7 @@ function RunForm({
         setFields={setFields}
         sendEmptyFields={sendEmptyFields}
         onToggleEmpty={handleToggleEmpty}
-        idPrefix="task-"
+        idPrefix={idPrefix}
       />
       <Button
         disabled={!ready}

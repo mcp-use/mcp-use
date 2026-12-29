@@ -88,6 +88,17 @@ function getRelativeTime(timestamp: number): string {
   return `${days}d ago`;
 }
 
+/** Separate, so progress of any run does not rerender the result's widget. */
+function ViewTaskButton({ taskId }: { taskId: string }) {
+  const tasks = useTaskRuns();
+  if (!tasks) return null;
+  return (
+    <Button variant="outline" size="sm" onClick={() => tasks.open(taskId)}>
+      View task
+    </Button>
+  );
+}
+
 // Helper function to extract error message from result with isError: true
 function extractErrorMessage(result: {
   isError?: boolean;
@@ -408,7 +419,6 @@ export function ToolResultDisplay({
   );
 
   // Get the most recent result to determine which tool we're viewing
-  const tasks = useTaskRuns();
   const currentResult = results[0];
 
   // Filter results to only show those from the same tool
@@ -572,15 +582,7 @@ export function ToolResultDisplay({
           >
             <h3 className="text-sm font-medium hidden sm:block">Response</h3>
 
-            {tasks && result.taskId && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => tasks.open(result.taskId!)}
-              >
-                View task
-              </Button>
-            )}
+            {result.taskId && <ViewTaskButton taskId={result.taskId} />}
             {result.duration !== undefined && (
               <div className="hidden sm:flex items-center gap-1">
                 <Zap className="h-3 w-3 text-gray-400" />

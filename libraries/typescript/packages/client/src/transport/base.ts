@@ -45,7 +45,7 @@ const passthroughResultSchema = {
   },
 };
 
-import { followTask, type CallToolOptions } from "./tasks.js";
+import { followTask, requestTimeout, type CallToolOptions } from "./tasks.js";
 import type { ConnectionManager } from "./connection-manager.js";
 import type { ConnectorInitEventData } from "../telemetry/events.js";
 import { trackConnectorTelemetry } from "../telemetry/connector-telemetry.js";
@@ -870,7 +870,10 @@ export abstract class BaseConnector {
     if (tasks && this.protocolEra === "modern") {
       const startedAt = Date.now();
       const outcome = await this.executeRequest(() =>
-        tasks.callTool(request, enhancedOptions)
+        tasks.callTool(request, {
+          ...enhancedOptions,
+          timeout: requestTimeout(options, startedAt),
+        })
       );
       res =
         outcome.kind === "result"

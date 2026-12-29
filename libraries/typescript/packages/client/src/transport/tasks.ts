@@ -1,4 +1,5 @@
 import {
+  DEFAULT_REQUEST_TIMEOUT_MSEC,
   ProtocolError,
   SdkError,
   SdkErrorCode,
@@ -19,7 +20,7 @@ import { logger } from "../utils/logging.js";
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMER_MS = 2_147_483_647;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
-/** Longest wait for the server to acknowledge a cancel. */
+/** Longest wait for a cancel, including any sign-in it needs. */
 const CANCEL_TIMEOUT_MS = 5_000;
 
 /** Request options for a tool call. */
@@ -40,6 +41,25 @@ export interface CallToolOptions extends RequestOptions {
   onTaskElicitation?: (
     params: ElicitRequestFormParams | ElicitRequestURLParams
   ) => Promise<ElicitResult>;
+}
+
+/**
+ * The timeout for one request of a call that started at `startedAt`: `timeout`,
+ * or what is left of `maxTotalTimeout` when that is less.
+ *
+ * @internal
+ */
+export function requestTimeout(
+  options: RequestOptions | undefined,
+  startedAt: number
+): number | undefined {
+  const { timeout, maxTotalTimeout } = options ?? {};
+  if (maxTotalTimeout === undefined) return timeout;
+  const remaining = startedAt + maxTotalTimeout - Date.now();
+  return Math.max(
+    1,
+    Math.min(timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC, remaining)
+  );
 }
 
 interface FollowTaskParams {
@@ -70,16 +90,22 @@ export async function followTask({
   execute,
   answer,
 }: FollowTaskParams): Promise<CallToolResult> {
-  const { signal, timeout, maxTotalTimeout, onTask } = options ?? {};
+  const { signal, maxTotalTimeout, onTask } = options ?? {};
   const asked = new Set<string>();
   let inputFailure: { error: unknown } | undefined;
   let wake: (() => void) | undefined;
+
+  const requestOptions = () => ({
+    signal,
+    timeout: requestTimeout(options, startedAt),
+  });
+  const timeLeft = () => startedAt + (maxTotalTimeout ?? Infinity) - Date.now();
 
   const answerRequest = async (key: string, request: TaskInputRequest) => {
     try {
       const response = await answer(request);
       await execute(() =>
-        tasks.update(taskId, { [key]: response }, { signal, timeout })
+        tasks.update(taskId, { [key]: response }, requestOptions())
       );
     } catch (error) {
       inputFailure ??= { error };
@@ -101,10 +127,30 @@ export async function followTask({
       wake = done;
     });
 
-  const cancelTask = () =>
-    tasks.cancel(taskId, { timeout: CANCEL_TIMEOUT_MS }).catch((error) => {
+  const cancelTask = async () => {
+    const sent = execute(() =>
+      tasks.cancel(taskId, { timeout: CANCEL_TIMEOUT_MS })
+    ).catch((error) => {
       logger.debug(`Failed to cancel task '${taskId}':`, error);
     });
+    // `execute` may wait for the user to sign in. The caller should not.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CANCEL_TIMEOUT_MS);
+    });
+    await Promise.race([sent, waited]);
+    clearTimeout(timer);
+  };
+
+  const cancelOnTimeout = async () => {
+    // Awaited, so the cancel is sent even if the caller disconnects next.
+    await cancelTask();
+    return new SdkError(
+      SdkErrorCode.RequestTimeout,
+      "Maximum total timeout exceeded",
+      { maxTotalTimeout, totalElapsed: Date.now() - startedAt }
+    );
+  };
 
   for (;;) {
     if (signal?.aborted) {
@@ -114,9 +160,11 @@ export async function followTask({
 
     let task: DetailedTask;
     try {
-      task = await execute(() => tasks.get(taskId, { signal, timeout }));
+      task = await execute(() => tasks.get(taskId, requestOptions()));
     } catch (error) {
       if (signal?.aborted) void cancelTask();
+      // The poll was cut short by the total limit. Timers can fire 1 ms early.
+      else if (timeLeft() <= 1) throw await cancelOnTimeout();
       throw error;
     }
     onTask?.(task);
@@ -140,17 +188,8 @@ export async function followTask({
       throw inputFailure.error;
     }
 
-    const totalElapsed = Date.now() - startedAt;
-    const remaining = (maxTotalTimeout ?? Infinity) - totalElapsed;
-    if (remaining <= 0) {
-      // Awaited, so the cancel is sent even if the caller disconnects next.
-      await cancelTask();
-      throw new SdkError(
-        SdkErrorCode.RequestTimeout,
-        "Maximum total timeout exceeded",
-        { maxTotalTimeout, totalElapsed }
-      );
-    }
+    const remaining = timeLeft();
+    if (remaining <= 0) throw await cancelOnTimeout();
 
     if (task.status === "input_required") {
       for (const [key, request] of Object.entries(task.inputRequests)) {
