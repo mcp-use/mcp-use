@@ -6,6 +6,18 @@ tag: "New"
 rss: true
 ---
 
+<Update label="v2.15.0" description="December 2026">
+  ## Experimental MCP Tasks
+  A tool can return a task immediately and finish work in the background. MCP Tasks require protocol version `2026-07-28` and may change in a minor release.
+
+- **New** Enable [MCP Tasks](/typescript/server/tasks) with `tasks: {}` and call `ctx.tasks.create()` in a tool to report progress, ask for input and return a result. For [clients without Tasks support](/typescript/server/tasks#support-other-clients), check the client's capabilities and return a direct result.
+- **New** (@mcp-use/client v2.7.0) [`callTool`](/typescript/client/tools#follow-a-task) polls a task and returns its final result. Use `onTask` to follow progress and `onTaskElicitation` to answer questions for a single call.
+- **Enhancement** (@mcp-use/cli v5.7.1) `mcp-use client <server> tools call <tool> --timeout <ms>` now limits the entire task, including polling.
+- **Fix** `redisStorage` now works with ioredis clients. Previously, storage calls failed with `command.setReplyContext is not a function`.
+- **Update** MCP SDK 2.6.0 lets servers read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+- **Update** Updated @mcp-use/agent to v2.0.32 and @mcp-use/inspector to v20.6.0. See the [Inspector changelog](/inspector/changelog) for the new Tasks tab.
+</Update>
+
 <Update label="v2.14.0" description="December 2026">
   ## MCP extensions and skill verification
   Servers and clients can now install extensions. The extension APIs are experimental and may change in a minor release.

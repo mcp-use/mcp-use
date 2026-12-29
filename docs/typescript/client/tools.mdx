@@ -54,6 +54,47 @@ await conn.callTool(
 );
 ```
 
+## Follow a task
+
+Some servers answer a slow tool with an [MCP Task](/typescript/server/tasks) and
+finish the work later. `callTool` handles this for you: it polls the task and
+returns the final result. Pass `onTask` to show progress:
+
+```typescript
+const result = await conn.callTool(
+  "build_report",
+  { month: "June" },
+  {
+    onTask: (task) => console.log(task.status, task.statusMessage),
+    maxTotalTimeout: 1_800_000,
+  },
+);
+```
+
+- **Progress:** The client waits for `onTask` before polling again. If the
+  callback throws or rejects, `callTool` rejects. The client requests
+  cancellation only if the task is still active.
+- **Time limits:** `timeout` applies to each request, not to the whole task. Use
+  `maxTotalTimeout` to limit the whole call.
+- **Cancelling:** aborting `signal` or reaching `maxTotalTimeout` prompts the
+  client to request cancellation if it has a task ID. The task may keep
+  running if the ID hasn't arrived or the cancellation request fails or times out.
+- **Input:** if the task asks for input, your `onElicitation` or `onSampling`
+  callback answers it. Pass `onTaskElicitation` to `callTool` to handle a
+  single task's elicitations in its own UI. The connection still needs to
+  advertise elicitation support. If an input callback throws or rejects
+  while the task is active, the client requests cancellation.
+- **Failures:** `callTool` rejects if the task fails or is cancelled. If a poll
+  fails because the network is down, `callTool` rejects and the task may
+  keep running on the server.
+
+Tasks need protocol version `2026-07-28`. HTTP connections negotiate it
+automatically. For stdio servers, set `protocolNegotiation: "auto"`.
+
+<Warning>
+  MCP Tasks are experimental. `onTask` may change in a minor release.
+</Warning>
+
 ## Lazy connect
 
 ```typescript

@@ -1,5 +1,60 @@
 # mcp-use
 
+## 2.15.0-canary.4
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies [13b723e]
+  - @mcp-use/inspector@20.6.0-canary.4
+  - @mcp-use/cli@5.7.1-canary.3
+
+## 2.15.0-canary.3
+
+### Patch Changes
+
+- 9263a7e: Keep progress updates in order across handles on the same server instance. Report working task IDs before the first poll and enforce the total deadline even when the server returns a late result. The Inspector retains up to 100 finished runs per server and 200 activity entries per run, keeping active runs available.
+- Updated dependencies [9263a7e]
+  - @mcp-use/inspector@20.6.0-canary.3
+  - @mcp-use/cli@5.7.1-canary.2
+
+## 2.15.0-canary.2
+
+### Patch Changes
+
+- d011284: Follow MCP Tasks even with a manually declared Tasks capability. Cancel active work when a progress or input callback fails, and reject task lookups after server shutdown. Clarify the screenshot timeout and the lifetime of Inspector run history.
+- Updated dependencies [d011284]
+  - @mcp-use/cli@5.7.1-canary.2
+  - @mcp-use/inspector@20.6.0-canary.2
+
+## 2.15.0-canary.1
+
+### Minor Changes
+
+- fffaefd: Add experimental MCP Tasks to servers, so a tool can answer at once and finish its work later. Set `tasks: {}`, then call `ctx.tasks.create()` in a tool. Use `server.tasks.handle(taskId)` to finish a task from a queue or another instance.
+
+  Tasks live in memory by default. Set `tasks.store` to share task state across server instances.
+
+- 7d2b037: On `mixedAuth` servers with `tasks`, let signed-out callers follow tasks started by `noauth` tools. Tasks of signed-in users stay private.
+
+### Patch Changes
+
+- ebe4405: Fix `redisStorage` with ioredis clients. Every storage call failed with "command.setReplyContext is not a function".
+- c6a84b5: Move user identity resolution out of Events into a shared internal module. No behavior change.
+- Updated dependencies [8b23228]
+- Updated dependencies [8b23228]
+  - @mcp-use/inspector@20.6.0-canary.1
+  - @mcp-use/cli@5.7.1-canary.1
+
+## 2.14.1-canary.0
+
+### Patch Changes
+
+- 834667a: Update the MCP SDK to 2.6.0. Servers can now read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+- Updated dependencies [834667a]
+  - @mcp-use/cli@5.7.1-canary.0
+  - @mcp-use/inspector@20.5.1-canary.0
+
 ## 2.14.0
 
 ### Minor Changes

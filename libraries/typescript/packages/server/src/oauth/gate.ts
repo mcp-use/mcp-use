@@ -36,6 +36,12 @@ export interface OAuthGateOptions {
    * server after accounting for resource and template precedence.
    */
   isOpenResourceUri: (uri: string) => boolean;
+  /**
+   * Whether the server's `tasks` option is set. A `noauth` tool can then
+   * answer with a task, which its signed-out caller must be able to follow.
+   * The task store refuses tasks that belong to a signed-in user.
+   */
+  servesTasks: boolean;
 }
 
 /**
@@ -60,6 +66,8 @@ const SIGNED_OUT_METHODS = new Set([
   "events/list",
   "logging/setLevel",
 ]);
+
+const TASK_METHODS = new Set(["tasks/get", "tasks/update", "tasks/cancel"]);
 
 interface ParsedMessage {
   method: string;
@@ -152,6 +160,7 @@ export function createOAuthGate(options: OAuthGateOptions): FetchMiddleware {
     mixedAuth,
     toolSchemes,
     isOpenResourceUri,
+    servesTasks,
   } = options;
 
   const open: Requirement = { required: false, scopes: [] };
@@ -183,6 +192,7 @@ export function createOAuthGate(options: OAuthGateOptions): FetchMiddleware {
         return open;
       }
     }
+    if (servesTasks && TASK_METHODS.has(message.method)) return open;
     return isSignInMethod(message) ? signIn() : open;
   };
 

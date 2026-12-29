@@ -218,7 +218,7 @@ On a `mixedAuth` server, a signed-out caller can always send:
 - notifications;
 - an HTML browser request for the landing page at the MCP path.
 
-`tools/call` follows the tool's `securitySchemes`. Unknown tools require sign-in. Every other method, including `resources/read` of other resources, `prompts/get`, `tasks/*`, and the skills methods, requires sign-in.
+`tools/call` follows the tool's `securitySchemes`. Unknown tools require sign-in. Every other method, including `resources/read` of other resources, `prompts/get`, and the skills methods, requires sign-in. When [MCP Tasks](/typescript/server/tasks) are enabled, signed-out callers can follow a task by ID if a signed-out call to a `noauth` tool started it. A call with a valid token creates a task owned by the signed-in caller, even for a `noauth` tool.
 
 ## How hosts see a refused call
 

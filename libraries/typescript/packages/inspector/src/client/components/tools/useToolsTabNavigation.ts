@@ -10,6 +10,7 @@ import {
 } from "react";
 
 export function useToolsTabNavigation({
+  shortcutsEnabled = true,
   ref,
   activeTab,
   filteredTools,
@@ -26,6 +27,7 @@ export function useToolsTabNavigation({
   tools,
   setSelectedToolName,
 }: {
+  shortcutsEnabled?: boolean;
   ref?: RefObject<{ focusSearch: () => void; blurSearch: () => void } | null>;
   activeTab: "tools" | "saved";
   filteredTools: Tool[];
@@ -110,6 +112,7 @@ export function useToolsTabNavigation({
   }, [searchQuery, activeTab]);
 
   useEffect(() => {
+    if (!shortcutsEnabled) return;
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const isInputFocused =
@@ -139,6 +142,7 @@ export function useToolsTabNavigation({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [
+    shortcutsEnabled,
     focusedIndex,
     filteredTools,
     savedRequests,

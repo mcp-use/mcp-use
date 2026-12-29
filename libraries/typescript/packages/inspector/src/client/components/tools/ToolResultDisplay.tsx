@@ -1,3 +1,4 @@
+import { useTaskRuns } from "../tasks/TaskRuns";
 import { Button } from "@/client/components/ui/button";
 import {
   Select,
@@ -25,6 +26,7 @@ import { NotFound } from "../ui/not-found";
 import { WidgetWrapper } from "../ui/WidgetWrapper";
 
 export interface ToolResult {
+  taskId?: string;
   toolName: string;
   args: Record<string, unknown>;
   result: any;
@@ -84,6 +86,17 @@ function getRelativeTime(timestamp: number): string {
   if (minutes < 60) return `${minutes}m ago`;
   if (hours < 24) return `${hours}h ago`;
   return `${days}d ago`;
+}
+
+/** Separate, so progress of any run does not rerender the result's widget. */
+function ViewTaskButton({ taskId }: { taskId: string }) {
+  const tasks = useTaskRuns();
+  if (!tasks?.runs.some((run) => run.task?.taskId === taskId)) return null;
+  return (
+    <Button variant="outline" size="sm" onClick={() => tasks.open(taskId)}>
+      View task
+    </Button>
+  );
 }
 
 // Helper function to extract error message from result with isError: true
@@ -569,6 +582,7 @@ export function ToolResultDisplay({
           >
             <h3 className="text-sm font-medium hidden sm:block">Response</h3>
 
+            {result.taskId && <ViewTaskButton taskId={result.taskId} />}
             {result.duration !== undefined && (
               <div className="hidden sm:flex items-center gap-1">
                 <Zap className="h-3 w-3 text-gray-400" />

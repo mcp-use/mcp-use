@@ -13,6 +13,7 @@ import type { Tool } from "@mcp-use/client/react";
 import { extractEnumValues, resolveToolPropertySchema } from "./schema-utils";
 
 interface ToolInputFormProps {
+  idPrefix?: string;
   selectedTool: Tool;
   toolArgs: Record<string, unknown>;
   onArgChange: (key: string, value: string) => void;
@@ -28,6 +29,7 @@ interface ToolInputFormProps {
 }
 
 export function ToolInputForm({
+  idPrefix = "",
   selectedTool,
   toolArgs,
   onArgChange,
@@ -125,7 +127,10 @@ export function ToolInputForm({
             <div key={key} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <Label htmlFor={key} className="text-sm font-medium">
+                  <Label
+                    htmlFor={idPrefix + key}
+                    className="text-sm font-medium"
+                  >
                     {key}
                     {isRequired && <span className="text-red-500 ml-1">*</span>}
                   </Label>
@@ -162,7 +167,7 @@ export function ToolInputForm({
                 )}
               </div>
               <Textarea
-                id={key}
+                id={idPrefix + key}
                 data-testid={`tool-param-${key}`}
                 value={stringValue}
                 onChange={(e) => onArgChange(key, e.target.value)}
@@ -180,7 +185,7 @@ export function ToolInputForm({
           return (
             <div key={key} className="space-y-2">
               <div>
-                <Label htmlFor={key} className="text-sm font-medium">
+                <Label htmlFor={idPrefix + key} className="text-sm font-medium">
                   {key}
                   {isRequired && <span className="text-red-500 ml-1">*</span>}
                 </Label>
@@ -195,7 +200,7 @@ export function ToolInputForm({
                 onValueChange={(value) => onArgChange(key, value)}
               >
                 <SelectTrigger
-                  id={key}
+                  id={idPrefix + key}
                   className={`w-full ${!isSet ? "opacity-70" : ""}`}
                   data-testid={`tool-param-${key}`}
                 >
@@ -218,7 +223,7 @@ export function ToolInputForm({
           <div key={key} className="space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <Label htmlFor={key} className="text-sm font-medium">
+                <Label htmlFor={idPrefix + key} className="text-sm font-medium">
                   {key}
                   {isRequired && <span className="text-red-500 ml-1">*</span>}
                 </Label>
@@ -245,7 +250,7 @@ export function ToolInputForm({
               )}
             </div>
             <Input
-              id={key}
+              id={idPrefix + key}
               data-testid={`tool-param-${key}`}
               data-tool-argument-input="true"
               value={stringValue}

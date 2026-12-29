@@ -7,6 +7,7 @@ import type {
 
 import type { LoggingOptions } from "./logging.js";
 import type { OAuthMetadataSource, OAuthProvider } from "./oauth/index.js";
+import { assertDuration, type TasksOptions } from "./tasks/define.js";
 import type { SkillsOptions } from "./skills/types.js";
 
 /**
@@ -253,6 +254,17 @@ interface BaseServerConfig {
    * @experimental
    */
   events?: EventsOptions;
+  /**
+   * Turns on MCP Tasks, which let a tool answer at once and finish its work
+   * later. Pass `{}` for the defaults, then call `ctx.tasks.create()` in a
+   * tool.
+   *
+   * Experimental: MCP Tasks may change in a minor release.
+   *
+   * @defaultValue `undefined` (off)
+   * @experimental
+   */
+  tasks?: TasksOptions;
 }
 
 /**
@@ -295,8 +307,9 @@ function isOAuthProviderLike(value: unknown): boolean {
  * @throws TypeError When `basePath` is present but not an absolute URL
  * pathname without empty segments, trailing slash, query, fragment, or
  * whitespace, when `skills` is not a boolean or valid configuration object,
- * or when `mixedAuth` is not a boolean or is `true` without an OAuth provider
- * (a missing, `null`, or malformed `oauth` value).
+ * when `mixedAuth` is not a boolean or is `true` without an OAuth provider
+ * (a missing, `null`, or malformed `oauth` value), or when a `tasks` option
+ * is invalid.
  */
 export function assertServerConfig(config: {
   basePath?: unknown;
@@ -304,7 +317,32 @@ export function assertServerConfig(config: {
   skills?: unknown;
   oauth?: unknown;
   mixedAuth?: unknown;
+  tasks?: unknown;
 }): void {
+  if (config.tasks !== undefined) {
+    if (
+      typeof config.tasks !== "object" ||
+      config.tasks === null ||
+      Array.isArray(config.tasks)
+    ) {
+      throw new TypeError("tasks must be an object");
+    }
+    const tasks = config.tasks as Record<string, unknown>;
+    const store = tasks["store"];
+    if (store !== undefined) {
+      if (typeof store !== "object" || store === null)
+        throw new TypeError("tasks.store must be an object");
+      for (const method of ["get", "set", "add"]) {
+        if (typeof (store as Record<string, unknown>)[method] !== "function")
+          throw new TypeError(`tasks.store must implement ${method}()`);
+      }
+    }
+    assertDuration(tasks["defaultTtlMs"], "tasks.defaultTtlMs");
+    assertDuration(
+      tasks["defaultPollIntervalMs"],
+      "tasks.defaultPollIntervalMs"
+    );
+  }
   if (config.mixedAuth !== undefined && typeof config.mixedAuth !== "boolean") {
     throw new TypeError("mixedAuth must be a boolean");
   }

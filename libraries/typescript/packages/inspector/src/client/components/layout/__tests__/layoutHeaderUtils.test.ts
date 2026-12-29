@@ -4,6 +4,7 @@ import {
   getSkillsAccessibleLabel,
   getSkillsFallbackTab,
   getSkillsState,
+  getTasksFallbackTab,
   isTabUsable,
   SKILLS_EMPTY_CATALOG_MESSAGE,
   SKILLS_UNSUPPORTED_MESSAGE,
@@ -117,5 +118,33 @@ describe("Skills navigation state", () => {
     });
 
     expect(getSkillsFallbackTab(value)).toBeNull();
+  });
+});
+
+describe("Tasks navigation fallback", () => {
+  const extensions = { "io.modelcontextprotocol/tasks": {} };
+
+  it("stays on a visible Tasks tab that the server supports", () => {
+    const value = server({ extensions, state: "ready" });
+    expect(getTasksFallbackTab(value)).toBeNull();
+    expect(getTasksFallbackTab(value, ["tools", "tasks"])).toBeNull();
+  });
+
+  it("leaves a Tasks tab that the embedded allowlist hides", () => {
+    const value = server({ extensions, state: "ready" });
+    expect(getTasksFallbackTab(value, ["resources", "tools"])).toBe(
+      "resources"
+    );
+  });
+
+  it("leaves for a visible tab when the server does not support tasks", () => {
+    const value = server({ extensions: {}, state: "ready" });
+    expect(getTasksFallbackTab(value)).toBe("tools");
+    expect(getTasksFallbackTab(value, ["tasks", "prompts"])).toBe("prompts");
+  });
+
+  it("waits until the server is ready", () => {
+    const value = server({ extensions: {}, state: "discovering" });
+    expect(getTasksFallbackTab(value)).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import {
   getViewResourceUri,
   isOAuthInteractionRequired,
+  type DetailedTask,
   type Tool,
 } from "@mcp-use/client/react";
 import {
@@ -61,6 +62,7 @@ export function useToolExecution({
       maxTotalTimeout?: number;
       resetTimeoutOnProgress?: boolean;
       signal?: AbortSignal;
+      onTask?: (task: DetailedTask) => void;
     }
   ) => Promise<unknown>;
   readResource: (uri: string) => Promise<unknown>;
@@ -79,6 +81,7 @@ export function useToolExecution({
       : []
   );
   const [isExecuting, setIsExecuting] = useState(false);
+  const [runningTask, setRunningTask] = useState<DetailedTask | null>(null);
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [authorizationError, setAuthorizationError] = useState<string | null>(
     null
@@ -99,6 +102,7 @@ export function useToolExecution({
       activeExecutionRef.current = controller;
       setIsExecuting(true);
       const startTime = Date.now();
+      let taskId: string | undefined;
 
       try {
         if (request.widgetResourceUri) {
@@ -126,6 +130,10 @@ export function useToolExecution({
           maxTotalTimeout: settings?.maxTotalTimeout,
           resetTimeoutOnProgress: settings?.resetTimeoutOnProgress ?? true,
           signal: controller.signal,
+          onTask: (task) => {
+            taskId = task.taskId;
+            if (activeExecutionRef.current === controller) setRunningTask(task);
+          },
         });
         const duration = Date.now() - startTime;
         const updatedToolMeta = mergeToolMetadata(
@@ -151,6 +159,7 @@ export function useToolExecution({
                     ...entry,
                     result,
                     duration,
+                    taskId,
                     toolMeta: updatedToolMeta,
                   }
                 : entry
@@ -164,6 +173,7 @@ export function useToolExecution({
               result,
               timestamp: request.timestamp,
               duration,
+              taskId,
               toolMeta: updatedToolMeta,
             },
             ...prev,
@@ -190,7 +200,10 @@ export function useToolExecution({
           shouldResumeAuthorizationRef.current = false;
           setPendingAuthorization(pending);
           setAuthorizationError(null);
-          const authResult = authorizationRequiredResult(request, duration);
+          const authResult = {
+            ...authorizationRequiredResult(request, duration),
+            taskId,
+          };
           if (request.widgetResourceUri) {
             setResults([authResult]);
           } else {
@@ -209,6 +222,7 @@ export function useToolExecution({
         }
 
         const errorResult: ToolResult = {
+          taskId,
           toolName: request.toolName,
           args: request.displayArgs,
           result: null,
@@ -227,6 +241,7 @@ export function useToolExecution({
           activeExecutionRef.current = null;
           executingRef.current = false;
           setIsExecuting(false);
+          setRunningTask(null);
         }
       }
     },
@@ -359,12 +374,14 @@ export function useToolExecution({
     activeExecutionRef.current = null;
     executingRef.current = false;
     setIsExecuting(false);
+    setRunningTask(null);
   }, []);
 
   return {
     results,
     setResults,
     isExecuting,
+    runningTask,
     copiedResult,
     executeTool,
     handleCopyResult,

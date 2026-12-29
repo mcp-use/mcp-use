@@ -96,7 +96,7 @@ overrides:
   websocket-driver: '>=0.8.3'
 
 patchedDependencies:
-  '@modelcontextprotocol/server@2.5.0': ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa
+  '@modelcontextprotocol/server@2.6.0': 8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b
   typedoc@0.28.20: 73d63871962ddc1d43e9030cdc04f700d373a826bbe21aa9a431af6745aa181b
 
 importers:
@@ -189,8 +189,8 @@ importers:
         specifier: workspace:*
         version: link:../client
       '@modelcontextprotocol/client':
-        specifier: 2.5.0
-        version: 2.5.0
+        specifier: 2.6.0
+        version: 2.6.0
       langchain:
         specifier: ^1.2.3
         version: 1.2.16(@langchain/core@1.1.18(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.222.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(openai@6.17.0(ws@8.23.1)(zod@4.6.6))(ws@8.23.1))(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.222.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(openai@6.17.0(ws@8.23.1)(zod@4.6.6))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(ws@8.23.1)(zod-to-json-schema@3.25.2(zod@4.6.6))
@@ -257,11 +257,11 @@ importers:
         specifier: workspace:*
         version: link:../tunnel
       '@modelcontextprotocol/client':
-        specifier: 2.5.0
-        version: 2.5.0
+        specifier: 2.6.0
+        version: 2.6.0
       '@modelcontextprotocol/server':
-        specifier: 2.5.0
-        version: 2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)
+        specifier: 2.6.0
+        version: 2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b)
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1
@@ -302,14 +302,14 @@ importers:
   packages/client:
     dependencies:
       '@modelcontextprotocol/client':
-        specifier: 2.5.0
-        version: 2.5.0
+        specifier: 2.6.0
+        version: 2.6.0
       '@modelcontextprotocol/core':
-        specifier: 2.5.0
-        version: 2.5.0
+        specifier: 2.6.0
+        version: 2.6.0
       '@modelcontextprotocol/ext-apps':
         specifier: 2.0.3
-        version: 2.0.3(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/core@2.5.0)(@modelcontextprotocol/server@2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(zod@4.6.6)
+        version: 2.0.3(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/core@2.6.0)(@modelcontextprotocol/server@2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(zod@4.6.6)
     devDependencies:
       '@e2b/code-interpreter':
         specifier: ^2.6.1
@@ -544,8 +544,8 @@ importers:
         specifier: workspace:*
         version: link:../client
       '@modelcontextprotocol/server':
-        specifier: 2.5.0
-        version: 2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)
+        specifier: 2.6.0
+        version: 2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b)
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
@@ -658,17 +658,17 @@ importers:
         specifier: workspace:*
         version: link:../inspector
       '@modelcontextprotocol/client':
-        specifier: 2.5.0
-        version: 2.5.0
+        specifier: 2.6.0
+        version: 2.6.0
       '@modelcontextprotocol/core':
-        specifier: 2.5.0
-        version: 2.5.0
+        specifier: 2.6.0
+        version: 2.6.0
       '@modelcontextprotocol/ext-apps':
         specifier: 2.0.3
-        version: 2.0.3(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/core@2.5.0)(@modelcontextprotocol/server@2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(zod@4.6.6)
+        version: 2.0.3(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/core@2.6.0)(@modelcontextprotocol/server@2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(zod@4.6.6)
       '@modelcontextprotocol/server':
-        specifier: 2.5.0
-        version: 2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)
+        specifier: 2.6.0
+        version: 2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b)
       hono:
         specifier: ^4.13.23
         version: 4.13.23
@@ -1308,8 +1308,8 @@ importers:
   packages/server/examples/schema-libraries/typebox:
     dependencies:
       '@modelcontextprotocol/server':
-        specifier: 2.5.0
-        version: 2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)
+        specifier: 2.6.0
+        version: 2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b)
       mcp-use:
         specifier: workspace:*
         version: link:../../..
@@ -3158,12 +3158,12 @@ packages:
   '@microsoft/tsdoc@0.16.0':
     resolution: {integrity: sha512-xgAyonlVVS+q7Vc7qLW0UrJU7rSFcETRWsqdXZtjzRU8dF+6CkozTK4V4y1LwOX7j8r/vHphjDeMeGI4tNGeGA==}
 
-  '@modelcontextprotocol/client@2.5.0':
-    resolution: {integrity: sha512-timRBD/kfCcYsLoo8IVonaNJmMx5HHBe74gpdCqShZwykkW9XyhUXbvO6M6Fq1KYrs3bOnJ8VKw36hji8lSscQ==}
+  '@modelcontextprotocol/client@2.6.0':
+    resolution: {integrity: sha512-I7lOxh0EitQQ8NkzuA7uQ5iF2adnJerxi0TVoLm5ARl7SnlrzpxeO6oH5QjedITWgndGT/j1gJJeUDLbqPOY3A==}
     engines: {node: '>=20'}
 
-  '@modelcontextprotocol/core@2.5.0':
-    resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
+  '@modelcontextprotocol/core@2.6.0':
+    resolution: {integrity: sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==}
     engines: {node: '>=20'}
 
   '@modelcontextprotocol/ext-apps@2.0.3':
@@ -3194,8 +3194,8 @@ packages:
       '@cfworker/json-schema':
         optional: true
 
-  '@modelcontextprotocol/server@2.5.0':
-    resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
+  '@modelcontextprotocol/server@2.6.0':
+    resolution: {integrity: sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==}
     engines: {node: '>=20'}
 
   '@napi-rs/wasm-runtime@1.1.5':
@@ -12547,9 +12547,9 @@ snapshots:
 
   '@microsoft/tsdoc@0.16.0': {}
 
-  '@modelcontextprotocol/client@2.5.0':
+  '@modelcontextprotocol/client@2.6.0':
     dependencies:
-      '@modelcontextprotocol/core': 2.5.0
+      '@modelcontextprotocol/core': 2.6.0
       '@opentelemetry/api': 1.9.1
       cross-spawn: 7.1.2
       eventsource: 3.0.7
@@ -12558,18 +12558,18 @@ snapshots:
       pkce-challenge: 5.0.1
       zod: 4.6.6
 
-  '@modelcontextprotocol/core@2.5.0':
+  '@modelcontextprotocol/core@2.6.0':
     dependencies:
       zod: 4.6.6
 
-  '@modelcontextprotocol/ext-apps@2.0.3(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/core@2.5.0)(@modelcontextprotocol/server@2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(zod@4.6.6)':
+  '@modelcontextprotocol/ext-apps@2.0.3(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/core@2.6.0)(@modelcontextprotocol/server@2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(zod@4.6.6)':
     dependencies:
-      '@modelcontextprotocol/client': 2.5.0
-      '@modelcontextprotocol/core': 2.5.0
+      '@modelcontextprotocol/client': 2.6.0
+      '@modelcontextprotocol/core': 2.6.0
       '@standard-schema/spec': 1.1.0
       zod: 4.6.6
     optionalDependencies:
-      '@modelcontextprotocol/server': 2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)
+      '@modelcontextprotocol/server': 2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b)
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
 
@@ -12597,9 +12597,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modelcontextprotocol/server@2.5.0(patch_hash=ec3a02da1fc3d7075c564ab0466e8acdc7e199f701629f2da19fddaf9c575efa)':
+  '@modelcontextprotocol/server@2.6.0(patch_hash=8d7534388fd3bf633c91ca3019eae895dbfb90696a8a9361e4b4ec0fe3095e1b)':
     dependencies:
-      '@modelcontextprotocol/core': 2.5.0
+      '@modelcontextprotocol/core': 2.6.0
       '@opentelemetry/api': 1.9.1
       zod: 4.6.6
 

@@ -1,3 +1,4 @@
+import { supportsTasks, useTaskRuns } from "@/client/components/tasks/TaskRuns";
 import { cn } from "@/client/lib/utils";
 import type { TabType } from "@/client/context/InspectorContext";
 import { CircleAlert } from "lucide-react";
@@ -68,6 +69,7 @@ export function InspectorSidebarNav({
   collapsed,
 }: InspectorSidebarNavProps) {
   const getRowRef = useSidebarProximityRowRefs();
+  const tasks = useTaskRuns();
 
   const filteredTabs: NavTab[] = visibleTabs
     ? LAYOUT_TABS.filter(
@@ -82,7 +84,10 @@ export function InspectorSidebarNav({
       aria-label="Inspector tabs"
     >
       {filteredTabs.map((tab, index) => {
-        const count = getTabCount(tab.id, selectedServer);
+        const count =
+          tab.id === "tasks"
+            ? (tasks?.runs.filter((run) => run.inputs.length > 0).length ?? 0)
+            : getTabCount(tab.id, selectedServer);
         const showDot = shouldShowDot(tab.id, count, collapsed);
         const skillsState =
           tab.id === "skills" ? getSkillsState(selectedServer) : undefined;
@@ -92,15 +97,18 @@ export function InspectorSidebarNav({
           (tab.id === "sampling" &&
             !isInspectorSamplingAvailable(selectedServer)) ||
           (skillsState !== undefined && skillsState !== "available") ||
+          (tab.id === "tasks" && !supportsTasks(selectedServer)) ||
           (tab.id === "events" && !supportsEvents(selectedServer));
         const disabledMessage =
-          tab.id === "events"
-            ? EVENTS_UNSUPPORTED_MESSAGE
-            : tab.id === "skills"
-              ? skillsState === "empty"
-                ? SKILLS_EMPTY_CATALOG_MESSAGE
-                : SKILLS_UNSUPPORTED_MESSAGE
-              : STATELESS_SAMPLING_UNSUPPORTED_MESSAGE;
+          tab.id === "tasks"
+            ? "This server does not advertise MCP Tasks."
+            : tab.id === "events"
+              ? EVENTS_UNSUPPORTED_MESSAGE
+              : tab.id === "skills"
+                ? skillsState === "empty"
+                  ? SKILLS_EMPTY_CATALOG_MESSAGE
+                  : SKILLS_UNSUPPORTED_MESSAGE
+                : STATELESS_SAMPLING_UNSUPPORTED_MESSAGE;
         const hasTrailing = count > 0 || showDot;
 
         const row = (

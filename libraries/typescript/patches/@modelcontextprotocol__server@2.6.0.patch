@@ -1,7 +1,7 @@
-diff --git a/dist/src-DVkcFPAa.mjs b/dist/src-DVkcFPAa.mjs
---- a/dist/src-DVkcFPAa.mjs
-+++ b/dist/src-DVkcFPAa.mjs
-@@ -4605,14 +4605,14 @@
+diff --git a/dist/src-Bhyim4Xz.mjs b/dist/src-Bhyim4Xz.mjs
+--- a/dist/src-Bhyim4Xz.mjs
++++ b/dist/src-Bhyim4Xz.mjs
+@@ -4673,14 +4673,14 @@
  *
  * @returns True if the value is a valid {@linkcode JSONRPCResultResponse}, false otherwise.
  */
@@ -18,10 +18,10 @@ diff --git a/dist/src-DVkcFPAa.mjs b/dist/src-DVkcFPAa.mjs
  /**
  * Checks if a value is a valid {@linkcode JSONRPCResponse} (either a result or error response).
  * @param value - The value to check.
-diff --git a/dist/src-ouF5icqn.cjs b/dist/src-ouF5icqn.cjs
---- a/dist/src-ouF5icqn.cjs
-+++ b/dist/src-ouF5icqn.cjs
-@@ -4606,14 +4606,14 @@
+diff --git a/dist/src-DKH-cFD5.cjs b/dist/src-DKH-cFD5.cjs
+--- a/dist/src-DKH-cFD5.cjs
++++ b/dist/src-DKH-cFD5.cjs
+@@ -4674,14 +4674,14 @@
  *
  * @returns True if the value is a valid {@linkcode JSONRPCResultResponse}, false otherwise.
  */

@@ -58,6 +58,16 @@ operations while authentication is optional.
 
 Open a connected server and select the **Tools** tab. Choose a tool, fill the generated form, and run it.
 
+If the tool answers with an [MCP Task](/typescript/server/tasks), the Inspector
+shows the task's status and progress message above the form, then its final
+result. When you cancel a run, the Inspector requests cancellation if it has
+the task ID. The task may keep running if the ID hasn't arrived or the
+request fails or times out.
+
+The **Tasks** tab keeps up to 100 finished runs per server and the latest
+200 events per run. Reloading the page clears this history. It doesn't
+stop work on the server.
+
 <Frame caption="Server tools">
   <img
     src="/images/inspector/server-detail.png"

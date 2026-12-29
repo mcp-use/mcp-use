@@ -57,7 +57,8 @@ Capture options:
   --theme <light|dark>        Host theme (default: light)
   --wait-for <selector>       Wait for a selector before capture
   --delay <ms>                Additional delay after readiness (default: 0)
-  --timeout <ms>              Tool/browser timeout (default: 30000)
+  --timeout <ms>              Tool call timeout including any task, also used
+                              for readiness polling (default: 30000)
   --inspector <url>           Use an existing Inspector origin
   --cdp-url <url>             Use an existing Chrome DevTools endpoint
   --json                      Emit one result or error; never prompt
@@ -144,7 +145,10 @@ export async function runScreenshot(argv: readonly string[]): Promise<number> {
       );
     const resourceUri = resourceUriFrom(tool);
     const input = parseMcpArguments(positionals);
-    const result = await connection.callTool(values.tool, input, { timeout });
+    const result = await connection.callTool(values.tool, input, {
+      timeout,
+      maxTotalTimeout: timeout,
+    });
     if (result.isError === true) {
       throw new CommandError(
         "tool_failed",

@@ -1,5 +1,36 @@
 # @mcp-use/client
 
+## 2.7.0-canary.4
+
+### Patch Changes
+
+- 13b723e: Discard late input after task cancellation and keep long deadlines active while waiting for progress callbacks. Clarify that the screenshot timeout applies to the tool call and readiness polling.
+
+## 2.7.0-canary.3
+
+### Patch Changes
+
+- 9263a7e: Keep progress updates in order across handles on the same server instance. Report working task IDs before the first poll and enforce the total deadline even when the server returns a late result. The Inspector retains up to 100 finished runs per server and 200 activity entries per run, keeping active runs available.
+
+## 2.7.0-canary.2
+
+### Patch Changes
+
+- d011284: Follow MCP Tasks even with a manually declared Tasks capability. Cancel active work when a progress or input callback fails, and reject task lookups after server shutdown. Clarify the screenshot timeout and the lifetime of Inspector run history.
+
+## 2.7.0-canary.1
+
+### Minor Changes
+
+- 8b23228: Support experimental MCP Tasks. `callTool` now waits for a tool that answers with a task and returns its final result. Pass `onTask` to follow progress. The Inspector shows the status of a running task, and `mcp-use client <server> tools call <tool> --timeout <ms>` limits the whole task.
+- 8b23228: Run tools, track tasks, answer elicitation requests inline, cancel work and rerun with edited arguments in the Inspector's Tasks tab. Use `onTaskElicitation` to handle input for a specific tool call in the client.
+
+## 2.6.1-canary.0
+
+### Patch Changes
+
+- 834667a: Update the MCP SDK to 2.6.0. Servers can now read resources by their registered URI even when URL parsing changes it. Malformed `resources/read` and `prompts/get` requests now return Invalid params (`-32602`).
+
 ## 2.6.0
 
 ### Minor Changes
