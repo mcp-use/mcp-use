@@ -8,8 +8,8 @@
  * - `<id>`: the task, written once
  * - `<id>:end`: the final status; the first writer wins
  * - `<id>:status`: the latest progress message
- * - `<id>:input`: the latest input requests
- * - `<id>:asked:<key>`: marks an input key as used
+ * - `<id>:input:<n>`: the nth set of input requests, written once the set
+ *   before it is answered; the first writer wins
  * - `<id>:answer:<key>`: the first answer to an input request
  *
  * @internal
@@ -113,7 +113,7 @@ function isValidAnswer(request: InputRequest, response: unknown): boolean {
     case "elicitation/create":
       return isSpecType.ElicitResult(response);
     case "sampling/createMessage":
-      return isSpecType.CreateMessageResult(response);
+      return isSpecType.CreateMessageResultWithTools(response);
     case "roots/list":
       return isSpecType.ListRootsResult(response);
     default:
@@ -170,11 +170,12 @@ class KeyValueTaskStore implements TaskStore {
   ): Promise<DetailedTask | undefined> {
     const task = await this.#owned(taskId, access);
     if (task === undefined) return undefined;
-    const [end, status, input] = await Promise.all([
+    const [end, status, inputs] = await Promise.all([
       this.#end(taskId),
       this.#read<StatusRecord>(`${taskId}:status`),
-      this.#read<InputRecord>(`${taskId}:input`),
+      this.#inputs(taskId),
     ]);
+    const input = inputs.at(-1);
     const updatedAt = Math.max(
       task.createdAt,
       status?.at ?? 0,
@@ -219,10 +220,11 @@ class KeyValueTaskStore implements TaskStore {
   ): Promise<boolean> {
     const task = await this.#owned(taskId, access);
     if (task === undefined) return false;
-    const [end, input] = await Promise.all([
+    const [end, inputs] = await Promise.all([
       this.#end(taskId),
-      this.#read<InputRecord>(`${taskId}:input`),
+      this.#inputs(taskId),
     ]);
+    const input = inputs.at(-1);
     if (end !== undefined || input === undefined) return true;
     const answers = Object.entries(inputResponses).filter(([key]) =>
       Object.hasOwn(input.requests, key)
@@ -311,19 +313,27 @@ class KeyValueTaskStore implements TaskStore {
         );
     }
     await this.#assertRunning(task);
-    const previous = await this.#read<InputRecord>(`${taskId}:input`);
+    const inputs = await this.#inputs(taskId);
+    const waiting = () =>
+      new Error(`Task "${taskId}" is already waiting for input`);
+    const previous = inputs.at(-1);
     if (previous !== undefined) {
       const answers = await this.#answers(taskId, previous.requests);
-      if (answers.size < Object.keys(previous.requests).length)
-        throw new Error(`Task "${taskId}" is already waiting for input`);
+      if (answers.size < Object.keys(previous.requests).length) throw waiting();
     }
-    for (const key of keys) {
-      if (!(await this.#add(task, `:asked:${key}`, true)))
-        throw new Error(
-          `Task "${taskId}" already used the input request key "${key}"; keys are unique per task`
-        );
+    const reused = keys.find((key) =>
+      inputs.some((input) => Object.hasOwn(input.requests, key))
+    );
+    if (reused !== undefined)
+      throw new Error(
+        `Task "${taskId}" already used the input request key "${reused}"; keys are unique per task`
+      );
+    const record: InputRecord = { at: Date.now(), requests };
+    if (!(await this.#add(task, `:input:${inputs.length}`, record))) {
+      // Expired, or another call asked first.
+      await this.#assertRunning(task);
+      throw waiting();
     }
-    await this.#set(task, ":input", { at: Date.now(), requests });
 
     for (;;) {
       const changed = this.#nextChange(taskId, INPUT_CHECK_MS);
@@ -450,6 +460,18 @@ class KeyValueTaskStore implements TaskStore {
 
   #end(taskId: string): Promise<EndRecord | undefined> {
     return this.#read<EndRecord>(`${taskId}:end`);
+  }
+
+  /** Every set of input requests so far. Only the last can be unanswered. */
+  async #inputs(taskId: string): Promise<InputRecord[]> {
+    const inputs: InputRecord[] = [];
+    for (;;) {
+      const input = await this.#read<InputRecord>(
+        `${taskId}:input:${inputs.length}`
+      );
+      if (input === undefined) return inputs;
+      inputs.push(input);
+    }
   }
 
   async #answers(

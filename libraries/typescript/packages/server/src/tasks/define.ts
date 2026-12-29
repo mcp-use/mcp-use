@@ -94,7 +94,8 @@ export interface StartedTask {
 export interface TaskContext {
   /**
    * Creates a task for the current tool call. The task belongs to the
-   * signed-in user, and only that user can read, answer or cancel it.
+   * signed-in user, and only that user can read, answer or cancel it. When
+   * the access token names no user, it belongs to the OAuth client.
    *
    * mcp-use stores the task's state but does not run the work. Start the work
    * without awaiting it, then return `result`.

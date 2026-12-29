@@ -165,6 +165,9 @@ task.
 With OAuth, a task belongs to the user who started it. Anyone else gets "Task not
 found", including other users of the same OAuth client.
 
+If the access token does not name a user, as with client credentials, the task
+belongs to the OAuth client. Every caller using that client can then see it.
+
 A task started without signing in has no owner. Anyone who knows its random ID
 can read, answer or cancel it.
 

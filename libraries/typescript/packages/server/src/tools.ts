@@ -224,7 +224,8 @@ export interface ToolRef<
  * type. Prefer the SDK's raw {@link CallToolResult}; interactive calls may
  * return an {@link InputRequiredResult}. Deprecated response helpers
  * (`text`, `object`, …) return the same envelope and remain accepted. A tool
- * that finishes later returns the {@link TaskResult} of `ctx.tasks.create()`.
+ * that finishes later returns the {@link TaskResult} in the `result` of the task
+ * from `await ctx.tasks.create()`.
  *
  * Without an `outputSchema` (`TOutput = never`) any `CallToolResult` is
  * accepted. With one, the result must carry `structuredContent` matching the

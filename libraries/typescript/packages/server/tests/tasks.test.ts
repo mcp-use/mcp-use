@@ -28,18 +28,23 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** Connects an SDK client that supports Tasks and answers form elicitation. */
+/** Connects an SDK client that supports Tasks and the given input requests. */
 async function connect(
   server: { fetch: MCPServer["fetch"] },
-  options: { token?: string; elicitation?: boolean } = {}
+  options: {
+    token?: string;
+    elicitation?: boolean;
+    sampling?: { tools: Record<string, never> };
+  } = {}
 ) {
   const tasks = new TasksClientExtension();
   const client = new Client(identity, {
     versionNegotiation: { mode: { pin: "2026-07-28" } },
     extensions: [tasks],
-    ...(options.elicitation && {
-      capabilities: { elicitation: { form: {} } },
-    }),
+    capabilities: {
+      ...(options.elicitation && { elicitation: { form: {} } }),
+      ...(options.sampling && { sampling: options.sampling }),
+    },
   });
   await client.connect(
     new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
@@ -345,9 +350,73 @@ describe("MCP Tasks that ask for input", () => {
     );
     await client.update(id, { ok: accept("yes") });
     await first;
-    await expect(handle.requireInput({ ok: ask("OK?") })).rejects.toThrow(
-      "already used"
+    await expect(
+      handle.requireInput({ next: ask("Next?"), ok: ask("OK?") })
+    ).rejects.toThrow("already used");
+    // The refused call did not use up its other key.
+    const next = handle.requireInput({ next: ask("Next?") });
+    await vi.waitFor(async () =>
+      expect(await client.get(id)).toMatchObject({
+        status: "input_required",
+        inputRequests: { next: { method: "elicitation/create" } },
+      })
     );
+    await client.update(id, { next: accept("later") });
+    expect(await next).toEqual({ next: accept("later") });
+  });
+
+  it("lets only one of several simultaneous requests ask", async () => {
+    const store = memoryStorage();
+    const a = taskServer({ store });
+    const b = taskServer({ store });
+    const client = await connect(a.server, { elicitation: true });
+    const id = await startTask(client);
+    const other = await b.server.tasks.handle(id);
+    const calls = [
+      a.started[0]!.handle.requireInput({ one: ask("One?") }),
+      other.requireInput({ two: ask("Two?") }),
+    ];
+    const outcomes = Promise.allSettled(calls);
+    await expect(Promise.race(calls)).rejects.toThrow("already waiting");
+
+    const task = await client.get(id);
+    if (task.status !== "input_required") throw new Error("expected a request");
+    const [key, ...others] = Object.keys(task.inputRequests);
+    expect(others).toEqual([]);
+    await client.update(id, { [key!]: accept("yes") });
+    expect(
+      (await outcomes).filter(({ status }) => status === "fulfilled")
+    ).toEqual([{ status: "fulfilled", value: { [key!]: accept("yes") } }]);
+  });
+
+  it("accepts a sampling answer that uses a tool", async () => {
+    const { server, started } = taskServer();
+    const client = await connect(server, { sampling: { tools: {} } });
+    const id = await startTask(client);
+    const answers = started[0]!.handle.requireInput({
+      plan: {
+        method: "sampling/createMessage",
+        params: {
+          messages: [{ role: "user", content: { type: "text", text: "Go" } }],
+          maxTokens: 100,
+          tools: [{ name: "search", inputSchema: { type: "object" } }],
+        },
+      },
+    });
+    await vi.waitFor(async () =>
+      expect((await client.get(id)).status).toBe("input_required")
+    );
+    const plan = {
+      role: "assistant" as const,
+      model: "test-model",
+      stopReason: "toolUse",
+      content: [
+        { type: "tool_use" as const, id: "1", name: "search", input: {} },
+      ],
+    };
+    // The SDK's `InputResponse` type leaves out tool use; its schema allows it.
+    await client.update(id, { plan } as never);
+    expect(await answers).toEqual({ plan });
   });
 });
 
