@@ -1932,6 +1932,7 @@ export class MCPServer<TUser = never, TEnv extends Env = Env> {
           baselineScopes: providerOptions.requiredScopes ?? [],
           mixedAuth,
           toolSchemes: (name) => this.#tools.get(name)?.schemes,
+          servesTasks: this.#config.tasks !== undefined,
           isOpenResourceUri: (uri) =>
             this.#views.isOpenUri(uri, resourceUris, templates),
         };
