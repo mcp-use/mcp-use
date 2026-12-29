@@ -1,5 +1,12 @@
 # @mcp-use/inspector
 
+## 20.6.0-canary.1
+
+### Minor Changes
+
+- 8b23228: Support experimental MCP Tasks. `callTool` now waits for a tool that answers with a task and returns its final result. Pass `onTask` to follow progress. The Inspector shows the status of a running task, and `mcp-use client tools call --timeout` limits the whole task.
+- 8b23228: Run tools, track tasks, answer elicitation requests inline, cancel work and rerun with edited arguments in the Inspector's Tasks tab. Use `onTaskElicitation` to handle input for a specific tool call in the client.
+
 ## 20.5.1-canary.0
 
 ### Patch Changes

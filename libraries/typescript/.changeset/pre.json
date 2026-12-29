@@ -11,6 +11,12 @@
     "@mcp-use/tunnel": "0.2.2"
   },
   "changesets": [
-    "mcp-sdk-resource-reads"
+    "client-mcp-tasks",
+    "inspector-task-runs",
+    "mcp-sdk-resource-reads",
+    "redis-storage-ioredis",
+    "server-mcp-tasks",
+    "shared-user-identity",
+    "tasks-mixed-auth"
   ]
 }

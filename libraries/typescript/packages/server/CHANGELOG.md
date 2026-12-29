@@ -1,5 +1,24 @@
 # mcp-use
 
+## 2.15.0-canary.1
+
+### Minor Changes
+
+- fffaefd: Add experimental MCP Tasks to servers, so a tool can answer at once and finish its work later. Set `tasks: {}`, then call `ctx.tasks.create()` in a tool. Use `server.tasks.handle(taskId)` to finish a task from a queue or another instance.
+
+  Tasks live in memory by default. Set `tasks.store` to share task state across server instances.
+
+- 7d2b037: On `mixedAuth` servers with `tasks`, let signed-out callers follow tasks started by `noauth` tools. Tasks of signed-in users stay private.
+
+### Patch Changes
+
+- ebe4405: Fix `redisStorage` with ioredis clients. Every storage call failed with "command.setReplyContext is not a function".
+- c6a84b5: Move user identity resolution out of Events into a shared internal module. No behavior change.
+- Updated dependencies [8b23228]
+- Updated dependencies [8b23228]
+  - @mcp-use/inspector@20.6.0-canary.1
+  - @mcp-use/cli@5.7.1-canary.1
+
 ## 2.14.1-canary.0
 
 ### Patch Changes
