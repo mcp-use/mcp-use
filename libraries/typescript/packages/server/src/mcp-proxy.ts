@@ -231,7 +231,9 @@ function promptArgsToJsonSchema(
 }
 
 function prefixedName(namespace: string, name: string): string {
-  return `${namespace}_${name}`;
+  // Server names and config keys are free-form; keep the prefix to the
+  // characters MCP tool names and LLM function names both allow.
+  return `${namespace.replace(/[^A-Za-z0-9_-]+/g, "_")}_${name}`;
 }
 
 function proxiedResourceUri(namespace: string, uri: string): string {

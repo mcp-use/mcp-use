@@ -52,6 +52,8 @@ The gateway exposes upstream names with a `<namespace>_` prefix:
 | `weather` prompt `forecast`    | `weather_forecast`  |
 | `internal` resource `handbook` | `internal_handbook` |
 
+Each run of characters other than letters, digits, `_` and `-` in a namespace becomes a single `_`, so names stay valid for MCP clients and LLM function calling. An upstream that reports the name `Acme Weather` exposes its `forecast` tool as `Acme_Weather_forecast`, and a config key `weather.internal` becomes the prefix `weather_internal_`. Namespaces that only use those characters keep their names; clients that hard-coded names from other namespaces need to update them.
+
 Static resource URIs use the `mcp-use-proxy` scheme. The gateway maps each proxy URI back to the original upstream URI when a client reads it.
 
 Call `proxy()` before `listen()` or the first `server.fetch` request. Registration is best-effort: a connection failure skips that upstream, an introspection failure skips only the affected capability kind, and a name collision skips only the colliding capability. Each failure is written to the server's diagnostics while other upstreams and capabilities remain available.
