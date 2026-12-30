@@ -382,7 +382,7 @@ const pages: Record<string, Page> = {
           ],
           [
             "--profile <id>",
-            "External URL servers: authenticate with this profile instead of the server's; not with --branch",
+            "External URL servers: authenticate with this profile instead of the server's (see mcp-use profiles list); not with --branch",
           ],
           ["--no-wait", "Return the run ID immediately"],
           [
@@ -432,6 +432,59 @@ const pages: Record<string, Page> = {
           ["--verbose", "Show every check and full finding details"],
         ],
         examples: ["mcp-use checklist cancel run_123"],
+      },
+    },
+  },
+  profiles: {
+    summary:
+      "Manage the organization's sign-in profiles. Pass a profile to evals run or checklist run with --profile <id> to test the server as that account.",
+    examples: [
+      "mcp-use profiles list",
+      'mcp-use profiles create --url https://mcp.example.com/mcp --name "Test account"',
+      "mcp-use evals run --all --profile <profile-id>",
+    ],
+    commands: {
+      list: {
+        summary:
+          "List profiles with their account, status and the servers they are bound to.",
+        options: [org],
+        examples: ["mcp-use profiles list", "mcp-use profiles list --json"],
+      },
+      create: {
+        summary:
+          "Create a profile. With --url or --server you sign in to the MCP server with OAuth: in a terminal it opens a sign-in link and waits until you finish (Ctrl-C stops waiting; the link keeps working); with --json or without a terminal it prints the link and exits. With --bearer or --header it stores those credentials and is ready at once.",
+        options: [
+          ["--url <mcp-url>", "MCP server URL to sign in to (https)"],
+          [
+            "--server <id-or-slug>",
+            "Use this Cloud server's MCP URL; otherwise the project link",
+          ],
+          ["--bearer <token>", "Static bearer token instead of OAuth"],
+          [
+            "-H, --header <name:value>",
+            "Static header instead of OAuth (repeatable)",
+          ],
+          [
+            "--name <name>",
+            "Profile name (1–120 characters), e.g. the test account it signs in as",
+          ],
+          org,
+          path,
+          ["--no-open", "Print the link without opening the browser"],
+        ],
+        examples: [
+          'mcp-use profiles create --url https://mcp.neon.tech/mcp --name "Neon test account"',
+          "mcp-use profiles create --server my-server",
+          'mcp-use profiles create --bearer "$TEST_TOKEN" --name "CI token"',
+          'mcp-use profiles create -H "X-API-Key: $TEST_KEY"',
+          "mcp-use profiles create --url https://mcp.example.com/mcp --json",
+        ],
+      },
+      rm: {
+        summary: "Delete a profile, its bindings and its stored sign-in.",
+        args: "<profile-id>",
+        options: [org, yes],
+        examples: ["mcp-use profiles rm <profile-id> --yes"],
       },
     },
   },
@@ -569,7 +622,7 @@ const pages: Record<string, Page> = {
           ["--branch <name>", "Target a branch environment"],
           [
             "--profile <id>",
-            "Sign in with this profile instead of the server's own; not for native apps or plugin-lifecycle clients",
+            "Sign in with this profile instead of the server's own (see mcp-use profiles list); not for native apps or plugin-lifecycle clients",
           ],
           [
             "--wait",
