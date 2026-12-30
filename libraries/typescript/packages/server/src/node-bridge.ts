@@ -13,9 +13,8 @@ import type {
 import { isBufferedResponse } from "./buffered-response.js";
 
 /** Minimal duck-typed shape of a Node.js `IncomingMessage`. */
-export interface NodeIncomingMessageLike extends AsyncIterable<
-  Uint8Array | string
-> {
+export interface NodeIncomingMessageLike
+  extends AsyncIterable<Uint8Array | string> {
   /** HTTP method. Defaults to `GET` when omitted. */
   method?: string | undefined;
   /** Request target. Defaults to `/` when omitted. */
@@ -59,10 +58,25 @@ export type NodeRequestHandler = (
   parsedBody?: unknown
 ) => Promise<void>;
 
+/** Default maximum request body size accepted by {@link toWebRequest}. */
+export const DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024;
+
+/** Thrown when an incoming request body exceeds the configured size limit. */
+export class RequestBodyTooLargeError extends Error {
+  readonly statusCode = 413;
+
+  constructor(readonly maxBodyBytes: number) {
+    super(`Request body exceeds the ${maxBodyBytes} byte limit`);
+    this.name = "RequestBodyTooLargeError";
+  }
+}
+
 /** Options for {@link toNodeHandler}. */
 export interface ToNodeHandlerOptions {
   /** Observes conversion or handler errors before a JSON-RPC error is returned. */
   onerror?: (error: Error) => void;
+  /** Maximum request body size in bytes. Defaults to {@link DEFAULT_MAX_BODY_BYTES}. */
+  maxBodyBytes?: number;
 }
 
 /**
@@ -110,6 +124,9 @@ export function toNodeHandler(
     try {
       request = await toWebRequest(req, parsedBody, {
         signal: abort.signal,
+        ...(opts?.maxBodyBytes !== undefined && {
+          maxBodyBytes: opts.maxBodyBytes,
+        }),
       });
       response = await handler.fetch(request, {
         ...(req.auth !== undefined && { authInfo: req.auth }),
@@ -123,7 +140,13 @@ export function toNodeHandler(
       } catch {
         // Reporting must never alter the response.
       }
-      response = internalServerErrorResponse(echoableRequestId(parsedBody));
+      response =
+        error instanceof RequestBodyTooLargeError
+          ? requestBodyTooLargeResponse(
+              echoableRequestId(parsedBody),
+              error.maxBodyBytes
+            )
+          : internalServerErrorResponse(echoableRequestId(parsedBody));
     }
 
     const headers: Record<string, string | string[]> = {};
@@ -197,6 +220,8 @@ export function toNodeHandler(
 export interface ToWebRequestOptions {
   /** Signal that aborts the constructed request. */
   signal?: AbortSignal;
+  /** Maximum request body size in bytes. Defaults to {@link DEFAULT_MAX_BODY_BYTES}. */
+  maxBodyBytes?: number;
 }
 
 /**
@@ -246,12 +271,34 @@ export async function toWebRequest(
   let body: BodyInit | undefined;
   if (method !== "GET" && method !== "HEAD") {
     if (parsedBody === undefined) {
+      const maxBodyBytes = options?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+      const declaredLength = headers.get("content-length");
+      if (declaredLength !== null) {
+        const parsedLength = Number(declaredLength);
+        if (Number.isFinite(parsedLength) && parsedLength > maxBodyBytes) {
+          throw new RequestBodyTooLargeError(maxBodyBytes);
+        }
+      }
+      const encoder = new TextEncoder();
+      let receivedBytes = 0;
+      const countBytes = (chunk: string | Uint8Array): number => {
+        const size =
+          typeof chunk === "string"
+            ? encoder.encode(chunk).byteLength
+            : chunk.byteLength;
+        receivedBytes += size;
+        if (receivedBytes > maxBodyBytes) {
+          throw new RequestBodyTooLargeError(maxBodyBytes);
+        }
+        return size;
+      };
       // Keep the bytes as received. Unlike the SDK bridge this was vendored
       // from, it also serves custom routes, whose uploads and other non-JSON
       // bodies would be corrupted by decoding them as UTF-8 text.
       const parts: BlobPart[] = [];
       let text = "";
       for await (const chunk of req) {
+        countBytes(chunk);
         if (typeof chunk === "string") {
           // Join consecutive string chunks before they are encoded, so a
           // surrogate pair split between two of them stays one character.
@@ -314,6 +361,23 @@ function echoableRequestId(body: unknown): string | number | null {
     return null;
   }
   return typeof id === "string" || typeof id === "number" ? id : null;
+}
+
+function requestBodyTooLargeResponse(
+  id: string | number | null,
+  maxBodyBytes: number
+): Response {
+  return Response.json(
+    {
+      jsonrpc: "2.0",
+      error: {
+        code: -32_600,
+        message: `Request body exceeds the ${maxBodyBytes} byte limit`,
+      },
+      id,
+    },
+    { status: 413 }
+  );
 }
 
 function internalServerErrorResponse(id: string | number | null): Response {

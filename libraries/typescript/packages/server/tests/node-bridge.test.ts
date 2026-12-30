@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { markBufferedResponse } from "../src/buffered-response.js";
-import { toWebRequest } from "../src/node-bridge.js";
+import { RequestBodyTooLargeError, toWebRequest } from "../src/node-bridge.js";
 import { listenFetch, type ListenFetchResult } from "./helpers/listen-fetch.js";
 
 describe("Node response bridge", () => {
@@ -149,6 +149,48 @@ describe("Node request bridge", () => {
     });
 
     await expect(request.text()).resolves.toBe("café😀!");
+  });
+
+  it("rejects a declared Content-Length over the body limit before reading", async () => {
+    let consumed = false;
+    const requestPromise = toWebRequest(
+      {
+        method: "POST",
+        url: "/",
+        headers: { host: "localhost", "content-length": "2048" },
+        async *[Symbol.asyncIterator]() {
+          consumed = true;
+          yield new Uint8Array(2048);
+        },
+      },
+      undefined,
+      { maxBodyBytes: 1024 }
+    );
+
+    await expect(requestPromise).rejects.toBeInstanceOf(
+      RequestBodyTooLargeError
+    );
+    expect(consumed).toBe(false);
+  });
+
+  it("aborts a chunked body once it exceeds the body limit", async () => {
+    const requestPromise = toWebRequest(
+      {
+        method: "POST",
+        url: "/",
+        headers: { host: "localhost" },
+        async *[Symbol.asyncIterator]() {
+          yield new Uint8Array(600);
+          yield new Uint8Array(600);
+        },
+      },
+      undefined,
+      { maxBodyBytes: 1024 }
+    );
+
+    await expect(requestPromise).rejects.toBeInstanceOf(
+      RequestBodyTooLargeError
+    );
   });
 
   it("leaves an empty POST without a body", async () => {
