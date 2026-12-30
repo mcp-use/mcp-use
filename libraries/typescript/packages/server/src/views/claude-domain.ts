@@ -5,13 +5,22 @@ import { UI_META_KEY } from "./constants.js";
 /**
  * Suffix of the sandbox origin Claude serves view resources from.
  *
- * A domain already ending in this suffix is a computed value, so hashing is
- * idempotent.
+ * Only a 32-hex-character subdomain with this suffix is treated as an already
+ * computed value so hashing stays idempotent without skipping full URLs.
  */
 const CLAUDE_RESOURCE_DOMAIN_SUFFIX = ".claudemcpcontent.com";
 
 /** Number of leading hex characters of the digest used as the subdomain. */
 const CLAUDE_RESOURCE_DOMAIN_HASH_LENGTH = 32;
+
+const CLAUDE_RESOURCE_DOMAIN_PATTERN = new RegExp(
+  `^[0-9a-f]{${CLAUDE_RESOURCE_DOMAIN_HASH_LENGTH}}${CLAUDE_RESOURCE_DOMAIN_SUFFIX.replaceAll(".", "\\.")}$`,
+  "i"
+);
+
+function isComputedClaudeResourceDomain(domain: string): boolean {
+  return CLAUDE_RESOURCE_DOMAIN_PATTERN.test(domain);
+}
 
 /**
  * Whether the requesting client is a Claude host.
@@ -35,8 +44,9 @@ export function isClaudeClient(
  * Derive the `*.claudemcpcontent.com` domain Claude expects for an MCP endpoint.
  *
  * The subdomain is the first 32 hex characters of the SHA-256 digest of the
- * endpoint string verbatim, path included. Idempotent: a value that
- * already ends in the Claude suffix is returned unchanged.
+ * endpoint string verbatim, path included. Idempotent: a value matching
+ * `<32-hex>.claudemcpcontent.com` (case-insensitive) is returned unchanged;
+ * other values that only end with the suffix are still hashed.
  *
  * @param domain - Full public MCP endpoint URL, verbatim, or a computed domain.
  * @returns The hashed Claude resource domain.
@@ -44,7 +54,7 @@ export function isClaudeClient(
 export async function computeClaudeResourceDomain(
   domain: string
 ): Promise<string> {
-  if (domain.endsWith(CLAUDE_RESOURCE_DOMAIN_SUFFIX)) {
+  if (isComputedClaudeResourceDomain(domain)) {
     return domain;
   }
 
@@ -73,7 +83,8 @@ export async function computeClaudeResourceDomain(
  * no per-request client identity.
  * @param mcpEndpoint - Full public MCP endpoint, including its path. When
  * unavailable, retains the legacy behavior of hashing the authored domain.
- * An already computed Claude domain is preserved for compatibility.
+ * An already computed `<32-hex>.claudemcpcontent.com` domain (case-insensitive)
+ * is preserved for compatibility.
  * @returns Resource `_meta` to send on the wire.
  */
 export async function applyClaudeResourceDomain(
@@ -107,7 +118,7 @@ export async function applyClaudeResourceDomain(
     [UI_META_KEY]: {
       ...(ui as Record<string, unknown>),
       domain: await computeClaudeResourceDomain(
-        domain.endsWith(CLAUDE_RESOURCE_DOMAIN_SUFFIX)
+        isComputedClaudeResourceDomain(domain)
           ? domain
           : (mcpEndpoint ?? domain)
       ),
