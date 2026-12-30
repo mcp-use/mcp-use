@@ -144,7 +144,12 @@ export function isHtmlNavigationRequest(request: Request): boolean {
 }
 
 /**
- * Parse JSON bodies once and stash them in the request bag.
+ * Parse `application/json` and `+json` bodies once and stash them in the
+ * request bag.
+ *
+ * Other media types, such as `application/jsonl`, pass through unparsed. A
+ * body that is not valid JSON (including an empty one) gets a 400 with a
+ * JSON-RPC parse error (`-32700`), the reply MCP clients expect.
  */
 export function jsonBodyMiddleware(): FetchMiddleware {
   return async (request, next) => {
@@ -152,15 +157,26 @@ export function jsonBodyMiddleware(): FetchMiddleware {
     if (bag.parsedBody !== undefined) {
       return next();
     }
-    if (
-      !(request.headers.get("content-type") ?? "").includes("application/json")
-    ) {
+    const mediaType = (request.headers.get("content-type") ?? "")
+      .split(";")[0]
+      ?.trim()
+      .toLowerCase();
+    // JSON Lines and JSON text sequences contain "application/json" too, but
+    // are not one JSON document; leave them to the route.
+    if (mediaType !== "application/json" && !mediaType?.endsWith("+json")) {
       return next();
     }
     try {
       bag.parsedBody = await request.clone().json();
     } catch {
-      return new Response("Invalid JSON", { status: 400 });
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          error: { code: -32_700, message: "Parse error: Invalid JSON" },
+          id: null,
+        },
+        { status: 400 }
+      );
     }
     return next();
   };
