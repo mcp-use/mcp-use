@@ -261,7 +261,7 @@ function createToolInputSchema(
     }
   }
 
-  const definitions = createSchemaDefinitions(spec);
+  const definitions = createSchemaDefinitions(spec, properties);
   const schema = {
     type: "object",
     properties,
@@ -319,17 +319,65 @@ function claimInputName(preferredName: string, usedNames: Set<string>): string {
   return inputName;
 }
 
+const DEFS_REF_PREFIX = "#/$defs/";
+const SCHEMA_REF_PREFIX = "#/components/schemas/";
+
 function createSchemaDefinitions(
-  spec: OpenAPIDocument
+  spec: OpenAPIDocument,
+  rootSchema: unknown
 ): Record<string, unknown> | undefined {
   const schemas = readRecord(spec.components?.["schemas"]);
   if (schemas === undefined) return undefined;
 
   const definitions: Record<string, unknown> = {};
-  for (const [name, schema] of Object.entries(schemas)) {
-    definitions[name] = transformSchemaNode(spec, schema, new Set());
+  const queue = collectSchemaRefNames(rootSchema);
+  const visited = new Set<string>();
+
+  while (queue.length > 0) {
+    const name = queue.shift()!;
+    if (visited.has(name)) continue;
+    visited.add(name);
+    if (!Object.prototype.hasOwnProperty.call(schemas, name)) continue;
+
+    const definition = transformSchemaNode(spec, schemas[name], new Set());
+    definitions[name] = definition;
+    for (const nextName of collectSchemaRefNames(definition)) {
+      if (!visited.has(nextName)) queue.push(nextName);
+    }
   }
-  return definitions;
+
+  return Object.keys(definitions).length > 0 ? definitions : undefined;
+}
+
+function collectSchemaRefNames(value: unknown): string[] {
+  const found: string[] = [];
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    const object = readRecord(node);
+    if (object === undefined) return;
+
+    const ref = object["$ref"];
+    if (typeof ref === "string") {
+      const rawName = ref.startsWith(DEFS_REF_PREFIX)
+        ? ref.slice(DEFS_REF_PREFIX.length)
+        : ref.startsWith(SCHEMA_REF_PREFIX)
+          ? ref.slice(SCHEMA_REF_PREFIX.length)
+          : undefined;
+      if (rawName !== undefined) {
+        const name = rawName.split("/")[0];
+        if (name) found.push(name);
+      }
+    }
+
+    for (const child of Object.values(object)) {
+      visit(child);
+    }
+  };
+  visit(value);
+  return found;
 }
 
 function transformSchema(
