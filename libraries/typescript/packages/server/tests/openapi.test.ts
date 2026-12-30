@@ -577,6 +577,103 @@ describe("MCPServer.fromOpenAPI", () => {
     }
   });
 
+  it("prunes unused component schemas and keeps transitive and circular refs", async () => {
+    const spec: OpenAPIDocument = {
+      openapi: "3.1.0",
+      info: { title: "Pruned defs API" },
+      servers: [{ url: upstreamBaseUrl }],
+      paths: {
+        "/none": {
+          get: {
+            operationId: "noRefs",
+            responses: { "200": { description: "ok" } },
+          },
+        },
+        "/nodes": {
+          post: {
+            operationId: "createNode",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Node" },
+                },
+              },
+            },
+            responses: { "200": { description: "ok" } },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          Node: {
+            type: "object",
+            properties: {
+              meta: { $ref: "#/components/schemas/Meta" },
+              next: { $ref: "#/components/schemas/Node" },
+              extras: {
+                type: "object",
+                additionalProperties: { $ref: "#/components/schemas/Extra" },
+              },
+            },
+          },
+          Meta: {
+            allOf: [{ $ref: "#/components/schemas/Tag" }],
+          },
+          Tag: { type: "string" },
+          Extra: {
+            type: "array",
+            items: {
+              anyOf: [
+                { $ref: "#/components/schemas/Leaf" },
+                { type: "null" },
+              ],
+            },
+          },
+          Leaf: { type: "number" },
+          Unused: { type: "object" },
+        },
+      },
+    };
+    const connection = await connect(MCPServer.fromOpenAPI({ spec }));
+    try {
+      const { tools } = await connection.client.listTools();
+      const noRefs = tools.find((tool) => tool.name === "noRefs");
+      const createNode = tools.find((tool) => tool.name === "createNode");
+
+      expect(noRefs).toBeDefined();
+      expect(noRefs?.inputSchema).not.toHaveProperty("$defs");
+      expect(createNode).toBeDefined();
+
+      const inputSchema = createNode?.inputSchema as Record<string, unknown>;
+      const properties = inputSchema["properties"] as Record<string, unknown>;
+      expect(properties["body"]).toEqual({ $ref: "#/$defs/Node" });
+
+      const defs = inputSchema["$defs"] as Record<string, Record<string, unknown>>;
+      expect(Object.keys(defs).sort()).toEqual([
+        "Extra",
+        "Leaf",
+        "Meta",
+        "Node",
+        "Tag",
+      ]);
+
+      const nodeProps = defs["Node"]?.["properties"] as Record<string, unknown>;
+      expect(nodeProps["next"]).toEqual({ $ref: "#/$defs/Node" });
+      expect(nodeProps["meta"]).toEqual({ $ref: "#/$defs/Meta" });
+      expect(nodeProps["extras"]).toEqual({
+        type: "object",
+        additionalProperties: { $ref: "#/$defs/Extra" },
+      });
+      expect(defs["Meta"]?.["allOf"]).toEqual([{ $ref: "#/$defs/Tag" }]);
+      expect(defs["Extra"]?.["items"]).toEqual({
+        anyOf: [{ $ref: "#/$defs/Leaf" }, { type: "null" }],
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("requires an upstream base URL when operations are present", () => {
     expect(() =>
       MCPServer.fromOpenAPI({

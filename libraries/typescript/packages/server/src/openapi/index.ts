@@ -261,7 +261,7 @@ function createToolInputSchema(
     }
   }
 
-  const definitions = createSchemaDefinitions(spec);
+  const definitions = createSchemaDefinitions(spec, properties);
   const schema = {
     type: "object",
     properties,
@@ -319,17 +319,95 @@ function claimInputName(preferredName: string, usedNames: Set<string>): string {
   return inputName;
 }
 
+const DEFS_REF_PREFIX = "#/$defs/";
+const SCHEMA_REF_PREFIX = "#/components/schemas/";
+
+const SCHEMA_VALUE_KEYS = new Set([
+  "additionalItems",
+  "additionalProperties",
+  "contains",
+  "contentSchema",
+  "else",
+  "if",
+  "items",
+  "not",
+  "propertyNames",
+  "then",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+]);
+
+const SCHEMA_ARRAY_KEYS = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
+
+const SCHEMA_MAP_KEYS = new Set([
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+  "patternProperties",
+  "properties",
+]);
+
 function createSchemaDefinitions(
-  spec: OpenAPIDocument
+  spec: OpenAPIDocument,
+  rootSchema: unknown
 ): Record<string, unknown> | undefined {
   const schemas = readRecord(spec.components?.["schemas"]);
   if (schemas === undefined) return undefined;
 
   const definitions: Record<string, unknown> = {};
-  for (const [name, schema] of Object.entries(schemas)) {
-    definitions[name] = transformSchemaNode(spec, schema, new Set());
+  const queue = collectSchemaRefNames(rootSchema);
+  const visited = new Set<string>();
+
+  for (let index = 0; index < queue.length; index += 1) {
+    const name = queue[index]!;
+    if (visited.has(name)) continue;
+    visited.add(name);
+    if (!Object.prototype.hasOwnProperty.call(schemas, name)) continue;
+
+    const definition = transformSchemaNode(spec, schemas[name], new Set());
+    definitions[name] = definition;
+    for (const nextName of collectSchemaRefNames(definition)) {
+      if (!visited.has(nextName)) queue.push(nextName);
+    }
   }
-  return definitions;
+
+  return Object.keys(definitions).length > 0 ? definitions : undefined;
+}
+
+function collectSchemaRefNames(value: unknown): string[] {
+  const found: string[] = [];
+  const visit = (node: unknown): void => {
+    const object = readRecord(node);
+    if (object === undefined) return;
+
+    const ref = object["$ref"];
+    if (typeof ref === "string") {
+      const rawName = ref.startsWith(DEFS_REF_PREFIX)
+        ? ref.slice(DEFS_REF_PREFIX.length)
+        : ref.startsWith(SCHEMA_REF_PREFIX)
+          ? ref.slice(SCHEMA_REF_PREFIX.length)
+          : undefined;
+      if (rawName !== undefined) {
+        const name = rawName.split("/")[0];
+        if (name) found.push(name);
+      }
+    }
+
+    for (const [key, child] of Object.entries(object)) {
+      if (SCHEMA_VALUE_KEYS.has(key)) {
+        visit(child);
+      } else if (SCHEMA_ARRAY_KEYS.has(key) && Array.isArray(child)) {
+        for (const item of child) visit(item);
+      } else if (SCHEMA_MAP_KEYS.has(key)) {
+        const map = readRecord(child);
+        if (map !== undefined) {
+          for (const entry of Object.values(map)) visit(entry);
+        }
+      }
+    }
+  };
+  visit(value);
+  return found;
 }
 
 function transformSchema(
