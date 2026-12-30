@@ -322,6 +322,31 @@ function claimInputName(preferredName: string, usedNames: Set<string>): string {
 const DEFS_REF_PREFIX = "#/$defs/";
 const SCHEMA_REF_PREFIX = "#/components/schemas/";
 
+const SCHEMA_VALUE_KEYS = new Set([
+  "additionalItems",
+  "additionalProperties",
+  "contains",
+  "contentSchema",
+  "else",
+  "if",
+  "items",
+  "not",
+  "propertyNames",
+  "then",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+]);
+
+const SCHEMA_ARRAY_KEYS = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
+
+const SCHEMA_MAP_KEYS = new Set([
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+  "patternProperties",
+  "properties",
+]);
+
 function createSchemaDefinitions(
   spec: OpenAPIDocument,
   rootSchema: unknown
@@ -333,8 +358,8 @@ function createSchemaDefinitions(
   const queue = collectSchemaRefNames(rootSchema);
   const visited = new Set<string>();
 
-  while (queue.length > 0) {
-    const name = queue.shift()!;
+  for (let index = 0; index < queue.length; index += 1) {
+    const name = queue[index]!;
     if (visited.has(name)) continue;
     visited.add(name);
     if (!Object.prototype.hasOwnProperty.call(schemas, name)) continue;
@@ -352,10 +377,6 @@ function createSchemaDefinitions(
 function collectSchemaRefNames(value: unknown): string[] {
   const found: string[] = [];
   const visit = (node: unknown): void => {
-    if (Array.isArray(node)) {
-      for (const item of node) visit(item);
-      return;
-    }
     const object = readRecord(node);
     if (object === undefined) return;
 
@@ -372,8 +393,17 @@ function collectSchemaRefNames(value: unknown): string[] {
       }
     }
 
-    for (const child of Object.values(object)) {
-      visit(child);
+    for (const [key, child] of Object.entries(object)) {
+      if (SCHEMA_VALUE_KEYS.has(key)) {
+        visit(child);
+      } else if (SCHEMA_ARRAY_KEYS.has(key) && Array.isArray(child)) {
+        for (const item of child) visit(item);
+      } else if (SCHEMA_MAP_KEYS.has(key)) {
+        const map = readRecord(child);
+        if (map !== undefined) {
+          for (const entry of Object.values(map)) visit(entry);
+        }
+      }
     }
   };
   visit(value);

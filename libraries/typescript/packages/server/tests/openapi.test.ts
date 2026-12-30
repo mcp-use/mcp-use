@@ -641,10 +641,15 @@ describe("MCPServer.fromOpenAPI", () => {
       const noRefs = tools.find((tool) => tool.name === "noRefs");
       const createNode = tools.find((tool) => tool.name === "createNode");
 
+      expect(noRefs).toBeDefined();
       expect(noRefs?.inputSchema).not.toHaveProperty("$defs");
-      const defs = (createNode?.inputSchema as Record<string, unknown>)[
-        "$defs"
-      ] as Record<string, unknown>;
+      expect(createNode).toBeDefined();
+
+      const inputSchema = createNode?.inputSchema as Record<string, unknown>;
+      const properties = inputSchema["properties"] as Record<string, unknown>;
+      expect(properties["body"]).toEqual({ $ref: "#/$defs/Node" });
+
+      const defs = inputSchema["$defs"] as Record<string, Record<string, unknown>>;
       expect(Object.keys(defs).sort()).toEqual([
         "Extra",
         "Leaf",
@@ -652,6 +657,18 @@ describe("MCPServer.fromOpenAPI", () => {
         "Node",
         "Tag",
       ]);
+
+      const nodeProps = defs["Node"]?.["properties"] as Record<string, unknown>;
+      expect(nodeProps["next"]).toEqual({ $ref: "#/$defs/Node" });
+      expect(nodeProps["meta"]).toEqual({ $ref: "#/$defs/Meta" });
+      expect(nodeProps["extras"]).toEqual({
+        type: "object",
+        additionalProperties: { $ref: "#/$defs/Extra" },
+      });
+      expect(defs["Meta"]?.["allOf"]).toEqual([{ $ref: "#/$defs/Tag" }]);
+      expect(defs["Extra"]?.["items"]).toEqual({
+        anyOf: [{ $ref: "#/$defs/Leaf" }, { type: "null" }],
+      });
     } finally {
       await connection.close();
     }
