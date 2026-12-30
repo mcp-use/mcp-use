@@ -42,12 +42,13 @@ export class FileKVStore implements KVStore {
     }
   }
 
-  private sanitize(key: string): string {
+  /** File name for `key`, which is also what `keys()` reports for it. */
+  storedKey(key: string): string {
     return key.replace(/[^a-zA-Z0-9._-]/g, "_");
   }
 
   private pathFor(key: string): string {
-    return join(this.dir, this.sanitize(key));
+    return join(this.dir, this.storedKey(key));
   }
 
   get(key: string): string | null {
