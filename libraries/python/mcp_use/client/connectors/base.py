@@ -431,7 +431,9 @@ class BaseConnector(ABC):
             if self.auto_reconnect:
                 logger.debug("Connection lost, attempting to reconnect...")
                 try:
+                    await self._cleanup_resources()
                     await self.connect()
+                    await self.initialize()
                     logger.debug("Reconnection successful")
                 except Exception as e:
                     raise RuntimeError(f"Failed to reconnect to MCP server: {e}") from e
