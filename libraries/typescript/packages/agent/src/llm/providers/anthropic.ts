@@ -21,6 +21,20 @@ const DEFAULT_ENDPOINT = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_MAX_TOKENS = 4096;
 
+function stopReasonError(
+  stopReason: unknown,
+  stopDetails: any,
+  hasOutput: boolean
+): string | null {
+  if (hasOutput) return null;
+  if (stopReason !== "refusal" && stopReason !== "max_tokens") return null;
+  const explanation =
+    typeof stopDetails?.explanation === "string" && stopDetails.explanation
+      ? `: ${stopDetails.explanation}`
+      : "";
+  return `Anthropic stopped with stop_reason "${stopReason}" and no text${explanation}`;
+}
+
 function buildImageBlock(p: ContentPart) {
   if (p.type !== "image") return null;
   if (p.data && p.mimeType) {
@@ -192,6 +206,9 @@ export async function* streamChat(
     }
   >();
   let usage: TokenUsage | undefined;
+  let stopReason: unknown;
+  let stopDetails: any;
+  let hasOutput = false;
 
   for await (const ev of parseSSE(res.body, signal)) {
     let parsed: any;
@@ -204,6 +221,8 @@ export async function* streamChat(
     if (t === "message_start") {
       usage = tokenUsageFromRecord(parsed?.message?.usage);
     } else if (t === "message_delta") {
+      stopReason = parsed?.delta?.stop_reason ?? stopReason;
+      stopDetails = parsed?.delta?.stop_details ?? stopDetails;
       const deltaUsage = tokenUsageFromRecord(parsed?.usage);
       if (deltaUsage) {
         // `message_delta` carries `output_tokens` only. A spread merge replaced the input
@@ -245,6 +264,7 @@ export async function* streamChat(
       const entry = blocks.get(idx);
       if (!entry) continue;
       if (d.type === "text_delta" && typeof d.text === "string") {
+        if (d.text) hasOutput = true;
         yield { type: "text-delta", delta: d.text };
       } else if (
         d.type === "input_json_delta" &&
@@ -276,6 +296,7 @@ export async function* streamChat(
             return;
           }
         }
+        hasOutput = true;
         yield {
           type: "tool-call-ready",
           index: idx,
@@ -307,6 +328,11 @@ export async function* streamChat(
         message: parsed?.error?.message ?? "Anthropic stream error",
       };
     }
+  }
+  const error = stopReasonError(stopReason, stopDetails, hasOutput);
+  if (error) {
+    yield { type: "error", message: error };
+    return;
   }
   yield { type: "done" };
 }
@@ -354,5 +380,11 @@ export async function chat(params: ChatParams): Promise<{
       });
     }
   }
+  const error = stopReasonError(
+    json?.stop_reason,
+    json?.stop_details,
+    Boolean(text || toolCalls.length)
+  );
+  if (error) throw new Error(error);
   return { text, toolCalls };
 }
