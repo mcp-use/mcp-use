@@ -12,7 +12,11 @@ import type { McpMiddlewareResult } from "../middleware/mcp-middleware.js";
 import { applyClaudeResourceDomain } from "./claude-domain.js";
 import { resolveViewResourceUri, viewResourceUri } from "./constants.js";
 import { synthesizeViewDocument } from "./document.js";
-import { resolveAssetsBase, resolveMcpEndpoint } from "./origin.js";
+import {
+  resolveAssetsBase,
+  resolveMcpEndpoint,
+  resolveServerOrigin,
+} from "./origin.js";
 import type { ViewRegistry } from "./registry.js";
 import { buildResourceUiMeta } from "./wire.js";
 
@@ -36,6 +40,11 @@ export function viewsExtension(
     id: EXTENSION_ID,
     setup(ctx) {
       const readers = new Map<string, ViewReader>();
+      // Dev view documents load Vite modules that only the dev server serves,
+      // so an `MCP_ASSETS_URL` CDN prefix (often set in `.env` for production)
+      // must not apply to their asset URLs or CSP.
+      const assetsBase = (request: Request) =>
+        views.dev ? resolveServerOrigin(request) : resolveAssetsBase(request);
       for (const [name, entry] of views.entries) {
         const binding = views.bindings.get(name);
         const { displayModes, preferredDisplayMode } = entry.viewConfig;
@@ -46,7 +55,7 @@ export function viewsExtension(
         };
         const metadata = (request?: Request) =>
           buildResourceUiMeta(facts, {
-            ...(request && { request }),
+            ...(request && { request, assetsBase: assetsBase(request) }),
             hmrWs: views.dev,
           });
         const read: ViewReader = (uri, context) => {
@@ -61,7 +70,7 @@ export function viewsExtension(
             );
             const html = synthesizeViewDocument(
               entry,
-              req ? resolveAssetsBase(req) : "",
+              req ? assetsBase(req) : "",
               basePath,
               name
             );
